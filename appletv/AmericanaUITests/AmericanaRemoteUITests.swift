@@ -583,7 +583,7 @@ final class AmericanaRemoteUITests: XCTestCase {
         enteredBy = "select"
       }
     }
-    XCTAssertFalse(enteredBy.isEmpty, "Right and Select stayed on Remote. \(snapshot())")
+    XCTAssertEqual(enteredBy, "right", "Right from Remote did not enter the pairing controls. \(snapshot())")
     if !focused("watch-pair-code") {
       XCTAssertTrue(
         nudge("watch-pair-code", directions: [.down], limit: 6),
@@ -845,7 +845,10 @@ final class AmericanaRemoteUITests: XCTestCase {
     if focused("workout-start") {
       press(.up, settle: 0.7)
     }
-    XCTAssertFalse(focused("workout-start"), "Up stayed on Start. \(snapshot())")
+    XCTAssertTrue(
+      focusedIdentifier().contains("workout-lead-in"),
+      "Up from Start did not return to the lead-in row. \(snapshot())"
+    )
     XCTAssertTrue(focusLanded(), "Up left the builder with nothing focused. \(snapshot())")
     XCTAssertTrue(any("screen-workout").exists, "Up left the builder. \(snapshot())")
     XCTAssertEqual(app.state, .runningForeground, "Up left the app")
@@ -863,8 +866,9 @@ final class AmericanaRemoteUITests: XCTestCase {
     }
     XCTAssertTrue(focused(edit), "Could not focus \(edit). \(snapshot())")
     press(.select, settle: 1.0)
-    XCTAssertTrue(any("screen-setup").waitForExistence(timeout: 12), "Part editor did not open. \(snapshot())")
-    let title = any("screen-setup").label
+    let opened = any("screen-setup").waitForExistence(timeout: 12)
+    XCTAssertTrue(opened, "Part editor did not open. \(snapshot())")
+    let title = opened ? any("screen-setup").label : ""
     for piece in titleParts {
       XCTAssertTrue(title.contains(piece), "Part editor title was \(title). \(snapshot())")
     }
@@ -1156,16 +1160,14 @@ final class AmericanaRemoteUITests: XCTestCase {
     return focusLanded()
   }
 
-  /// The round line is drawn under the clock. Read it from whichever element
-  /// actually exposes the text, and never ask a missing element for its label.
+  /// Live round line and the split list. Both carry their own accessibility identifier.
   private func roundReadout() -> String {
-    for id in ["timer-splits", "timer-count", "round-summary-headline"] {
+    var parts: [String] = []
+    for id in ["timer-count", "timer-splits"] {
       let element = any(id)
-      if element.exists { return element.label }
+      if element.exists { parts.append(element.label) }
     }
-    let query = app.descendants(matching: .staticText).matching(NSPredicate(format: "label CONTAINS 'R' OR label CONTAINS 'round'"))
-    if query.count > 0 { return query.firstMatch.label }
-    return ""
+    return parts.joined(separator: " ")
   }
 
   private func waitRoundReadout(timeout: TimeInterval, matches: (String) -> Bool) -> Bool {

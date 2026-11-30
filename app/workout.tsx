@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { unlockAudio } from '@/src/audio/sounds';
@@ -39,6 +39,8 @@ import { showsOnScreenBack } from '@/src/tv/timerTransport';
 import { workoutFocusLinks, workoutFocusRows, type FocusNeighbor } from '@/src/tv/workoutFocus';
 
 const LEAD_IN_CHOICES = [0, 10, 20, 30] as const;
+/** Phones and web have no focus guide. The same screen still lays out. */
+const Guide = TVFocusGuideView ?? View;
 
 function readParam(value: string | string[] | undefined): string {
   return Array.isArray(value) ? value[0] ?? '' : value ?? '';
@@ -295,6 +297,7 @@ export default function WorkoutScreen() {
               links={links}
               tags={tags}
               onTag={setTag}
+              releaseDown={tv}
               label={seconds === 0 ? 'Off' : `${seconds}s`}
               selected={config.leadInSeconds === seconds}
               onPress={() => update(setWorkoutLeadIn(config, seconds))}
@@ -303,13 +306,23 @@ export default function WorkoutScreen() {
             />
           ))}
         </View>
+        {tv && tags.start != null ? (
+          // The chips sit in the scroller and Start sits under it. This guide is
+          // the strip below every lead-in chip, so Down leaves the scroller onto Start.
+          <Guide destinations={[tags.start]} style={styles.focusBridge} collapsable={false} />
+        ) : null}
       </ScrollView>
       <View style={[styles.footer, !tv && readableColumn]}>
+        {tv && tags['lead-0'] != null ? (
+          // Up from Start enters this strip and returns to the lead-in row.
+          <Guide destinations={[tags['lead-0']]} style={styles.focusBridge} collapsable={false} />
+        ) : null}
         <FocusStart
           id="start"
           links={links}
           tags={tags}
           onTag={setTag}
+          releaseUp={tv}
           label="Start"
           color={accent}
           onPress={() => start(config, draft.presetId ? draft.name : modeTitle('multi'))}
@@ -407,6 +420,7 @@ function FocusChip({
   tags,
   onTag,
   focusable = true,
+  releaseDown = false,
   ...chip
 }: {
   id: string;
@@ -414,6 +428,8 @@ function FocusChip({
   tags: Record<string, TvFocusTag | null>;
   onTag: (id: string, tag: TvFocusTag | null) => void;
   focusable?: boolean;
+  /** Let Down fall into the focus guide under this chip instead of a direct link. */
+  releaseDown?: boolean;
   label: string;
   selected: boolean;
   onPress: () => void;
@@ -427,7 +443,7 @@ function FocusChip({
       focusable={focusable}
       onHost={focus.onHost}
       focusUp={focus.up}
-      focusDown={focus.down}
+      focusDown={releaseDown ? null : focus.down}
       focusLeft={focus.left}
       focusRight={focus.right}
     />
@@ -439,6 +455,7 @@ function FocusStart({
   links,
   tags,
   onTag,
+  releaseUp = false,
   label,
   color,
   onPress,
@@ -447,6 +464,8 @@ function FocusStart({
   links: Record<string, FocusNeighbor>;
   tags: Record<string, TvFocusTag | null>;
   onTag: (id: string, tag: TvFocusTag | null) => void;
+  /** Let Up fall into the focus guide above Start instead of a direct link. */
+  releaseUp?: boolean;
   label: string;
   color: string;
   onPress: () => void;
@@ -459,7 +478,7 @@ function FocusStart({
       color={color}
       onPress={onPress}
       onHost={focus.onHost}
-      focusUp={focus.up}
+      focusUp={releaseUp ? null : focus.up}
       focusDown={focus.down}
       focusLeft={focus.left}
       focusRight={focus.right}
@@ -511,5 +530,7 @@ const styles = StyleSheet.create({
   restRow: { gap: 6, paddingLeft: 12, borderLeftWidth: 2, borderLeftColor: chrome.line, marginLeft: 8 },
   restLabel: { color: chrome.text, fontFamily: 'OswaldMedium' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  /** Invisible focus strip between the lead-in row and Start. */
+  focusBridge: { alignSelf: 'stretch', height: 8 },
   footer: { paddingVertical: 12, width: '100%' },
 });

@@ -727,7 +727,7 @@ function TimerScreen() {
           >
             {clockText}
           </Text>
-          <View pointerEvents="none" style={[tv ? styles.metaFlow : styles.meta, { marginTop: labelGap }]}>
+          <View pointerEvents={tv ? 'box-none' : 'none'} style={[tv ? styles.metaFlow : styles.meta, { marginTop: labelGap }]}>
             <Text style={[styles.round, tv && scaleTvStyle(roundTv, typeScale), { color: palette.text }]} testID="timer-round">
               {roundLabel(timer.snapshot, config)}
             </Text>
@@ -751,22 +751,32 @@ function TimerScreen() {
               </Text>
             ) : null}
             {countLine && !summaryVisible ? (
-              <Text
-                style={[styles.count, tv && scaleTvStyle(countTv, typeScale), { color: phaseText }]}
-                numberOfLines={1}
-                testID="timer-count"
-              >
-                {countLine}
-              </Text>
+              <View collapsable={false} focusable={false} pointerEvents="none">
+                <Text
+                  style={[styles.count, tv && scaleTvStyle(countTv, typeScale), { color: phaseText }]}
+                  numberOfLines={1}
+                  accessible
+                  accessibilityRole="text"
+                  accessibilityLabel={countLine}
+                  testID="timer-count"
+                >
+                  {countLine}
+                </Text>
+              </View>
             ) : null}
             {splitStrip.length > 0 ? (
-              <Text
-                style={[styles.splits, tv && scaleTvStyle(splitsTv, typeScale), { color: palette.muted }]}
-                numberOfLines={1}
-                testID="timer-splits"
-              >
-                {splitStrip.map((split) => `R${split.round} ${split.text}`).join('   ')}
-              </Text>
+              <View collapsable={false} focusable={false} pointerEvents="none">
+                <Text
+                  style={[styles.splits, tv && scaleTvStyle(splitsTv, typeScale), { color: palette.muted }]}
+                  numberOfLines={1}
+                  accessible
+                  accessibilityRole="text"
+                  accessibilityLabel={splitStrip.map((split) => `R${split.round} ${split.text}`).join('   ')}
+                  testID="timer-splits"
+                >
+                  {splitStrip.map((split) => `R${split.round} ${split.text}`).join('   ')}
+                </Text>
+              </View>
             ) : null}
             {timer.snapshot.warningActive ? (
               <Text style={[styles.warning, { color: attention }]} testID="timer-warning">
