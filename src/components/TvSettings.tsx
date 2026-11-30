@@ -433,9 +433,21 @@ export function TvSettings({
             const selfId = item.testID;
             const place: SettingsPlace = { zone: 'sidebar', index };
             const open = index === selected;
+            // Pair a phone sits at the top of a tall pane. A guide on this row
+            // sends Right into those controls. Other rows keep their own link.
+            const remoteEntry = item.id === 'remote' && !plain
+              ? [tags['phone-pair'], tags['watch-action']].filter((tag): tag is TvFocusTag => tag != null)
+              : [];
+            const rowStyle = {
+              minHeight: metrics.row,
+              justifyContent: 'center' as const,
+              paddingHorizontal: 18,
+              borderRadius: 16,
+              backgroundColor: open ? chrome.surfaceRaised : 'transparent',
+            };
             return (
+              <View key={item.id} style={remoteEntry.length > 0 ? styles.remoteRow : undefined}>
               <TvFocusPressable
-                key={item.id}
                 testID={item.testID}
                 accessibilityRole="button"
                 accessibilityState={{ selected: open }}
@@ -446,13 +458,8 @@ export function TvSettings({
                 onFocus={() => onSidebar(index)}
                 onPress={() => focusDetail(index)}
                 {...linksFor(place, selfId)}
-                style={{
-                  minHeight: metrics.row,
-                  justifyContent: 'center',
-                  paddingHorizontal: 18,
-                  borderRadius: 16,
-                  backgroundColor: open ? chrome.surfaceRaised : 'transparent',
-                }}
+                {...(remoteEntry.length > 0 ? { focusRight: null } : {})}
+                style={remoteEntry.length > 0 ? [rowStyle, styles.remoteButton] : rowStyle}
               >
                 <View style={styles.sideRow}>
                   <View style={[styles.mark, { backgroundColor: open ? accent : 'transparent' }]} />
@@ -470,6 +477,10 @@ export function TvSettings({
                   </Text>
                 </View>
               </TvFocusPressable>
+              {remoteEntry.length > 0 ? (
+                <Guide destinations={remoteEntry} style={styles.remoteEntry} collapsable={false} />
+              ) : null}
+              </View>
             );
           })}
           </Guide>
@@ -1049,6 +1060,10 @@ const styles = StyleSheet.create({
     borderRightColor: chrome.line,
     paddingRight: 16,
   },
+  remoteRow: { flexDirection: 'row', alignItems: 'stretch' },
+  remoteButton: { flex: 1 },
+  /** Sits on the Remote row's right edge, into the sidebar padding, and redirects into the pairing controls. */
+  remoteEntry: { width: 20, marginRight: -16 },
   detail: { flex: 1, minWidth: 0 },
   detailBody: { flex: 1, minWidth: 0 },
   detailScroll: { flex: 1, alignSelf: 'stretch', minWidth: 0 },

@@ -303,18 +303,33 @@ export default function WorkoutScreen() {
             />
           ))}
         </View>
+        {tv ? (
+          // Start stays in the scroller on TV. A focus guide between the scroller
+          // and a pinned button becomes the focused item and never moves on.
+          <FocusStart
+            id="start"
+            links={links}
+            tags={tags}
+            onTag={setTag}
+            label="Start"
+            color={accent}
+            onPress={() => start(config, draft.presetId ? draft.name : modeTitle('multi'))}
+          />
+        ) : null}
       </ScrollView>
-      <View style={[styles.footer, !tv && readableColumn]}>
-        <FocusStart
-          id="start"
-          links={links}
-          tags={tags}
-          onTag={setTag}
-          label="Start"
-          color={accent}
-          onPress={() => start(config, draft.presetId ? draft.name : modeTitle('multi'))}
-        />
-      </View>
+      {tv ? null : (
+        <View style={[styles.footer, readableColumn]}>
+          <FocusStart
+            id="start"
+            links={links}
+            tags={tags}
+            onTag={setTag}
+            label="Start"
+            color={accent}
+            onPress={() => start(config, draft.presetId ? draft.name : modeTitle('multi'))}
+          />
+        </View>
+      )}
     </SafeAreaView>
   );
 }
@@ -407,6 +422,7 @@ function FocusChip({
   tags,
   onTag,
   focusable = true,
+  releaseDown = false,
   ...chip
 }: {
   id: string;
@@ -414,6 +430,8 @@ function FocusChip({
   tags: Record<string, TvFocusTag | null>;
   onTag: (id: string, tag: TvFocusTag | null) => void;
   focusable?: boolean;
+  /** Let Down fall into the focus guide under this chip instead of a direct link. */
+  releaseDown?: boolean;
   label: string;
   selected: boolean;
   onPress: () => void;
@@ -427,7 +445,7 @@ function FocusChip({
       focusable={focusable}
       onHost={focus.onHost}
       focusUp={focus.up}
-      focusDown={focus.down}
+      focusDown={releaseDown ? null : focus.down}
       focusLeft={focus.left}
       focusRight={focus.right}
     />
@@ -439,6 +457,7 @@ function FocusStart({
   links,
   tags,
   onTag,
+  releaseUp = false,
   label,
   color,
   onPress,
@@ -447,6 +466,8 @@ function FocusStart({
   links: Record<string, FocusNeighbor>;
   tags: Record<string, TvFocusTag | null>;
   onTag: (id: string, tag: TvFocusTag | null) => void;
+  /** Let Up fall into the focus guide above Start instead of a direct link. */
+  releaseUp?: boolean;
   label: string;
   color: string;
   onPress: () => void;
@@ -457,9 +478,10 @@ function FocusStart({
       testID="workout-start"
       label={label}
       color={color}
+      fill={Platform.isTV === true}
       onPress={onPress}
       onHost={focus.onHost}
-      focusUp={focus.up}
+      focusUp={releaseUp ? null : focus.up}
       focusDown={focus.down}
       focusLeft={focus.left}
       focusRight={focus.right}

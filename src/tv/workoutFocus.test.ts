@@ -41,6 +41,7 @@ describe('workout builder focus', () => {
     expect(links.presets?.down).toBe('part-0-edit');
     expect(links['rest-0-0']?.up).toBe('part-0-edit');
     expect(links.start?.up).toBe('lead-0');
+    expect(links['lead-0']?.down).toBe('start');
     expect(links['lead-3']?.down).toBe('start');
     expect(links['lead-3']?.right).toBeNull();
   });

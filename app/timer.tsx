@@ -668,9 +668,7 @@ function TimerScreen() {
       {branding.backgroundStyle === 'vignette' ? <View pointerEvents="none" style={styles.vignette} /> : null}
       <View pointerEvents="none" style={[styles.wash, { backgroundColor: phaseColor }]} />
       <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${phaseWord}, ${clockText}${partLine ? `, ${partLine}` : ''}${timer.snapshot.paused ? ', Paused' : ''}`}
-        testID="timer-face"
+        accessible={false}
         onPress={onClock}
         focusable={false}
         onLayout={
@@ -690,6 +688,20 @@ function TimerScreen() {
         ]}
       >
         <View style={styles.clockBlock}>
+          {/*
+            The face is its own accessibility element. The live round line sits
+            outside it, so tvOS exposes timer-count and timer-splits instead of
+            folding them into the clock button.
+          */}
+          <View
+            accessible
+            accessibilityRole="button"
+            accessibilityLabel={`${phaseWord}, ${clockText}${partLine ? `, ${partLine}` : ''}${timer.snapshot.paused ? ', Paused' : ''}`}
+            testID="timer-face"
+            pointerEvents="none"
+            collapsable={false}
+            style={styles.clockBlock}
+          >
           <Text
             style={[
               tv ? styles.phaseFlow : styles.phase,
@@ -727,7 +739,8 @@ function TimerScreen() {
           >
             {clockText}
           </Text>
-          <View pointerEvents="none" style={[tv ? styles.metaFlow : styles.meta, { marginTop: labelGap }]}>
+          </View>
+          <View pointerEvents={tv ? 'box-none' : 'none'} style={[tv ? styles.metaFlow : styles.meta, { marginTop: labelGap }]}>
             <Text style={[styles.round, tv && scaleTvStyle(roundTv, typeScale), { color: palette.text }]} testID="timer-round">
               {roundLabel(timer.snapshot, config)}
             </Text>
@@ -751,22 +764,42 @@ function TimerScreen() {
               </Text>
             ) : null}
             {countLine && !summaryVisible ? (
-              <Text
-                style={[styles.count, tv && scaleTvStyle(countTv, typeScale), { color: phaseText }]}
-                numberOfLines={1}
+              <View
+                accessible
+                accessibilityRole="text"
+                accessibilityLabel={countLine}
                 testID="timer-count"
+                collapsable={false}
+                focusable={false}
+                pointerEvents="none"
               >
-                {countLine}
-              </Text>
+                <Text
+                  style={[styles.count, tv && scaleTvStyle(countTv, typeScale), { color: phaseText }]}
+                  numberOfLines={1}
+                  accessible={false}
+                >
+                  {countLine}
+                </Text>
+              </View>
             ) : null}
             {splitStrip.length > 0 ? (
-              <Text
-                style={[styles.splits, tv && scaleTvStyle(splitsTv, typeScale), { color: palette.muted }]}
-                numberOfLines={1}
+              <View
+                accessible
+                accessibilityRole="text"
+                accessibilityLabel={splitStrip.map((split) => `R${split.round} ${split.text}`).join('   ')}
                 testID="timer-splits"
+                collapsable={false}
+                focusable={false}
+                pointerEvents="none"
               >
-                {splitStrip.map((split) => `R${split.round} ${split.text}`).join('   ')}
-              </Text>
+                <Text
+                  style={[styles.splits, tv && scaleTvStyle(splitsTv, typeScale), { color: palette.muted }]}
+                  numberOfLines={1}
+                  accessible={false}
+                >
+                  {splitStrip.map((split) => `R${split.round} ${split.text}`).join('   ')}
+                </Text>
+              </View>
             ) : null}
             {timer.snapshot.warningActive ? (
               <Text style={[styles.warning, { color: attention }]} testID="timer-warning">
