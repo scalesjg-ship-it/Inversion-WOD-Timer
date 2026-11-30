@@ -177,7 +177,7 @@ eas build --profile production-firetv --platform android
 
 tvOS uses the same distribution certificate as iOS and a separate tvOS provisioning profile. EAS creates iOS profiles. For `production-tvos`, create the tvOS profile in the Apple developer site, download it, and supply it as a local credential. See the Expo TV guide.
 
-## App Store (iPhone and Apple TV)
+## App Store (iPhone, iPad, and Apple TV)
 
 1. Register the App ID `com.garrettscales.americana` on the existing individual Apple Developer account.
 2. Create the iOS app in App Store Connect. Name Anthem Gym Timer if it is available. SKU `americana`.
@@ -185,6 +185,7 @@ tvOS uses the same distribution certificate as iOS and a separate tvOS provision
 4. Build with `production-ios` and `production-tvos`. Submit with `eas submit --profile production-ios --platform ios` and `eas submit --profile production-tvos --platform ios`. Both profiles target App Store Connect app `6833266123` on team `BNP9QFC679`. Supply the API key in the environment. Transporter still works if you download the `.ipa`. The tvOS upload needs the tvOS provisioning profile in place first.
 5. Ready in the repo, still yours to upload:
    - iPhone screenshots: `store/screenshots/iphone-6.9/` (1320×2868) and `store/screenshots/iphone-6.5/` (1284×2778)
+   - iPad screenshots: `store/screenshots/ipad-13/` (2064×2752 portrait or 2752×2064 landscape; 2048×2732 also accepted). Required because `ios.supportsTablet` is true. The 13-inch set covers every iPad size, so 11-inch screenshots are optional. Capture them from the iPad Pro 13-inch simulator; the folder is empty until you do. Check the current sizes in App Store Connect's screenshot specifications before you upload.
    - Apple TV screenshots: `store/screenshots/apple-tv/` (1920×1080)
    - The 1024 icon, tvOS layers, and Top Shelf images listed above
    - Description, keywords, and age-rating answers in `store/listing.md`

@@ -11,7 +11,7 @@
     "ios": {
       "bundleIdentifier": "com.garrettscales.americana",
       "buildNumber": "24",
-      "supportsTablet": false,
+      "supportsTablet": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSPhotoLibraryUsageDescription": "Anthem Gym Timer uses your photo library so your gym logo can appear on the timer.",
