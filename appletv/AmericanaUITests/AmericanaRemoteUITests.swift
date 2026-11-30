@@ -62,7 +62,7 @@ final class AmericanaRemoteUITests: XCTestCase {
   }
 
   /// Relaunches with `-AmericanaWatchStatus unsupported`. Apple TV HD cannot
-  /// open DeviceDiscoveryUI. The timer stays clear. Settings, Watch, shows the code.
+  /// open DeviceDiscoveryUI. The timer stays clear. Settings, Remote, shows the code.
   func testWatchHdCodePairing() {
     app.terminate()
     app.launchArguments += ["-AmericanaWatchStatus", "unsupported"]
@@ -249,8 +249,8 @@ final class AmericanaRemoteUITests: XCTestCase {
       rows = ["logo-entry", "logo-url", "logo-url-load", "logo-blur", "reset-brand"]
     case "settings-detail-sound":
       rows = ["voice-countdown"]
-    case "settings-detail-watch":
-      rows = ["watch-status", "watch-pair", "watch-pair-code", "watch-unpair"]
+    case "settings-detail-remote":
+      rows = ["phone-pair", "watch-status", "watch-pair", "watch-pair-code", "watch-unpair"]
     default:
       rows = []
     }
@@ -287,7 +287,7 @@ final class AmericanaRemoteUITests: XCTestCase {
     }
     XCTAssertTrue(any(detail).waitForExistence(timeout: 4), "\(detail) did not appear. \(snapshot())")
     assertRowsInside(detail)
-    for other in ["settings-detail-brand", "settings-detail-look", "settings-detail-display", "settings-detail-colors", "settings-detail-logo", "settings-detail-sound", "settings-detail-watch"] where other != detail {
+    for other in ["settings-detail-brand", "settings-detail-look", "settings-detail-display", "settings-detail-colors", "settings-detail-logo", "settings-detail-sound", "settings-detail-remote"] where other != detail {
       XCTAssertFalse(any(other).exists, "\(other) was still showing with \(detail). \(snapshot())")
     }
     XCTAssertEqual(app.state, .runningForeground, "Down left the app")
@@ -504,11 +504,11 @@ final class AmericanaRemoteUITests: XCTestCase {
     _ = openTab("tab-settings", screen: "screen-settings", direction: .right)
     press(.down, settle: 0.7)
     XCTAssertTrue(
-      nudge("settings-category-watch", directions: [.down], limit: 8),
-      "Down did not reach Watch. \(snapshot())"
+      nudge("settings-category-remote", directions: [.down], limit: 8),
+      "Down did not reach Remote. \(snapshot())"
     )
-    XCTAssertTrue(any("settings-detail-watch").waitForExistence(timeout: 4), "Watch pane did not appear. \(snapshot())")
-    assertRowsInside("settings-detail-watch")
+    XCTAssertTrue(any("settings-detail-remote").waitForExistence(timeout: 4), "Remote pane did not appear. \(snapshot())")
+    assertRowsInside("settings-detail-remote")
     let status = any("watch-status")
     XCTAssertTrue(status.waitForExistence(timeout: 8), "Watch status did not appear. \(snapshot())")
     XCTAssertFalse(status.label.contains("Apple TV 4K"), "HD still asked for a 4K. Status was \(status.label). \(snapshot())")
