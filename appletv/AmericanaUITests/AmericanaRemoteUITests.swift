@@ -5,6 +5,8 @@ import XCTest
 /// Tabs open when they gain focus. Select on the focused tab leaves that
 /// screen open. For Time keeps Pause, Finish, and Reset mounted. Select and
 /// Menu pause a running clock and stay on the timer. The next Menu leaves.
+/// Apple Watch pairing is under Settings, Remote. Multi-part workouts, the
+/// part editor, round count and undo, and the finish summary are remote-only.
 final class AmericanaRemoteUITests: XCTestCase {
   private let app = XCUIApplication()
   private let remote = XCUIRemote.shared
@@ -68,7 +70,7 @@ final class AmericanaRemoteUITests: XCTestCase {
     app.launchArguments += ["-AmericanaWatchStatus", "unsupported"]
     app.launch()
     XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "App did not stay in the foreground")
-    step("HD pairing code is in Settings") { hdPairingCode() }
+    step("HD pairing code is under Settings Remote") { hdPairingCode() }
     step("HD opens For Time") { startForTime() }
     step("HD timer has no pairing prompt") { hdTimerHasNoPairing() }
   }
@@ -96,7 +98,7 @@ final class AmericanaRemoteUITests: XCTestCase {
     step("Menu from the sidebar leaves Settings") { menuFromSidebarLeavesSettings() }
   }
 
-  /// Sound sits above Watch. Right enters the voice countdown switch.
+  /// Sound sits above Remote. Right enters the voice countdown switch.
   /// Select turns it on, Select again turns it off, and Left returns to Sound.
   func testSoundVoiceCountdown() {
     step("open Settings") { openTab("tab-settings", screen: "screen-settings", direction: .right) }
@@ -140,6 +142,58 @@ final class AmericanaRemoteUITests: XCTestCase {
       XCTAssertEqual(app.state, .runningForeground, "Up left the app")
       return focusedIdentifier()
     }
+  }
+
+  /// Multi-part is the sixth WOD card. The builder's first Edit takes focus.
+  /// Disabled Move up is skipped. Down reaches Start and Up leaves it. Each
+  /// part editor opens from Edit, Down from its last control reaches Save part,
+  /// Up returns, and Menu comes back. A For Time part that is not last shows
+  /// the required cap. Menu from the builder returns to WOD.
+  func testMultiPartBuilderAndPartEditor() {
+    step("open Multi-part builder") { openMultiBuilder() }
+    step("builder focus lands on Edit") { builderFocusLandsOnEdit() }
+    step("Right skips disabled Move up") { rightSkipsDisabledMoveUp() }
+    step("Down through the builder reaches Start") { downBuilderToStart() }
+    step("Up from Start leaves Start") { upFromBuilderStart() }
+    step("AMRAP part editor opens") { openPartEditor(part: 0, titleParts: ["Part 1", "AMRAP"]) }
+    step("AMRAP editor focus lands") { assertEditorFocus(["amrap-8", "amrap-10", "amrap-12", "amrap-15", "amrap-20", "amrap-minutes-dec", "amrap-minutes-inc"]) }
+    step("Down from AMRAP time reaches Save part") { downToSave(from: ["amrap-minutes-dec", "amrap-minutes-inc", "amrap-seconds-dec", "amrap-seconds-inc"]) }
+    step("Up from Save part returns to AMRAP time") { upFromSave(to: ["amrap-minutes-dec", "amrap-minutes-inc", "amrap-seconds-dec", "amrap-seconds-inc"]) }
+    step("Menu returns from the AMRAP editor") { menuBackToBuilder() }
+    step("EMOM part editor opens") { openPartEditor(part: 1, titleParts: ["Part 2", "EMOM"]) }
+    step("EMOM editor focus lands") { assertEditorFocus(["emom-every-minutes-dec", "emom-every-minutes-inc", "emom-rounds-8", "rounds-dec", "rounds-inc"]) }
+    step("Down from EMOM rounds reaches Save part") { downToSave(from: ["rounds-dec", "rounds-inc"]) }
+    step("Up from Save part returns to EMOM rounds") { upFromSave(to: ["rounds-dec", "rounds-inc"]) }
+    step("Menu returns from the EMOM editor") { menuBackToBuilder() }
+    step("Intervals part editor opens") { openPartEditor(part: 2, titleParts: ["Part 3", "Intervals"]) }
+    step("Intervals editor focus lands") { assertEditorFocus(["work-minutes-dec", "work-minutes-inc", "interval-preset-tabata", "interval-warning-0"]) }
+    step("Down from the warning chips reaches Save part") { downToSave(from: ["interval-warning-0", "interval-warning-10", "interval-warning-30"]) }
+    step("Up from Save part returns to the warning chips") { upFromSave(to: ["interval-warning-0", "interval-warning-10", "interval-warning-30"]) }
+    step("Menu returns from the Intervals editor") { menuBackToBuilder() }
+    step("For Time part needs a cap") { addForTimeBeforeAnotherPart() }
+    step("For Time editor focus lands on the cap") { openCappedForTimeEditor() }
+    step("Down from the cap reaches Save part") { downToSave(from: ["cap-minutes-dec", "cap-minutes-inc", "cap-seconds-dec", "cap-seconds-inc"]) }
+    step("Up from Save part returns to the cap") { upFromSave(to: ["cap-minutes-dec", "cap-minutes-inc", "cap-seconds-dec", "cap-seconds-inc"]) }
+    step("Menu returns from the For Time editor") { menuBackToBuilder() }
+    step("Menu leaves the builder") { menuLeavesBuilder() }
+  }
+
+  /// Up counts a round and Down undoes it. The lead-in does not count. The
+  /// finish summary is not focusable: focus stays on Go again or Reset, Left
+  /// and Right move between them, and Menu leaves the timer and then setup.
+  func testRoundCountUndoAndFinishSummary() {
+    step("start For Time") { startForTime() }
+    step("focus starts on Pause") { assertPauseFocused() }
+    step("Up during lead-in does not count") { leadInIgnoresUp() }
+    step("clock reaches For Time work") { waitForWorkPhase() }
+    step("Up counts a round") { countOneRound(expected: "R1") }
+    step("Up counts a second round") { countOneRound(expected: "R2") }
+    step("Down undoes the last round") { undoLastRound(gone: "R2", kept: "R1") }
+    step("Finish shows the round summary") { finishShowsSummary() }
+    step("finish summary leaves focus on a button") { summaryFocusStaysOnButtons() }
+    step("Left and Right move across the finished clock") { moveAcrossFinishedButtons() }
+    step("Menu leaves the finish summary") { menuLeavesFinishedTimer() }
+    step("Menu leaves setup") { menuLeavesSetup() }
   }
 
   // MARK: - Steps
@@ -249,8 +303,8 @@ final class AmericanaRemoteUITests: XCTestCase {
       rows = ["logo-entry", "logo-url", "logo-url-load", "logo-blur", "reset-brand"]
     case "settings-detail-sound":
       rows = ["voice-countdown"]
-    case "settings-detail-watch":
-      rows = ["watch-status", "watch-pair", "watch-pair-code", "watch-unpair"]
+    case "settings-detail-remote":
+      rows = ["phone-pair", "watch-status", "watch-pair", "watch-pair-code", "watch-unpair"]
     default:
       rows = []
     }
@@ -287,7 +341,7 @@ final class AmericanaRemoteUITests: XCTestCase {
     }
     XCTAssertTrue(any(detail).waitForExistence(timeout: 4), "\(detail) did not appear. \(snapshot())")
     assertRowsInside(detail)
-    for other in ["settings-detail-brand", "settings-detail-look", "settings-detail-display", "settings-detail-colors", "settings-detail-logo", "settings-detail-sound", "settings-detail-watch"] where other != detail {
+    for other in ["settings-detail-brand", "settings-detail-look", "settings-detail-display", "settings-detail-colors", "settings-detail-logo", "settings-detail-sound", "settings-detail-remote"] where other != detail {
       XCTAssertFalse(any(other).exists, "\(other) was still showing with \(detail). \(snapshot())")
     }
     XCTAssertEqual(app.state, .runningForeground, "Down left the app")
@@ -304,7 +358,7 @@ final class AmericanaRemoteUITests: XCTestCase {
     XCTAssertTrue(any("settings-detail-sound").waitForExistence(timeout: 4), "Sound pane did not appear. \(snapshot())")
     XCTAssertTrue(any("voice-countdown").waitForExistence(timeout: 4), "Voice countdown was not in Sound. \(snapshot())")
     assertRowsInside("settings-detail-sound")
-    for other in ["settings-detail-brand", "settings-detail-look", "settings-detail-display", "settings-detail-colors", "settings-detail-logo"] {
+    for other in ["settings-detail-brand", "settings-detail-look", "settings-detail-display", "settings-detail-colors", "settings-detail-logo", "settings-detail-remote"] {
       XCTAssertFalse(any(other).exists, "\(other) was still showing on Sound. \(snapshot())")
     }
     XCTAssertEqual(app.state, .runningForeground, "Down left the app")
@@ -504,22 +558,39 @@ final class AmericanaRemoteUITests: XCTestCase {
     _ = openTab("tab-settings", screen: "screen-settings", direction: .right)
     press(.down, settle: 0.7)
     XCTAssertTrue(
-      nudge("settings-category-watch", directions: [.down], limit: 8),
-      "Down did not reach Watch. \(snapshot())"
+      nudge("settings-category-remote", directions: [.down], limit: 10),
+      "Down did not reach Remote. \(snapshot())"
     )
-    XCTAssertTrue(any("settings-detail-watch").waitForExistence(timeout: 4), "Watch pane did not appear. \(snapshot())")
-    assertRowsInside("settings-detail-watch")
+    XCTAssertTrue(any("settings-detail-remote").waitForExistence(timeout: 4), "Remote pane did not appear. \(snapshot())")
     let status = any("watch-status")
-    XCTAssertTrue(status.waitForExistence(timeout: 8), "Watch status did not appear. \(snapshot())")
+    XCTAssertTrue(status.waitForExistence(timeout: 8), "Watch status did not appear under Remote. \(snapshot())")
     XCTAssertFalse(status.label.contains("Apple TV 4K"), "HD still asked for a 4K. Status was \(status.label). \(snapshot())")
     XCTAssertFalse(status.label.contains("needs an Apple TV"), "HD still blocked pairing. Status was \(status.label). \(snapshot())")
     XCTAssertTrue(status.label.localizedCaseInsensitiveContains("internet"), "Status was \(status.label). \(snapshot())")
     let code = any("watch-pair-code")
-    XCTAssertTrue(code.waitForExistence(timeout: 5), "Pairing code did not appear. \(snapshot())")
+    XCTAssertTrue(code.waitForExistence(timeout: 20), "Pairing code did not appear under Remote. \(snapshot())")
+    assertRowsInside("settings-detail-remote")
+    press(.right, settle: 0.75)
+    XCTAssertTrue(
+      focused("phone-pair") || waitFocus("phone-pair", timeout: 3),
+      "Right from Remote did not focus Pair a phone. \(snapshot())"
+    )
+    XCTAssertTrue(
+      nudge("watch-pair-code", directions: [.down], limit: 6),
+      "Down did not reach the watch pairing code. \(snapshot())"
+    )
     let digits = code.label.filter(\.isNumber)
     XCTAssertEqual(digits.count, 6, "Code label was \(code.label). \(snapshot())")
+    XCTAssertTrue(focusLanded(), "The pairing code was not a focused element. \(snapshot())")
+    for _ in 0..<4 where !focused("settings-category-remote") {
+      press(.left, settle: 0.65)
+    }
+    XCTAssertTrue(focused("settings-category-remote"), "Left did not return to Remote. \(snapshot())")
+    XCTAssertTrue(any("watch-pair-code").exists, "Left removed the pairing code. \(snapshot())")
+    XCTAssertTrue(any("settings-detail-remote").exists, "Left closed the Remote pane. \(snapshot())")
     XCTAssertFalse(any("timer-face").exists, "The timer was still showing the pairing code. \(snapshot())")
-    return "\(digits) \(status.label)"
+    XCTAssertEqual(app.state, .runningForeground, "Remote navigation left the app")
+    return "\(digits) \(status.label) focus=\(focusedIdentifier())"
   }
 
   private func selectPausesOntoResume() -> String {
@@ -679,6 +750,395 @@ final class AmericanaRemoteUITests: XCTestCase {
     XCTAssertEqual(app.state, .runningForeground, "Second Menu backgrounded the app")
     let whereTo = any("screen-setup").exists ? "setup" : (any("screen-wod").exists ? "wod" : "other")
     return "landed=\(whereTo) state=\(app.state.rawValue)"
+  }
+
+  // MARK: - Multi-part and rounds
+
+  private func openMultiBuilder() -> String {
+    XCTAssertTrue(
+      any("mode-forTime").waitForExistence(timeout: 90) || any("mode-multi").waitForExistence(timeout: 8),
+      "WOD did not appear. \(snapshot())"
+    )
+    if !focused("mode-multi") {
+      let onForTime = any("mode-forTime").exists && focused("mode-forTime")
+      if focusedTab() != nil || !onForTime {
+        _ = ensureTabFocused()
+        press(.down, settle: 0.7)
+      }
+      for button in [XCUIRemote.Button.right, .right, .down, .down, .right] where !focused("mode-multi") {
+        press(button, settle: 0.5)
+      }
+    }
+    XCTAssertTrue(
+      focused("mode-multi") || nudge("mode-multi", directions: [.right, .down], limit: 8),
+      "Could not focus Multi-part. \(snapshot())"
+    )
+    press(.select, settle: 1.0)
+    XCTAssertTrue(any("screen-workout").waitForExistence(timeout: 12), "Workout builder did not open. \(snapshot())")
+    XCTAssertTrue(any("workout-part-0-edit").waitForExistence(timeout: 8), "Part 1 Edit was not on the builder. \(snapshot())")
+    XCTAssertTrue(any("workout-summary").exists, "The builder summary was missing. \(snapshot())")
+    XCTAssertEqual(app.state, .runningForeground, "Opening the builder left the app")
+    return "focus=\(focusedIdentifier()) summary=\(any("workout-summary").label)"
+  }
+
+  private func builderFocusLandsOnEdit() -> String {
+    let preferred = waitFocus("workout-part-0-edit", timeout: 6)
+    if !preferred {
+      XCTAssertTrue(focusLanded(), "The builder opened with nothing focused. \(snapshot())")
+      let found = walk(.up, until: { focused("workout-part-0-edit") }, limit: 8)
+        || walk(.down, until: { focused("workout-part-0-edit") }, limit: 16)
+      XCTAssertTrue(found, "Could not reach Edit from \(focusedIdentifier()). \(snapshot())")
+    }
+    XCTAssertTrue(focused("workout-part-0-edit"), "Focus did not land on Edit. \(snapshot())")
+    XCTAssertTrue(any("workout-part-0-edit").hasFocus, "Edit was not the focused element. \(snapshot())")
+    return "preferred=\(preferred) \(focusedIdentifier())"
+  }
+
+  private func rightSkipsDisabledMoveUp() -> String {
+    XCTAssertTrue(focused("workout-part-0-edit"), "Right was not taken from Edit. \(snapshot())")
+    XCTAssertTrue(any("workout-part-0-up").exists, "Move up was not drawn. \(snapshot())")
+    press(.right, settle: 0.65)
+    XCTAssertFalse(focused("workout-part-0-up"), "Right focused disabled Move up. \(snapshot())")
+    XCTAssertTrue(
+      focused("workout-part-0-down") || waitFocus("workout-part-0-down", timeout: 2),
+      "Right did not reach Move down. \(snapshot())"
+    )
+    XCTAssertTrue(focusLanded(), "Right left the builder with nothing focused. \(snapshot())")
+    XCTAssertEqual(app.state, .runningForeground, "Right left the app")
+    press(.left, settle: 0.55)
+    XCTAssertTrue(focused("workout-part-0-edit"), "Left did not return to Edit. \(snapshot())")
+    return focusedIdentifier()
+  }
+
+  private func downBuilderToStart() -> String {
+    XCTAssertTrue(focused("workout-part-0-edit"), "Down did not start from Edit. \(snapshot())")
+    let reached = walk(.down, until: { focused("workout-start") }, limit: 24)
+    XCTAssertTrue(reached, "Down did not reach Start. \(snapshot())")
+    XCTAssertTrue(focused("workout-start"), "Start was not focused. \(snapshot())")
+    XCTAssertTrue(any("workout-start").label.contains("Start"), "Start label was \(any("workout-start").label). \(snapshot())")
+    XCTAssertEqual(app.state, .runningForeground, "Down left the app")
+    return focusedIdentifier()
+  }
+
+  private func upFromBuilderStart() -> String {
+    XCTAssertTrue(focused("workout-start"), "Up was not taken from Start. \(snapshot())")
+    press(.up, settle: 0.7)
+    if focused("workout-start") {
+      press(.up, settle: 0.7)
+    }
+    XCTAssertFalse(focused("workout-start"), "Up stayed on Start. \(snapshot())")
+    XCTAssertTrue(focusLanded(), "Up left the builder with nothing focused. \(snapshot())")
+    XCTAssertTrue(any("screen-workout").exists, "Up left the builder. \(snapshot())")
+    XCTAssertEqual(app.state, .runningForeground, "Up left the app")
+    return focusedIdentifier()
+  }
+
+  private func openPartEditor(part: Int, titleParts: [String]) -> String {
+    let edit = "workout-part-\(part)-edit"
+    XCTAssertTrue(any(edit).waitForExistence(timeout: 6), "\(edit) was not on the builder. \(snapshot())")
+    if !focused(edit) {
+      _ = walk(.up, until: { focused(edit) }, limit: 28)
+    }
+    if !focused(edit) {
+      _ = walk(.down, until: { focused(edit) }, limit: 12)
+    }
+    XCTAssertTrue(focused(edit), "Could not focus \(edit). \(snapshot())")
+    press(.select, settle: 1.0)
+    XCTAssertTrue(any("screen-setup").waitForExistence(timeout: 12), "Part editor did not open. \(snapshot())")
+    let title = any("screen-setup").label
+    for piece in titleParts {
+      XCTAssertTrue(title.contains(piece), "Part editor title was \(title). \(snapshot())")
+    }
+    XCTAssertFalse(any("lead-in-minutes-dec").exists, "The part editor still showed lead-in. \(snapshot())")
+    XCTAssertTrue(any("start-timer").waitForExistence(timeout: 6), "Save part was missing. \(snapshot())")
+    XCTAssertTrue(any("start-timer").label.contains("Save part"), "Button was \(any("start-timer").label). \(snapshot())")
+    XCTAssertTrue(focusLanded(), "The part editor opened with nothing focused. \(snapshot())")
+    XCTAssertEqual(app.state, .runningForeground, "Opening the part editor left the app")
+    return "title=\(title) focus=\(focusedIdentifier())"
+  }
+
+  private func assertEditorFocus(_ ids: [String]) -> String {
+    if !ids.contains(where: { focused($0) }) {
+      _ = walk(.down, until: { ids.contains { focused($0) } }, limit: 8)
+    }
+    if !ids.contains(where: { focused($0) }) {
+      _ = walk(.up, until: { ids.contains { focused($0) } }, limit: 8)
+    }
+    XCTAssertTrue(focusLanded(), "The part editor had nothing focused. \(snapshot())")
+    XCTAssertTrue(ids.contains { focused($0) }, "Focus did not land on \(ids.joined(separator: ", ")). \(snapshot())")
+    XCTAssertFalse(focused("start-timer"), "The part editor opened on Save part. \(snapshot())")
+    return focusedIdentifier()
+  }
+
+  private func downToSave(from ids: [String]) -> String {
+    if !ids.contains(where: { focused($0) }) {
+      _ = walk(.down, until: { ids.contains { focused($0) } }, limit: 12)
+    }
+    if !ids.contains(where: { focused($0) }) {
+      _ = walk(.up, until: { ids.contains { focused($0) } }, limit: 8)
+    }
+    XCTAssertTrue(ids.contains { focused($0) }, "Could not focus \(ids.joined(separator: ", ")). \(snapshot())")
+    _ = walk(.down, until: { focused("start-timer") }, limit: 4)
+    XCTAssertTrue(
+      focused("start-timer") || waitFocus("start-timer", timeout: 3),
+      "Down did not reach Save part. \(snapshot())"
+    )
+    XCTAssertTrue(any("start-timer").label.contains("Save part"), "Save part label was \(any("start-timer").label). \(snapshot())")
+    XCTAssertTrue(any("screen-setup").exists, "Down left the part editor. \(snapshot())")
+    XCTAssertEqual(app.state, .runningForeground, "Down left the app")
+    return focusedIdentifier()
+  }
+
+  private func upFromSave(to ids: [String]) -> String {
+    XCTAssertTrue(focused("start-timer"), "Up was not taken from Save part. \(snapshot())")
+    press(.up, settle: 0.75)
+    if !ids.contains(where: { focused($0) }) {
+      press(.up, settle: 0.7)
+    }
+    let back = ids.contains { focused($0) }
+    XCTAssertTrue(back, "Up from Save part did not return to \(ids.joined(separator: ", ")). \(snapshot())")
+    XCTAssertFalse(focused("start-timer"), "Up stayed on Save part. \(snapshot())")
+    XCTAssertTrue(focusLanded(), "Up left the part editor with nothing focused. \(snapshot())")
+    XCTAssertTrue(any("screen-setup").exists, "Up left the part editor. \(snapshot())")
+    XCTAssertEqual(app.state, .runningForeground, "Up left the app")
+    return focusedIdentifier()
+  }
+
+  private func menuBackToBuilder() -> String {
+    press(.menu, settle: 1.0)
+    let leftEditor = waitGone("screen-setup", timeout: 8)
+    let builder = any("screen-workout").waitForExistence(timeout: 6)
+    XCTAssertTrue(leftEditor, "Menu stayed in the part editor. \(snapshot())")
+    XCTAssertTrue(builder, "Menu did not return to the builder. \(snapshot())")
+    XCTAssertEqual(app.state, .runningForeground, "Menu left the app. state=\(app.state.rawValue)")
+    XCTAssertTrue(waitForSomeFocus(timeout: 6), "The builder had nothing focused after Menu. \(snapshot())")
+    return focusedIdentifier()
+  }
+
+  private func focusAddChip(_ id: String) {
+    if focused(id) { return }
+    let onRow = walk(.down, until: { focusedIdentifier().contains("workout-add-") }, limit: 28)
+      || walk(.up, until: { focusedIdentifier().contains("workout-add-") }, limit: 16)
+    XCTAssertTrue(onRow, "Could not reach the add-part row. \(snapshot())")
+    if !focused(id) {
+      _ = walk(.right, until: { focused(id) }, limit: 6)
+    }
+    if !focused(id) {
+      _ = walk(.left, until: { focused(id) }, limit: 6)
+    }
+    XCTAssertTrue(focused(id), "Could not focus \(id). \(snapshot())")
+  }
+
+  private func addForTimeBeforeAnotherPart() -> String {
+    focusAddChip("workout-add-forTime")
+    press(.select, settle: 0.9)
+    XCTAssertTrue(any("workout-part-3-edit").waitForExistence(timeout: 8), "For Time was not added. \(snapshot())")
+    XCTAssertTrue(waitForSomeFocus(timeout: 6), "Adding For Time left nothing focused. \(snapshot())")
+    focusAddChip("workout-add-amrap")
+    press(.select, settle: 0.9)
+    XCTAssertTrue(any("workout-part-4-edit").waitForExistence(timeout: 8), "The part after For Time was not added. \(snapshot())")
+    XCTAssertTrue(waitForSomeFocus(timeout: 6), "Adding a part left nothing focused. \(snapshot())")
+    XCTAssertEqual(app.state, .runningForeground, "Adding a part left the app")
+    return focusedIdentifier()
+  }
+
+  private func openCappedForTimeEditor() -> String {
+    let opened = openPartEditor(part: 3, titleParts: ["Part 4", "For Time"])
+    XCTAssertTrue(any("part-cap-required").waitForExistence(timeout: 4), "The cap requirement was missing. \(snapshot())")
+    XCTAssertTrue(
+      any("part-cap-required").label.contains("needs a cap"),
+      "Cap copy was \(any("part-cap-required").label). \(snapshot())"
+    )
+    XCTAssertTrue(any("cap-minutes-dec").waitForExistence(timeout: 4), "The cap stepper was missing. \(snapshot())")
+    let capIds = ["cap-minutes-dec", "cap-minutes-inc", "cap-seconds-dec", "cap-seconds-inc"]
+    if !capIds.contains(where: { focused($0) }) {
+      _ = walk(.down, until: { capIds.contains { focused($0) } }, limit: 6)
+    }
+    let onCap = capIds.contains { focused($0) }
+    XCTAssertTrue(onCap, "Focus did not land on the cap. \(snapshot())")
+    return "\(opened) cap=\(focusedIdentifier())"
+  }
+
+  private func menuLeavesBuilder() -> String {
+    press(.menu, settle: 1.0)
+    let left = waitGone("screen-workout", timeout: 8)
+    let home = any("mode-multi").waitForExistence(timeout: 6) || any("screen-wod").exists || any("mode-forTime").exists
+    XCTAssertTrue(left, "Menu stayed on the builder. \(snapshot())")
+    XCTAssertTrue(home, "Menu did not return to WOD. \(snapshot())")
+    XCTAssertEqual(app.state, .runningForeground, "Menu left the app. state=\(app.state.rawValue)")
+    XCTAssertTrue(waitForSomeFocus(timeout: 6), "WOD had nothing focused after leaving the builder. \(snapshot())")
+    return focusedIdentifier()
+  }
+
+  private func leadInIgnoresUp() -> String {
+    guard faceLabel().hasPrefix("Get ready") else {
+      return "lead-in already finished face=\(faceLabel())"
+    }
+    press(.up, settle: 0.5)
+    XCTAssertFalse(any("timer-splits").exists, "Up counted a round during the lead-in. splits=\(any("timer-splits").label) \(snapshot())")
+    XCTAssertFalse(any("timer-count").exists, "Up showed a count during the lead-in. \(snapshot())")
+    XCTAssertTrue(any("timer-face").exists, "Up left the timer during the lead-in. \(snapshot())")
+    XCTAssertTrue(focusLanded(), "Up during the lead-in left nothing focused. \(snapshot())")
+    assertCanReturnToTransport("Up during the lead-in")
+    return "face=\(faceLabel()) focus=\(focusedIdentifier())"
+  }
+
+  private func countOneRound(expected: String) -> String {
+    Thread.sleep(forTimeInterval: 1.3)
+    press(.up, settle: 0.45)
+    let shown = waitSplits(containing: expected, timeout: 4)
+    let label = any("timer-splits").exists ? any("timer-splits").label : ""
+    XCTAssertTrue(shown, "Up did not show \(expected). splits=\(label) count=\(any("timer-count").label) \(snapshot())")
+    XCTAssertTrue(any("timer-face").exists, "Up left the timer. \(snapshot())")
+    XCTAssertTrue(focusLanded(), "Up left nothing focused. \(snapshot())")
+    XCTAssertFalse(focusedIdentifier().contains("round-summary"), "Up focused the summary. \(snapshot())")
+    assertCanReturnToTransport("Up")
+    XCTAssertEqual(app.state, .runningForeground, "Up left the app")
+    return "splits=\(label) focus=\(focusedIdentifier())"
+  }
+
+  private func undoLastRound(gone: String, kept: String) -> String {
+    Thread.sleep(forTimeInterval: 0.4)
+    press(.down, settle: 0.5)
+    let updated = waitSplits(timeout: 4) { $0.contains(kept) && !$0.contains(gone) }
+    let label = any("timer-splits").exists ? any("timer-splits").label : ""
+    XCTAssertTrue(updated, "Down did not undo \(gone). splits=\(label) \(snapshot())")
+    XCTAssertTrue(any("timer-face").exists, "Down left the timer. \(snapshot())")
+    XCTAssertTrue(focusLanded(), "Down left nothing focused. \(snapshot())")
+    assertCanReturnToTransport("Down")
+    XCTAssertEqual(app.state, .runningForeground, "Down left the app")
+    return "splits=\(label) focus=\(focusedIdentifier())"
+  }
+
+  private func finishShowsSummary() -> String {
+    if faceLabel().contains("Paused") == false {
+      if !focused("timer-pause") { _ = nudge("timer-pause", directions: [.left, .right, .down], limit: 6) }
+      press(.select, settle: 0.7)
+      XCTAssertTrue(waitFace(containing: "Paused", timeout: 6), "Could not pause before Finish. \(snapshot())")
+    }
+    XCTAssertTrue(nudge("timer-finish", directions: [.right, .left], limit: 4), "Could not focus Finish. \(snapshot())")
+    press(.select, settle: 0.8)
+    XCTAssertTrue(waitFace(prefix: "Time,", timeout: 6), "Finish did not finish the clock. face=\(faceLabel()) \(snapshot())")
+    XCTAssertTrue(any("round-summary").waitForExistence(timeout: 6), "The finish summary did not appear. \(snapshot())")
+    let headline = any("round-summary-headline")
+    XCTAssertTrue(headline.waitForExistence(timeout: 4), "The summary headline was missing. \(snapshot())")
+    XCTAssertTrue(headline.label.contains("1 round"), "Summary headline was \(headline.label). \(snapshot())")
+    XCTAssertFalse(any("round-summary").hasFocus, "The finish summary took focus. \(snapshot())")
+    XCTAssertFalse(focusedIdentifier().contains("round-summary"), "Focus landed inside the summary. \(snapshot())")
+    return "headline=\(headline.label) focus=\(focusedIdentifier())"
+  }
+
+  private func summaryFocusStaysOnButtons() -> String {
+    let onButton = waitFocus("timer-start", timeout: 5) || focused("timer-reset") || focused("timer-pause")
+    XCTAssertTrue(onButton, "The finished clock did not focus a button. \(snapshot())")
+    XCTAssertTrue(focusLanded(), "The finished clock had nothing focused. \(snapshot())")
+    XCTAssertFalse(any("round-summary").hasFocus, "The summary was focused. \(snapshot())")
+    XCTAssertTrue(any("timer-start").label.contains("Go again"), "Go again was \(any("timer-start").label). \(snapshot())")
+    XCTAssertEqual(app.state, .runningForeground, "The summary left the app")
+    return focusedIdentifier()
+  }
+
+  private func moveAcrossFinishedButtons() -> String {
+    if !focused("timer-reset") {
+      XCTAssertTrue(
+        nudge("timer-reset", directions: [.right, .left], limit: 4),
+        "Could not move to Reset beside the summary. \(snapshot())"
+      )
+    }
+    press(.left, settle: 0.55)
+    if !focused("timer-start") {
+      press(.left, settle: 0.55)
+    }
+    XCTAssertTrue(
+      focused("timer-start") || nudge("timer-start", directions: [.left, .right], limit: 3),
+      "Could not move back to Go again. \(snapshot())"
+    )
+    XCTAssertFalse(focusedIdentifier().contains("round-summary"), "Moving beside the summary entered it. \(snapshot())")
+    XCTAssertTrue(any("round-summary").exists, "The summary left while moving between buttons. \(snapshot())")
+    XCTAssertEqual(app.state, .runningForeground, "Moving beside the summary left the app")
+    return focusedIdentifier()
+  }
+
+  private func menuLeavesFinishedTimer() -> String {
+    press(.menu, settle: 1.0)
+    let left = waitGone("timer-face", timeout: 8)
+    let setup = any("screen-setup").waitForExistence(timeout: 6)
+    XCTAssertTrue(left, "Menu stayed on the finished timer. face=\(faceLabel()) \(snapshot())")
+    XCTAssertTrue(setup, "Menu did not return to setup. \(snapshot())")
+    XCTAssertEqual(app.state, .runningForeground, "Menu left the app. state=\(app.state.rawValue)")
+    XCTAssertTrue(waitForSomeFocus(timeout: 6), "Setup had nothing focused after the summary. \(snapshot())")
+    return focusedIdentifier()
+  }
+
+  private func menuLeavesSetup() -> String {
+    press(.menu, settle: 1.0)
+    let left = waitGone("screen-setup", timeout: 8)
+    let home = any("mode-forTime").waitForExistence(timeout: 6) || any("screen-wod").exists
+    XCTAssertTrue(left, "Menu stayed on setup. \(snapshot())")
+    XCTAssertTrue(home, "Menu did not return to WOD. \(snapshot())")
+    XCTAssertEqual(app.state, .runningForeground, "Menu left the app. state=\(app.state.rawValue)")
+    XCTAssertTrue(waitForSomeFocus(timeout: 6), "WOD had nothing focused after setup. \(snapshot())")
+    return focusedIdentifier()
+  }
+
+  @discardableResult
+  private func walk(_ direction: XCUIRemote.Button, until match: () -> Bool, limit: Int) -> Bool {
+    var previous = focusedIdentifier()
+    var same = 0
+    for _ in 0..<limit {
+      if match() { return true }
+      press(direction, settle: 0.5)
+      let now = focusedIdentifier()
+      XCTAssertTrue(focusLanded(), "The remote left nothing focused. \(snapshot())")
+      XCTAssertEqual(app.state, .runningForeground, "The remote left the app")
+      if now == previous {
+        same += 1
+        if same >= 3 { return match() }
+      } else {
+        same = 0
+        previous = now
+      }
+    }
+    return match()
+  }
+
+  private func assertCanReturnToTransport(_ action: String) {
+    if transportFocused() { return }
+    let recovered = nudge("timer-pause", directions: [.down, .left, .right, .up], limit: 6)
+      || nudge("timer-finish", directions: [.right, .left, .down], limit: 4)
+      || nudge("timer-start", directions: [.left, .right, .down], limit: 4)
+    XCTAssertTrue(recovered, "\(action) left focus on \(focusedIdentifier()) and the remote could not return to the buttons. \(snapshot())")
+  }
+
+  private func transportFocused() -> Bool {
+    focused("timer-pause") || focused("timer-finish") || focused("timer-reset") || focused("timer-start")
+  }
+
+  private func focusLanded() -> Bool {
+    let id = focusedIdentifier()
+    return id != "none" && !id.hasPrefix("(no id)")
+  }
+
+  private func waitForSomeFocus(timeout: TimeInterval) -> Bool {
+    let deadline = Date().addingTimeInterval(timeout)
+    while Date() < deadline {
+      if focusLanded() { return true }
+      Thread.sleep(forTimeInterval: 0.2)
+    }
+    return focusLanded()
+  }
+
+  private func waitSplits(containing needle: String, timeout: TimeInterval) -> Bool {
+    waitSplits(timeout: timeout) { $0.contains(needle) }
+  }
+
+  private func waitSplits(timeout: TimeInterval, matches: (String) -> Bool) -> Bool {
+    let deadline = Date().addingTimeInterval(timeout)
+    while Date() < deadline {
+      if any("timer-splits").exists && matches(any("timer-splits").label) { return true }
+      Thread.sleep(forTimeInterval: 0.25)
+    }
+    return any("timer-splits").exists && matches(any("timer-splits").label)
   }
 
   // MARK: - Navigation

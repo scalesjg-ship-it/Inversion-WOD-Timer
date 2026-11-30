@@ -3,7 +3,8 @@
 # workflow_dispatch has no inputs. Run it on the branch under test.
 # Screenshots land in the appletv-simulator artifact, one per step name:
 # "tab Settings", "tab Help", "Intervals presets", "paused For Time shows Watch",
-# and "unsupported Apple TV HD message".
+# "unsupported Apple TV HD message", the multi-part builder, each part editor,
+# round count and undo, and the finish summary.
 name: Apple TV simulator
 
 on:
@@ -12,6 +13,7 @@ on:
     branches:
       - cursor/appletv-sim-uitest-8dd8
       - cursor/appletv-uitest-finish-sound-bfec
+      - cursor/appletv-remote-nav-f898
 
 concurrency:
   group: appletv-simulator-${{ github.ref }}
