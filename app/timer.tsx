@@ -37,14 +37,21 @@ import {
 } from '@/src/tv/timerTransport';
 import { useRemoteCommands } from '@/src/tv/useRemoteCommands';
 import { useTvFocusTag } from '@/src/tv/useTvFocusTag';
+import type { RemoteClockAction } from '@/src/remote/commands';
+import { REMOTE_SEEK_SECONDS } from '@/src/remote/protocol';
+import { useRemoteLinkContext } from '@/src/remote/RemoteLinkProvider';
 import { watchLinkEnabled } from '@/src/watch/gate';
-import { useWatchLinkContext } from '@/src/watch/WatchLinkProvider';
-import type { WatchClockAction } from '@/src/watch/commands';
 
 const KEEP_AWAKE = 'americana-timer';
 const FocusGuide = TVFocusGuideView ?? View;
 
-export default function TimerScreen() {
+/** A new session (for example a preset sent from a phone) remounts the clock with that setup. */
+export default function TimerRoute() {
+  const { run } = useTimerSession();
+  return <TimerScreen key={run} />;
+}
+
+function TimerScreen() {
   const { session } = useTimerSession();
   const { branding } = useBranding();
   const { preferences } = usePreferences();
@@ -316,14 +323,14 @@ export default function TimerScreen() {
     onRemote,
   );
 
-  // Wrist commands call the same start, pause, resume, and reset functions as
-  // Select. leaveArmed stays clear, so hardware Back still follows backStep.
-  const watchLink = useWatchLinkContext();
-  const onWatchAction = (action: WatchClockAction) => {
+  // Watch and phone commands call the same timer functions as Select and the
+  // remote's arrows. leaveArmed stays clear, so hardware Back still follows backStep.
+  const remoteLink = useRemoteLinkContext();
+  const onRemoteAction = (action: RemoteClockAction) => {
       if (action === 'ignore') return;
       leaveArmed.current = false;
       if (action === 'reset') {
-        // The watch has no Yes or No. It resets the TV clock directly.
+        // A watch or phone has no Yes or No on the TV. It resets the clock directly.
         acceptReset();
         return;
       }
@@ -339,35 +346,50 @@ export default function TimerScreen() {
           timer.toggle();
           setPreferPrimary(true);
           return;
+        case 'seekBack':
+          timer.seekTimer(-REMOTE_SEEK_SECONDS);
+          return;
+        case 'seekForward':
+          timer.seekTimer(REMOTE_SEEK_SECONDS);
+          return;
+        case 'previousRound':
+          timer.stepRoundTimer(-1);
+          return;
+        case 'nextRound':
+          timer.stepRoundTimer(1);
+          return;
         default: {
           const unexpected: never = action;
           return unexpected;
         }
       }
   };
-  const watchTimer = useRef(timer);
-  const watchConfig = useRef(config);
-  const watchAction = useRef(onWatchAction);
+  const remoteTimer = useRef(timer);
+  const remoteConfig = useRef(config);
+  const remoteAction = useRef(onRemoteAction);
+  const remoteExtras = useRef({ color: phaseColor, label });
   useEffect(() => {
-    watchTimer.current = timer;
-    watchConfig.current = config;
-    watchAction.current = onWatchAction;
-  }, [config, onWatchAction, timer]);
-  const { bindTimer, publishNow } = watchLink;
+    remoteTimer.current = timer;
+    remoteConfig.current = config;
+    remoteAction.current = onRemoteAction;
+    remoteExtras.current = { color: phaseColor, label };
+  });
+  const { bindTimer, publishNow } = remoteLink;
   useEffect(() => {
-    if (!appleTv) return undefined;
+    if (!tv) return undefined;
     bindTimer({
-      readSnapshot: () => watchTimer.current.readSnapshot(),
-      readConfig: () => watchConfig.current,
-      onAction: (action) => watchAction.current(action),
+      readSnapshot: () => remoteTimer.current.readSnapshot(),
+      readConfig: () => remoteConfig.current,
+      readExtras: () => remoteExtras.current,
+      onAction: (action) => remoteAction.current(action),
     });
     publishNow();
     return () => bindTimer(null);
-  }, [appleTv, bindTimer, publishNow]);
+  }, [bindTimer, publishNow, tv]);
   useEffect(() => {
-    if (!appleTv) return;
+    if (!tv) return;
     publishNow();
-  }, [appleTv, publishNow, timer.snapshot.phase, timer.snapshot.round, timer.snapshot.running, timer.snapshot.paused]);
+  }, [publishNow, timer.snapshot.phase, timer.snapshot.round, timer.snapshot.running, timer.snapshot.paused, tv]);
 
   const transport = tvTransportButtons({
     phase: timer.snapshot.phase,

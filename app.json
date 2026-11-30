@@ -15,7 +15,7 @@
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSPhotoLibraryUsageDescription": "Anthem Gym Timer uses your photo library so your gym logo can appear on the timer.",
-        "NSLocalNetworkUsageDescription": "Anthem Gym Timer listens on your Wi-Fi so a phone on the same network can send a gym logo to this TV. The logo is saved on this TV and is not sent to a server."
+        "NSLocalNetworkUsageDescription": "Anthem Gym Timer connects to a TV running Anthem Gym Timer on your Wi-Fi so this phone can start, pause, and adjust the TV timer. That connection stays on your local network."
       }
     },
     "android": {

@@ -77,6 +77,14 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
+        name="remote"
+        options={{
+          title: 'Remote',
+          tabBarButtonTestID: 'tab-remote',
+          tabBarIcon: ({ color }) => <TabMark color={color} label="R" />,
+        }}
+      />
+      <Tabs.Screen
         name="help"
         options={{
           title: 'Help',

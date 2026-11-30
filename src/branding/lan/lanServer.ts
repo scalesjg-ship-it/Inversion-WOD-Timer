@@ -25,9 +25,9 @@ export class LanListenerUnavailableError extends Error {
   }
 }
 
-type TcpSocketModule = typeof import('react-native-tcp-socket').default;
+export type TcpSocketModule = typeof import('react-native-tcp-socket').default;
 
-async function loadTcpSocket(): Promise<TcpSocketModule> {
+export async function loadTcpSocket(): Promise<TcpSocketModule> {
   let sockets: unknown;
   try {
     sockets = NativeModules.TcpSockets;

@@ -98,7 +98,7 @@ D-pad and select cover every action. Home and the microphone button stay with th
 
 ### Apple Watch
 
-On an Apple TV 4K with tvOS 16 or later, press Watch and pick the watch. That link stays on the local network. DeviceDiscoveryUI does not run on Apple TV HD. There, and as a fallback on 4K after you leave the picker, the TV shows a 6-digit code. Enter it once on the watch. Both devices need internet. After that they reconnect on their own until you press Unpair watch on the TV or Forget TV on the watch.
+On an Apple TV 4K with tvOS 16 or later, open Settings → Remote, press Pair Apple Watch, and pick the watch. That link stays on the local network. DeviceDiscoveryUI does not run on Apple TV HD. There, and as a fallback on 4K after you leave the picker, the TV shows a 6-digit code. Enter it once on the watch. Both devices need internet. After that they reconnect on their own until you press Unpair watch on the TV or Forget TV on the watch.
 
 The code only names the first channel (`americana-pair-<code>`). The saved pairing uses a long random channel (`americana-session-<id>`) and one HMAC-SHA256 secret. Messages are Supabase Realtime broadcast frames. Nothing is written to a database.
 
@@ -108,6 +108,16 @@ Set these in the build environment for both the iOS build (the watch ships insid
 - `SUPABASE_ANON_KEY` — the project anon key
 
 `app.config.js` copies them to `extra.supabaseUrl` and `extra.supabaseAnonKey`. `plugins/withAppleWatch.js` copies them into the app Info.plist and the watch target’s build settings. Empty strings are the placeholders until you set the variables. See the pull request notes for the Supabase project toggles. Realtime must allow public channels, and broadcast replay stays off.
+
+### Phone remote
+
+A phone running the app can drive any TV build (Apple TV, Android TV, Fire TV). On the TV, Settings → Remote → Pair a phone shows a QR code and a 6-digit code. On the phone, the Remote tab has the clock mirror (time, phase color, round), Start/Pause/Resume, ±10 s, previous/next round, Reset, and the TV's presets. Several phones can pair with one TV (up to eight controllers, watches included; the oldest phone drops first). Unpair works from either side: the side that unpairs sends a signed `bye`, and the other side forgets the pairing.
+
+The watch and the phone share one protocol (`src/remote/protocol.ts`, newline-delimited JSON, version 1) and one pairing stack (`src/remote/relay/`). The watch only knows `state`, `event`, `ack`, and its four commands, and ignores the rest. Phones add `seekBack`, `seekForward`, `previousRound`, `nextRound`, `preset`, and `sync` commands, optional state fields (`color`, `label`, `active`, `canSeek`, `canStep`, `lan`), a `presets` list, and `bye`. `src/watch/*` re-exports the shared modules under the old names.
+
+- **Pairing.** The QR code is `americana://remote?code=<6 digits>&t=<one-time token>&lan=<ip:port>`, opened by the phone's camera app, so the app does not ask for camera access. With the token, the phone proves it in its hello (`HMAC(token, "hello." + nonce)`), and the TV wraps the secret with `HMAC(token, "wrap." + pairingId + "." + nonce)` instead of sending it in the clear. A typed code, and every Apple Watch, gets the plain offer the watch already understood.
+- **Transport.** The TV listens on TCP port 47820 (or a free port if that one is taken) with the same line framing. Each frame is the relay envelope plus `pid`, signed with that phone's secret. The handshake on that port needs the QR proof. The phone tries the LAN first, keeps the Realtime session open as a fallback, and moves back to the LAN when a state line reports a new `lan` address. Without `SUPABASE_URL`/`SUPABASE_ANON_KEY` in the build, only the LAN path works.
+- **Storage.** The TV keeps every controller under `americana.remote.pairings.v1`. The first launch after this update moves the single watch record from `americana.watch.relay.v1` into that list, so a paired watch stays paired. The phone keeps its TV under `americana.remote.phone.v1`.
 
 ### Local logo transfer
 
