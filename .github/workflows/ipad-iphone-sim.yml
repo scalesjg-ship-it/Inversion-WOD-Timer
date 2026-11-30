@@ -1,0 +1,548 @@
+# Temporary unsigned iPad + iPhone simulator smoke for PR #52.
+# Runs only when pushed to ci/ipad-sim-pr52. No signing, TestFlight, or store upload.
+# Delete the branch after the artifacts are collected.
+name: iPad iPhone simulator smoke
+
+on:
+  push:
+    branches:
+      - ci/ipad-sim-pr52
+
+concurrency:
+  group: ipad-iphone-sim-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ipad-iphone-sim:
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      EXPO_NO_TELEMETRY: "1"
+      COCOAPODS_DISABLE_STATS: "1"
+      IOS_BUILD_NUMBER: "24"
+      BUNDLE_ID: "com.garrettscales.americana"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode 26.4 or newer
+        run: |
+          set -euo pipefail
+          DEVELOPER_DIR=$(python3 scripts/ci-select-xcode.py)
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          export DEVELOPER_DIR
+          sudo xcode-select -s "$DEVELOPER_DIR"
+          xcodebuild -version
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Prebuild the iPhone / iPad app
+        run: |
+          set -euo pipefail
+          npx expo prebuild --platform ios
+          if ! grep -Eq 'iphoneos|iphonesimulator|IPHONEOS_DEPLOYMENT_TARGET' ios/*.xcodeproj/project.pbxproj; then
+            echo "::error::expo prebuild did not produce an iPhone project"
+            grep -nE 'SDKROOT|TARGETED_DEVICE_FAMILY' ios/*.xcodeproj/project.pbxproj | head -n 40
+            exit 1
+          fi
+          if grep -Eq 'appletvos|TVOS_DEPLOYMENT_TARGET' ios/*.xcodeproj/project.pbxproj && ! grep -Eq 'iphoneos|iphonesimulator' ios/*.xcodeproj/project.pbxproj; then
+            echo "::error::prebuild looks tvOS-only; EXPO_TV must not be set for this job"
+            exit 1
+          fi
+
+      - name: Discover workspace and scheme
+        run: |
+          set -euo pipefail
+          python3 scripts/ci-ios-signing.py verify-prebuild --ios-dir ios --env-file "$RUNNER_TEMP/prebuild.env"
+          cat "$RUNNER_TEMP/prebuild.env"
+          # shellcheck disable=SC1091
+          source "$RUNNER_TEMP/prebuild.env"
+          echo "WORKSPACE=$WORKSPACE" >> "$GITHUB_ENV"
+          echo "SCHEME=$SCHEME" >> "$GITHUB_ENV"
+
+      - name: Build Debug for the iOS simulator
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          DERIVED="$RUNNER_TEMP/DerivedData"
+          echo "DERIVED=$DERIVED" >> "$GITHUB_ENV"
+          xcodebuild -workspace "$WORKSPACE" -list | tee artifacts/xcodebuild-list.txt
+          set -o pipefail
+          FORCE_BUNDLING=1 RCT_NO_LAUNCH_PACKAGER=1 \
+            xcodebuild build \
+              -workspace "$WORKSPACE" \
+              -scheme "$SCHEME" \
+              -configuration Debug \
+              -sdk iphonesimulator \
+              -destination 'generic/platform=iOS Simulator' \
+              -derivedDataPath "$DERIVED" \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY=- \
+              COMPILER_INDEX_STORE_ENABLE=NO \
+              ONLY_ACTIVE_ARCH=YES \
+              | tee artifacts/xcodebuild.log
+          APP=$(find "$DERIVED/Build/Products/Debug-iphonesimulator" -maxdepth 2 -type d -name '*.app' ! -path '*Watch*' ! -name 'AmericanaWatch.app' -print | head -n 1)
+          if [ -z "$APP" ]; then
+            echo "::error::Debug-iphonesimulator build did not produce an .app"
+            find "$DERIVED/Build/Products" -type d -name '*.app' -print || true
+            exit 1
+          fi
+          echo "APP=$APP" >> "$GITHUB_ENV"
+          echo "Built $APP"
+          defaults read "$APP/Info" CFBundleIdentifier
+          defaults read "$APP/Info" UIDeviceFamily || true
+          ls -lh "$APP"
+
+      - name: Boot simulators, launch, screenshot, record
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/screenshots artifacts/logs
+          xcrun simctl list devices available | tee artifacts/logs/simctl-devices.txt
+          xcrun simctl list runtimes | tee artifacts/logs/simctl-runtimes.txt
+          python3 - <<'PY'
+          import json, os, re, subprocess, sys, time, pathlib
+
+          ART = pathlib.Path("artifacts")
+          SHOTS = ART / "screenshots"
+          LOGS = ART / "logs"
+          SHOTS.mkdir(parents=True, exist_ok=True)
+          LOGS.mkdir(parents=True, exist_ok=True)
+          BUNDLE = os.environ["BUNDLE_ID"]
+          APP = os.environ["APP"]
+          report = []
+
+          def sh(args, check=True, **kw):
+              print("+", " ".join(args), flush=True)
+              return subprocess.run(args, check=check, text=True, **kw)
+
+          def out(args):
+              return subprocess.check_output(args, text=True)
+
+          def pick_devices():
+              data = json.loads(out(["xcrun", "simctl", "list", "devices", "available", "-j"]))
+              ios = []
+              for runtime, devs in (data.get("devices") or {}).items():
+                  if "iOS" not in runtime or "tvOS" in runtime or "watchOS" in runtime:
+                      continue
+                  for d in devs:
+                      if not d.get("isAvailable", True):
+                          continue
+                      ios.append((runtime, d["name"], d["udid"]))
+              ipads = [(r, n, u) for r, n, u in ios if "iPad" in n]
+              iphones = [(r, n, u) for r, n, u in ios if n.startswith("iPhone") and "iPad" not in n]
+
+              def score_ipad(item):
+                  r, n, u = item
+                  s = 0
+                  if re.search(r"iPad Pro 13-inch \(M4\)", n):
+                      s += 100
+                  if re.search(r"iPad Pro 13-inch", n):
+                      s += 80
+                  if "13-inch" in n:
+                      s += 40
+                  if "M5" in n:
+                      s += 10
+                  if "M4" in n:
+                      s += 8
+                  if "Pro" in n:
+                      s += 5
+                  return s
+
+              def score_iphone(item):
+                  r, n, u = item
+                  s = 0
+                  # Prefer a current Pro, not Plus/Max/mini/Air, for a compact phone regression.
+                  if re.search(r"iPhone (17|16) Pro$", n):
+                      s += 100
+                  if re.search(r"iPhone \d+ Pro$", n):
+                      s += 70
+                  if "Pro Max" in n or "Plus" in n or "mini" in n or "Air" in n or "SE" in n:
+                      s -= 20
+                  m = re.search(r"iPhone (\d+)", n)
+                  if m:
+                      s += int(m.group(1))
+                  return s
+
+              if not ipads:
+                  raise SystemExit("No available iPad simulator")
+              if not iphones:
+                  raise SystemExit("No available iPhone simulator")
+              ipad = max(ipads, key=score_ipad)
+              iphone = max(iphones, key=score_iphone)
+              return {"ipad": ipad, "iphone": iphone, "all_ipads": ipads, "all_iphones": iphones}
+
+          def boot(udid):
+              sh(["xcrun", "simctl", "boot", udid], check=False)
+              sh(["xcrun", "simctl", "bootstatus", udid, "-b"])
+
+          def shutdown(udid):
+              sh(["xcrun", "simctl", "shutdown", udid], check=False)
+
+          def screenshot(udid, name):
+              path = SHOTS / f"{name}.png"
+              sh(["xcrun", "simctl", "io", udid, "screenshot", str(path)])
+              return path
+
+          def launch(udid):
+              # Terminate a previous launch if any, then start fresh.
+              sh(["xcrun", "simctl", "terminate", udid, BUNDLE], check=False)
+              sh(["xcrun", "simctl", "install", udid, APP])
+              sh(["xcrun", "simctl", "launch", udid, BUNDLE])
+              time.sleep(6)
+
+          def open_url(udid, url):
+              sh(["xcrun", "simctl", "openurl", udid, url], check=False)
+              time.sleep(4)
+
+          def rotate(udid, orientation):
+              """Best-effort Simulator orientation. Returns True if a menu click succeeded."""
+              sh(["open", "-a", "Simulator"], check=False)
+              time.sleep(1)
+              label = {
+                  "portrait": "Portrait",
+                  "landscape": "Landscape Left",
+                  "landscape-right": "Landscape Right",
+              }[orientation]
+              script = f'''
+              tell application "Simulator" to activate
+              delay 0.4
+              tell application "System Events"
+                tell process "Simulator"
+                  set tried to {{}}
+                  -- Xcode 15–26 menu locations
+                  set candidates to {{¬
+                    {{"Device", "Orientation", "{label}"}}, ¬
+                    {{"Features", "Orientation", "{label}"}}, ¬
+                    {{"I/O", "Orientation", "{label}"}}, ¬
+                    {{"Hardware", "Rotate Left"}}¬
+                  }}
+                  repeat with c in candidates
+                    try
+                      set topName to item 1 of c
+                      if (count of c) is 3 then
+                        click menu item (item 3 of c) of menu (item 2 of c) of menu item (item 2 of c) of menu topName of menu bar item topName of menu bar 1
+                      else
+                        click menu item (item 2 of c) of menu topName of menu bar item topName of menu bar 1
+                      end if
+                      return "ok:" & topName
+                    end try
+                  end repeat
+                  return "fail"
+                end tell
+              end tell
+              '''
+              res = subprocess.run(["osascript", "-e", script], text=True, capture_output=True)
+              (LOGS / "rotate.log").open("a").write(
+                  f"udid={udid} want={orientation} rc={res.returncode} out={res.stdout!r} err={res.stderr!r}\n"
+              )
+              ok = res.returncode == 0 and (res.stdout or "").startswith("ok")
+              print(f"rotate {orientation}: {res.stdout.strip() if res.stdout else res.stderr}", flush=True)
+              time.sleep(2)
+              return ok
+
+          def record_video(udid, path, seconds=20):
+              path = pathlib.Path(path)
+              proc = subprocess.Popen(
+                  ["xcrun", "simctl", "io", udid, "recordVideo", "--codec", "h264", "--force", str(path)]
+              )
+              time.sleep(2)
+              if proc.poll() is not None:
+                  print(f"recordVideo exited early: {proc.returncode}", flush=True)
+                  return False
+              time.sleep(seconds)
+              proc.send_signal(2)  # SIGINT, same as the Apple TV workflow
+              try:
+                  proc.wait(timeout=30)
+              except subprocess.TimeoutExpired:
+                  proc.terminate()
+                  proc.wait(timeout=10)
+              print(f"recorded {path} exists={path.exists()} size={path.stat().st_size if path.exists() else 0}", flush=True)
+              return path.exists() and path.stat().st_size > 0
+
+          picks = pick_devices()
+          (LOGS / "device-pick.json").write_text(json.dumps(
+              {"picked": {k: picks[k] for k in ("ipad", "iphone")},
+               "available_ipads": [n for _, n, _ in picks["all_ipads"]],
+               "available_iphones": [n for _, n, _ in picks["all_iphones"]]},
+              indent=2,
+          ))
+          print("Picked", json.dumps({k: picks[k] for k in ("ipad", "iphone")}), flush=True)
+
+          def walk(label, runtime, name, udid):
+              notes = {"label": label, "runtime": runtime, "name": name, "udid": udid, "steps": []}
+              print(f"===== WALK {label} {name} {udid} =====", flush=True)
+              # Only one booted iOS sim at a time keeps the Simulator app menus predictable.
+              sh(["xcrun", "simctl", "shutdown", "all"], check=False)
+              time.sleep(2)
+              boot(udid)
+              sh(["open", "-a", "Simulator"], check=False)
+              launch(udid)
+              screenshot(udid, f"{label}-01-home-portrait")
+              notes["steps"].append("home-portrait")
+              if rotate(udid, "landscape"):
+                  screenshot(udid, f"{label}-02-home-landscape")
+                  notes["steps"].append("home-landscape")
+                  rotate(udid, "portrait")
+              else:
+                  notes["steps"].append("home-landscape-skipped")
+
+              open_url(udid, "americana://setup?mode=forTime")
+              screenshot(udid, f"{label}-03-setup-fortime-portrait")
+              notes["steps"].append("setup-portrait")
+              if rotate(udid, "landscape"):
+                  screenshot(udid, f"{label}-04-setup-fortime-landscape")
+                  notes["steps"].append("setup-landscape")
+                  rotate(udid, "portrait")
+
+              open_url(udid, "americana://brand")
+              screenshot(udid, f"{label}-05-brand-portrait")
+              notes["steps"].append("brand-portrait")
+
+              open_url(udid, "americana://help")
+              screenshot(udid, f"{label}-06-help-portrait")
+              notes["steps"].append("help-portrait")
+
+              # Go back to For Time setup and leave the app there while we record,
+              # then try to reach the running timer via the Start control if a later
+              # UI-test step did not already. Deep link to /timer only works after
+              # a session is started, so we open setup again first.
+              open_url(udid, "americana://setup?mode=forTime")
+              time.sleep(2)
+              video_path = ART / f"{label}-walk.mp4"
+              notes["video"] = record_video(udid, video_path, 20)
+              screenshot(udid, f"{label}-07-after-video")
+              shutdown(udid)
+              return notes
+
+          results = []
+          r, n, u = picks["ipad"]
+          results.append(walk("ipad", r, n, u))
+          r, n, u = picks["iphone"]
+          results.append(walk("iphone", r, n, u))
+          (LOGS / "walk-report.json").write_text(json.dumps(results, indent=2))
+          print("WALK REPORT", json.dumps(results, indent=2), flush=True)
+          PY
+
+      - name: Try to start a For Time timer with a UI test
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/screenshots artifacts/logs ios/IPadSmokeUITests
+          cat > ios/IPadSmokeUITests/IPadSmokeUITests.swift <<'SWIFT'
+          import XCTest
+
+          final class IPadSmokeUITests: XCTestCase {
+            func testStartForTimeAndRotate() throws {
+              let app = XCUIApplication()
+              app.launch()
+              let wod = app.descendants(matching: .any)["screen-wod"]
+              XCTAssertTrue(wod.waitForExistence(timeout: 25), "Home (WOD) did not appear")
+              addShot("ui-01-home-portrait")
+
+              XCUIDevice.shared.orientation = .landscapeLeft
+              sleep(2)
+              addShot("ui-02-home-landscape")
+              XCUIDevice.shared.orientation = .portrait
+              sleep(2)
+
+              let mode = app.descendants(matching: .any)["mode-forTime"]
+              XCTAssertTrue(mode.waitForExistence(timeout: 8), "For Time mode card missing")
+              mode.tap()
+
+              let start = app.descendants(matching: .any)["start-timer"]
+              XCTAssertTrue(start.waitForExistence(timeout: 12), "Start button missing on setup")
+              addShot("ui-03-setup-portrait")
+              start.tap()
+
+              let clock = app.descendants(matching: .any)["timer-clock"]
+              XCTAssertTrue(clock.waitForExistence(timeout: 15), "Timer clock did not appear")
+              let screen = app.descendants(matching: .any)["screen-timer"]
+              XCTAssertTrue(screen.waitForExistence(timeout: 5), "Timer screen missing")
+              addShot("ui-04-timer-portrait")
+
+              XCUIDevice.shared.orientation = .landscapeLeft
+              sleep(2)
+              addShot("ui-05-timer-landscape")
+              XCUIDevice.shared.orientation = .portrait
+              sleep(1)
+            }
+
+            private func addShot(_ name: String) {
+              let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+              attachment.name = name
+              attachment.lifetime = .keepAlways
+              add(attachment)
+            }
+          }
+          SWIFT
+
+          python3 - <<'PY' > artifacts/logs/wire-uitest.log 2>&1
+          """Add a UI-test target to the generated Xcode project if xcodeproj is available."""
+          import pathlib, sys, subprocess, os
+          try:
+              import xcodeproj  # type: ignore
+          except Exception:
+              # CocoaPods usually ships the Ruby gem, not the Python module.
+              pass
+
+          # Prefer the Ruby gem, which CocoaPods depends on.
+          script = r'''
+          require "xcodeproj"
+          ios = "ios"
+          proj_path = Dir.glob("#{ios}/*.xcodeproj").reject { |p| p.include?("Pods") }.first
+          abort "no xcodeproj" unless proj_path
+          project = Xcodeproj::Project.open(proj_path)
+          if project.targets.any? { |t| t.name == "IPadSmokeUITests" }
+            puts "target already present"
+            project.save
+            exit 0
+          end
+          app_target = project.targets.find { |t| t.name == ENV["SCHEME"] } ||
+                       project.targets.find { |t| t.product_type == "com.apple.product-type.application" && t.name !~ /Watch|tvOS|TV/ }
+          abort "no app target" unless app_target
+          target = project.new_target(:ui_test, "IPadSmokeUITests", :ios, app_target.deployment_target)
+          target.product_name = "IPadSmokeUITests"
+          group = project.main_group.find_subpath("IPadSmokeUITests", true)
+          group.set_source_tree("SOURCE_ROOT")
+          group.set_path("IPadSmokeUITests")
+          file = group.new_file("IPadSmokeUITests/IPadSmokeUITests.swift")
+          target.add_file_references([file])
+          target.add_dependency(app_target)
+          # Host the tests in the app.
+          attrs = target.build_configuration_list
+          attrs.build_configurations.each do |c|
+            c.build_settings["TEST_TARGET_NAME"] = app_target.name
+            c.build_settings["IPHONEOS_DEPLOYMENT_TARGET"] = app_target.deployment_target || "16.0"
+            c.build_settings["CODE_SIGNING_ALLOWED"] = "NO"
+            c.build_settings["CODE_SIGNING_REQUIRED"] = "NO"
+            c.build_settings["GENERATE_INFOPLIST_FILE"] = "YES"
+            c.build_settings["TARGETED_DEVICE_FAMILY"] = "1,2"
+          end
+          scheme_path = Dir.glob("#{proj_path}/xcshareddata/xcschemes/#{app_target.name}.xcscheme").first
+          if scheme_path
+            scheme = Xcodeproj::XCScheme.new(scheme_path)
+            test_action = scheme.test_action
+            begin
+              scheme.add_test_target(target)
+            rescue StandardError => e
+              puts "add_test_target: #{e}"
+            end
+            scheme.save!
+          end
+          project.save
+          puts "wired IPadSmokeUITests into #{proj_path} host=#{app_target.name}"
+          '''
+          r = subprocess.run(["ruby", "-e", script], env={**os.environ}, text=True, capture_output=True)
+          sys.stdout.write(r.stdout)
+          sys.stderr.write(r.stderr)
+          sys.exit(0 if r.returncode == 0 else 0)  # do not fail the job if wiring fails
+          PY
+          cat artifacts/logs/wire-uitest.log || true
+
+          if ! grep -q 'IPadSmokeUITests' ios/*.xcodeproj/project.pbxproj; then
+            echo "UI test target was not wired; skipping xcodebuild test (simctl screenshots still uploaded)."
+            echo "skipped" > artifacts/logs/uitest-status.txt
+            exit 0
+          fi
+
+          # Pick the same preferred iPad, or whatever is still installed.
+          IPAD_UDID=$(python3 - <<'PY'
+          import json, re, subprocess
+          data = json.loads(subprocess.check_output(["xcrun","simctl","list","devices","available","-j"]))
+          ipads = []
+          for runtime, devs in (data.get("devices") or {}).items():
+              if "iOS" not in runtime: continue
+              for d in devs:
+                  if d.get("isAvailable") and "iPad" in d["name"]:
+                      score = 0
+                      n = d["name"]
+                      if "iPad Pro 13-inch (M4)" in n: score += 100
+                      elif "iPad Pro 13-inch" in n: score += 80
+                      elif "13-inch" in n: score += 40
+                      ipads.append((score, d["udid"], n))
+          if not ipads:
+              raise SystemExit("no iPad")
+          ipads.sort(reverse=True)
+          print(ipads[0][1])
+          PY
+          )
+          echo "UI test iPad UDID=$IPAD_UDID"
+          xcrun simctl shutdown all || true
+          xcrun simctl boot "$IPAD_UDID" || true
+          xcrun simctl bootstatus "$IPAD_UDID" -b
+          set +e
+          FORCE_BUNDLING=1 RCT_NO_LAUNCH_PACKAGER=1 \
+            xcodebuild test \
+              -workspace "$WORKSPACE" \
+              -scheme "$SCHEME" \
+              -configuration Debug \
+              -sdk iphonesimulator \
+              -destination "id=$IPAD_UDID" \
+              -only-testing:IPadSmokeUITests \
+              -derivedDataPath "$DERIVED" \
+              -resultBundlePath "$PWD/artifacts/IPadSmoke.xcresult" \
+              -parallel-testing-enabled NO \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY=- \
+              COMPILER_INDEX_STORE_ENABLE=NO \
+              | tee artifacts/logs/uitest-xcodebuild.log
+          status=${PIPESTATUS[0]}
+          set -e
+          echo "$status" > artifacts/logs/uitest-status.txt
+          if [ -d artifacts/IPadSmoke.xcresult ]; then
+            xcrun xcresulttool get test-results summary --path artifacts/IPadSmoke.xcresult > artifacts/logs/uitest-summary.json || \
+              xcrun xcresulttool get --legacy --format json --path artifacts/IPadSmoke.xcresult > artifacts/logs/uitest-summary.json || true
+            xcrun xcresulttool export attachments --path artifacts/IPadSmoke.xcresult --output-path artifacts/screenshots/uitest || \
+              xcrun xcresulttool export --type directory --path artifacts/IPadSmoke.xcresult --output-path artifacts/xcresult-export || true
+          fi
+          # Always capture a simctl screenshot after the test, whatever the status.
+          xcrun simctl io "$IPAD_UDID" screenshot artifacts/screenshots/ipad-ui-after.png || true
+          xcrun simctl shutdown "$IPAD_UDID" || true
+          # UI test failure should not hide the earlier simctl walk; record it and succeed the step.
+          if [ "$status" -ne 0 ]; then
+            echo "UI test failed with status $status (see artifacts/logs/uitest-xcodebuild.log). Simctl screenshots were still captured."
+          fi
+
+      - name: Collect extra logs
+        if: always()
+        run: |
+          set +e
+          mkdir -p artifacts/logs
+          echo "APP=${APP:-}" > artifacts/logs/env.txt
+          echo "WORKSPACE=${WORKSPACE:-}" >> artifacts/logs/env.txt
+          echo "SCHEME=${SCHEME:-}" >> artifacts/logs/env.txt
+          (cd artifacts/screenshots && ls -lh > ../logs/screenshot-list.txt)
+          find artifacts -type f | sort > artifacts/logs/artifact-list.txt
+          if [ -f artifacts/xcodebuild.log ]; then
+            tail -n 80 artifacts/xcodebuild.log > artifacts/logs/xcodebuild-tail.log
+          fi
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ipad-iphone-simulator
+          if-no-files-found: warn
+          retention-days: 7
+          path: |
+            artifacts/**
