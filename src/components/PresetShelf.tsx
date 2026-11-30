@@ -42,7 +42,7 @@ export function PresetShelf({
   const { width, height } = useWindowDimensions();
   const setup = useTvSetupFocus();
   const tv = Platform.isTV === true;
-  const tenFoot = isTenFootLayout(width, height, tv);
+  const tenFoot = isTenFootLayout(width, height, tv, Platform.OS !== 'web');
   const [presets, setPresets] = useState<SavedPreset[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);

@@ -17,6 +17,7 @@ import { BigButton } from '@/src/components/ui';
 import { usePreferences } from '@/src/preferences/PreferencesProvider';
 import { useTimerSession } from '@/src/session/TimerSession';
 import { chrome } from '@/src/theme/chrome';
+import { TRANSPORT_MAX_WIDTH, centeredInset } from '@/src/theme/layout';
 import { formatSnapshot, phaseLabel, roundLabel } from '@/src/timer/labels';
 import {
   canCount,
@@ -80,7 +81,7 @@ function TimerScreen() {
   const landscape = width > height;
   const tv = Platform.isTV === true;
   const showBack = showsOnScreenBack(tv, Platform.OS);
-  const tenFoot = isTenFootLayout(width, height, tv);
+  const tenFoot = isTenFootLayout(width, height, tv, Platform.OS !== 'web');
   const overscan = tvSafeInset(tenFoot);
   const box = tvSafeBox(tv, width, height);
   const typeScale = tv ? tvScale(width, height) : 1;
@@ -948,8 +949,8 @@ function TimerScreen() {
             landscape ? styles.controlsLandscape : styles.controls,
             {
               bottom: safe.bottom + 8,
-              right: Math.max(18, safe.right),
-              left: !landscape ? Math.max(18, safe.left) : undefined,
+              right: landscape ? Math.max(18, safe.right) : centeredInset(width, TRANSPORT_MAX_WIDTH, Math.max(18, safe.right)),
+              left: !landscape ? centeredInset(width, TRANSPORT_MAX_WIDTH, Math.max(18, safe.left)) : undefined,
             },
           ]}
         >
@@ -1228,6 +1229,8 @@ const styles = StyleSheet.create({
     top: '32%',
     alignSelf: 'center',
     width: 420,
+    // Slide Over and a one-third Split View on iPad are narrower than 420.
+    maxWidth: '92%',
     marginHorizontal: 'auto',
     gap: 12,
     padding: 24,

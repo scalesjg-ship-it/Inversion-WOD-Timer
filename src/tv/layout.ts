@@ -1,17 +1,31 @@
 import { TV_FOCUS_BORDER, TV_FOCUS_SCALE, tvTabBarHeight } from './controls';
 
-/** 1080p and larger, or a real TV runtime. iPad widths stay on the phone layout. */
-export function isTenFootLayout(width: number, height: number, tvRuntime: boolean): boolean {
+/**
+ * A real TV runtime, or a 1080p-and-larger browser window.
+ * Touch devices (iPhone, iPad, Android phones and tablets) always keep the phone layout,
+ * even when an iPad window on an external display passes 1600×900, because the ten-foot
+ * timer hides its buttons until a remote asks for them.
+ */
+export function isTenFootLayout(width: number, height: number, tvRuntime: boolean, touchDevice = false): boolean {
   if (tvRuntime) return true;
+  if (touchDevice) return false;
   return width >= 1600 && height >= 900;
 }
+
+/** Short side, in points, from which a window is a tablet rather than a phone. iPad mini is 744. */
+export const TABLET_SHORT_SIDE = 600;
+/** Phone clock ceiling. Every iPhone reaches its ratio before this. */
+export const PHONE_CLOCK_CAP = 280;
+/** iPad clock ceiling. The digits keep the phone proportions instead of stopping at the phone cap. */
+export const TABLET_CLOCK_CAP = 520;
 
 export function clockFontSize(width: number, height: number, tenFoot: boolean, fillFrame = false): number {
   const shortSide = Math.min(width, height);
   if (fillFrame) return Math.round(Math.min(width, height) * 0.62);
   if (tenFoot) return Math.round(Math.min(shortSide * 0.42, 520));
   const landscape = width > height;
-  return Math.round(Math.min(shortSide * (landscape ? 0.46 : 0.3), 280));
+  const cap = shortSide >= TABLET_SHORT_SIDE ? TABLET_CLOCK_CAP : PHONE_CLOCK_CAP;
+  return Math.round(Math.min(shortSide * (landscape ? 0.46 : 0.3), cap));
 }
 
 /** Overscan margin so the clock is not clipped on a television. */

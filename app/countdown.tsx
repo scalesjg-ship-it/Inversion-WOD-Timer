@@ -12,6 +12,7 @@ import { TvSetupFocus } from '@/src/components/TvSetupFocus';
 import { BigButton, Chip, HeaderBack, NumberStepper, TimeField, TvDurationRow, TvLinkedStart } from '@/src/components/ui';
 import { useTimerSession } from '@/src/session/TimerSession';
 import { chrome } from '@/src/theme/chrome';
+import { readableColumn } from '@/src/theme/layout';
 import { TV_BODY_FONT, TV_SAFE_HORIZONTAL, tvSafeBox } from '@/src/tv/layout';
 import { tvSetupFrame, tvSetupMetrics, tvSetupScaled } from '@/src/tv/setupLayout';
 import { showsOnScreenBack } from '@/src/tv/timerTransport';
@@ -199,14 +200,14 @@ export default function CountdownScreen() {
       style={[styles.safe, tv && { paddingHorizontal: box.horizontal, paddingTop: box.vertical, paddingBottom: box.vertical }]}
       edges={tv ? [] : ['top', 'bottom']}
     >
-      <View style={styles.header}>
+      <View style={[styles.header, !tv && readableColumn]}>
         <HeaderBack testID="countdown-back" onPress={() => router.back()} color={accent} />
         <ProductMark variant="kicker" />
       </View>
       <ScrollView
         testID="screen-countdown"
         style={tv ? styles.scrollTv : undefined}
-        contentContainerStyle={[styles.content, tv && styles.contentTv]}
+        contentContainerStyle={[styles.content, tv ? styles.contentTv : readableColumn]}
         keyboardShouldPersistTaps="handled"
       >
         <Text style={[styles.title, tv && styles.titleTv]}>Countdown</Text>
@@ -271,7 +272,7 @@ export default function CountdownScreen() {
           </View>
         </View>
       </ScrollView>
-      <View style={styles.footer}>
+      <View style={[styles.footer, !tv && readableColumn]}>
         <BigButton testID="start-countdown" label="Start countdown" color={accent} onPress={() => start(config, runLabel)} />
       </View>
     </SafeAreaView>

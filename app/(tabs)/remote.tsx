@@ -15,6 +15,7 @@ import { connectionLabel, needsConfirm, remoteControls, remoteRoundControls } fr
 import type { RemoteCommandName, RemotePresetItem } from '@/src/remote/protocol';
 import { normalizePairingCode } from '@/src/remote/relay/pairing';
 import { chrome } from '@/src/theme/chrome';
+import { readableColumn } from '@/src/theme/layout';
 
 export function ErrorBoundary(props: { error: Error; retry: () => Promise<void> }) {
   return <RouteErrorBoundary {...props} />;
@@ -110,7 +111,7 @@ function PhoneRemoteScreen() {
     const pairing = snapshot.status === 'pairing';
     return (
       <SafeAreaView style={styles.safe} edges={['top']}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="screen-remote">
+        <ScrollView contentContainerStyle={[styles.content, readableColumn]} keyboardShouldPersistTaps="handled" testID="screen-remote">
           <Text style={[styles.title, { color: accent }]}>Remote</Text>
           <Text style={styles.body}>
             Run the TV clock from this phone. On the TV, open Settings, then Remote, then Pair a phone. Scan the QR code with
@@ -160,7 +161,7 @@ function PhoneRemoteScreen() {
   const phaseText = readableDigitColor(phaseInk, chrome.bg);
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.content} testID="screen-remote">
+      <ScrollView contentContainerStyle={[styles.content, readableColumn]} testID="screen-remote">
         <View style={styles.headerRow}>
           <Text style={[styles.title, { color: accent }]}>Remote</Text>
           <Pressable accessibilityRole="button" onPress={confirmUnpair} hitSlop={12} testID="remote-unpair">

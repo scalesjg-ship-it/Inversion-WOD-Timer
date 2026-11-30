@@ -12,6 +12,7 @@ import { BigButton, Chip, HeaderBack, NumberStepper, TimeField, TvCountRow, TvLi
 import { useTimerSession } from '@/src/session/TimerSession';
 import { unlockAudio } from '@/src/audio/sounds';
 import { chrome } from '@/src/theme/chrome';
+import { readableColumn } from '@/src/theme/layout';
 import { TV_BODY_FONT, TV_SAFE_HORIZONTAL, tvSafeBox } from '@/src/tv/layout';
 import { tvSetupFrame, tvSetupMetrics, tvSetupScaled } from '@/src/tv/setupLayout';
 import { showsOnScreenBack } from '@/src/tv/timerTransport';
@@ -333,13 +334,13 @@ function SetupForm({
       ]}
       edges={tv ? [] : ['top', 'bottom']}
     >
-      <View style={styles.header}>
+      <View style={[styles.header, !tv && readableColumn]}>
         <HeaderBack onPress={() => router.back()} color={accent} />
         <ProductMark variant="kicker" />
       </View>
       <ScrollView
         style={tv ? styles.scrollTv : undefined}
-        contentContainerStyle={[styles.content, tv && styles.contentTv]}
+        contentContainerStyle={[styles.content, tv ? styles.contentTv : readableColumn]}
         keyboardShouldPersistTaps="handled"
       >
         <Text style={[styles.title, tv && styles.titleTv]}>{modeTitle(mode)}</Text>
@@ -467,7 +468,7 @@ function SetupForm({
           accent={accent}
         />
       </ScrollView>
-      <View style={styles.footer}>
+      <View style={[styles.footer, !tv && readableColumn]}>
         <BigButton testID="start-timer" label="Start" color={accent} onPress={() => onStart(config, runLabel)} />
       </View>
     </SafeAreaView>

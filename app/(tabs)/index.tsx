@@ -12,6 +12,7 @@ import { TvMenuCell } from '@/src/components/TvMenuCell';
 import { useTvTabFocus, type TvFocusTag } from '@/src/components/TvTabFocus';
 import { useTimerSession } from '@/src/session/TimerSession';
 import { chrome } from '@/src/theme/chrome';
+import { readableColumn } from '@/src/theme/layout';
 import { isTenFootLayout, tvFocusGutter, tvSafeInset, type TvHomeLayout } from '@/src/tv/layout';
 import { isTvGridEntrance } from '@/src/tv/tabFocus';
 import { useTvMenuFrame } from '@/src/tv/useTvMenuFrame';
@@ -52,7 +53,7 @@ export default function WodScreen() {
   const { width, height } = useWindowDimensions();
   const tv = Platform.isTV === true;
   const tabFocus = useTvTabFocus();
-  const tenFoot = isTenFootLayout(width, height, tv);
+  const tenFoot = isTenFootLayout(width, height, tv, Platform.OS !== 'web');
   const inset = tvSafeInset(tenFoot);
   const accent = readableDigitColor(branding.uiColor, branding.backgroundColor);
   const menu = useTvMenuFrame(MODES.length, { header: 'home', insets: true });
@@ -108,6 +109,7 @@ export default function WodScreen() {
         }}
         contentStyle={[
           styles.content,
+          !tv && readableColumn,
           tenFoot && !tv && { paddingHorizontal: inset, paddingBottom: inset },
           tv && home
             ? {
