@@ -1,17 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ComponentRef } from 'react';
-import {
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TVFocusGuideView,
-  useWindowDimensions,
-  View,
-  type StyleProp,
-  type ViewStyle,
-} from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { unlockAudio } from '@/src/audio/sounds';
@@ -50,23 +39,6 @@ import { showsOnScreenBack } from '@/src/tv/timerTransport';
 import { workoutFocusLinks, workoutFocusRows, type FocusNeighbor } from '@/src/tv/workoutFocus';
 
 const LEAD_IN_CHOICES = [0, 10, 20, 30] as const;
-/** Phones and web have no focus guide. The same screen still lays out. */
-const Guide = TVFocusGuideView ?? View;
-
-type Host = ComponentRef<typeof Pressable>;
-
-const RememberHostContext = createContext<(id: string, node: Host | null) => void>(() => {});
-
-function FocusBridge({ destination, style }: { destination: Host; style: StyleProp<ViewStyle> }) {
-  // Re-render once the button is in the window. tvOS keeps the first destination
-  // it was given, and that pass can run before the button exists.
-  const [, setPass] = useState(0);
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => setPass((current) => current + 1));
-    return () => cancelAnimationFrame(frame);
-  }, [destination]);
-  return <Guide destinations={[destination]} collapsable={false} style={style} />;
-}
 
 function readParam(value: string | string[] | undefined): string {
   return Array.isArray(value) ? value[0] ?? '' : value ?? '';
@@ -100,10 +72,6 @@ export default function WorkoutScreen() {
   const parts = config.parts ?? [];
   const [editingCountdown, setEditingCountdown] = useState<number | null>(null);
   const [tags, setTags] = useState<Record<string, TvFocusTag | null>>({});
-  const [hosts, setHosts] = useState<Record<string, Host | null>>({});
-  const rememberHost = useCallback((id: string, node: Host | null) => {
-    setHosts((current) => (current[id] === node ? current : { ...current, [id]: node }));
-  }, []);
   const setTag = useCallback((id: string, tag: TvFocusTag | null) => {
     setTags((current) => (current[id] === tag ? current : { ...current, [id]: tag }));
   }, []);
@@ -163,7 +131,6 @@ export default function WorkoutScreen() {
   };
 
   return (
-    <RememberHostContext.Provider value={rememberHost}>
     <SafeAreaView
       style={[styles.safe, tv && { paddingHorizontal: box.horizontal, paddingTop: box.vertical, paddingBottom: box.vertical }]}
       edges={tv ? [] : ['top', 'bottom']}
@@ -328,7 +295,6 @@ export default function WorkoutScreen() {
               links={links}
               tags={tags}
               onTag={setTag}
-              releaseDown={tv}
               label={seconds === 0 ? 'Off' : `${seconds}s`}
               selected={config.leadInSeconds === seconds}
               onPress={() => update(setWorkoutLeadIn(config, seconds))}
@@ -337,35 +303,34 @@ export default function WorkoutScreen() {
             />
           ))}
         </View>
-        {tv && hosts.start ? (
-          // The chips sit in the scroller and Start sits under it. Down lands on
-          // this strip, which sends focus to Start.
-          <FocusBridge destination={hosts.start} style={styles.focusBridge} />
+        {tv ? (
+          // Start stays in the scroller on TV. A focus guide between the scroller
+          // and a pinned button becomes the focused item and never moves on.
+          <FocusStart
+            id="start"
+            links={links}
+            tags={tags}
+            onTag={setTag}
+            label="Start"
+            color={accent}
+            onPress={() => start(config, draft.presetId ? draft.name : modeTitle('multi'))}
+          />
         ) : null}
       </ScrollView>
-      <View style={[styles.footer, !tv && readableColumn]}>
-        {tv && hosts.start ? (
-          // Same hop outside the scroller, for a Down that has already left it.
-          <FocusBridge destination={hosts.start} style={styles.focusBridge} />
-        ) : null}
-        {tv && hosts['lead-0'] ? (
-          // Up from Start hits this strip, directly above the button, and returns
-          // to the lead-in row. It is closer to Start than the strip above it.
-          <FocusBridge destination={hosts['lead-0']} style={styles.focusBridge} />
-        ) : null}
-        <FocusStart
-          id="start"
-          links={links}
-          tags={tags}
-          onTag={setTag}
-          releaseUp={tv}
-          label="Start"
-          color={accent}
-          onPress={() => start(config, draft.presetId ? draft.name : modeTitle('multi'))}
-        />
-      </View>
+      {tv ? null : (
+        <View style={[styles.footer, readableColumn]}>
+          <FocusStart
+            id="start"
+            links={links}
+            tags={tags}
+            onTag={setTag}
+            label="Start"
+            color={accent}
+            onPress={() => start(config, draft.presetId ? draft.name : modeTitle('multi'))}
+          />
+        </View>
+      )}
     </SafeAreaView>
-    </RememberHostContext.Provider>
   );
 }
 
@@ -376,15 +341,7 @@ function useNeighbor(
   onTag: (id: string, tag: TvFocusTag | null) => void,
   focusable: boolean,
 ) {
-  const rememberHost = useContext(RememberHostContext);
   const [tag, onHost] = useTvFocusTag();
-  const remember = useCallback(
-    (node: Host | null) => {
-      rememberHost(id, focusable ? node : null);
-      onHost(node);
-    },
-    [focusable, id, onHost, rememberHost],
-  );
   useEffect(() => {
     onTag(id, focusable ? tag : null);
   }, [focusable, id, onTag, tag]);
@@ -392,7 +349,7 @@ function useNeighbor(
     const next = links[id]?.[direction];
     return next ? tags[next] ?? null : null;
   };
-  return { up: dest('up'), down: dest('down'), left: dest('left'), right: dest('right'), onHost: remember };
+  return { up: dest('up'), down: dest('down'), left: dest('left'), right: dest('right'), onHost };
 }
 
 function FocusBack({
@@ -575,7 +532,5 @@ const styles = StyleSheet.create({
   restRow: { gap: 6, paddingLeft: 12, borderLeftWidth: 2, borderLeftColor: chrome.line, marginLeft: 8 },
   restLabel: { color: chrome.text, fontFamily: 'OswaldMedium' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  /** Invisible focus strip between the lead-in row and Start. Tall enough for tvOS to treat it as a target. */
-  focusBridge: { alignSelf: 'stretch', height: 28 },
   footer: { paddingVertical: 12, width: '100%' },
 });
