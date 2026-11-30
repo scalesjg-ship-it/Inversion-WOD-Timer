@@ -25,7 +25,7 @@ Martial-arts rounds: BJJ, boxing, MMA, and Muay Thai, plus round lengths you sav
 
 The digits stay large in portrait and landscape. Work, rest, lead-in, and warning each have their own color. Tap to pause. The phone stays awake while the clock runs, and local notifications can chime if the screen locks.
 
-The same timer runs on iPhone, Apple TV, and Fire TV. On a TV, the remote starts and pauses, skips time, and resets. There is no account and no tracking.
+Anthem Gym Timer runs on iPhone, iPad, Apple TV, and Fire TV. Each device runs its own clock; screens do not sync with each other. On a TV, the remote starts and pauses, skips time, and resets. There is no account and no tracking.
 
 ### Age rating answers
 
