@@ -32,7 +32,9 @@ import { chrome } from '@/src/theme/chrome';
 import { readableColumn } from '@/src/theme/layout';
 import { TV_BODY_FONT, TV_SECTION_FONT, fitTvStyle, tvSafeBox } from '@/src/tv/layout';
 import { watchLinkEnabled } from '@/src/watch/gate';
-import { useWatchLinkContext } from '@/src/watch/WatchLinkProvider';
+import { deviceConnection, deviceLabel } from '@/src/remote/deviceStatus';
+import { remotePairUrl } from '@/src/remote/pairLink';
+import { useRemoteLinkContext } from '@/src/remote/RemoteLinkProvider';
 
 export function ErrorBoundary(props: { error: Error; retry: () => Promise<void> }) {
   return <RouteErrorBoundary {...props} />;
@@ -53,7 +55,7 @@ export default function BrandScreen() {
   const { width, height } = useWindowDimensions();
   const tv = Platform.isTV === true;
   const appleWatch = watchLinkEnabled({ os: Platform.OS, tv });
-  const watchLink = useWatchLinkContext();
+  const watchLink = useRemoteLinkContext();
   const box = tvSafeBox(tv, width, height);
   const labelStyle = [styles.fieldLabel, tv && styles.fieldLabelTv];
 
@@ -136,6 +138,21 @@ export default function BrandScreen() {
               }
             : null
         }
+        remote={{
+          code: watchLink.phoneCode,
+          pairUrl: watchLink.phoneCode
+            ? remotePairUrl({ code: watchLink.phoneCode, token: watchLink.phoneToken, lan: watchLink.lanEndpoint })
+            : null,
+          message: phonePaneMessage(watchLink.phoneCode !== null, watchLink.relayConfigured, watchLink.lanEndpoint),
+          phones: watchLink.phones.map((phone) => ({
+            pairingId: phone.pairingId,
+            label: deviceLabel(phone),
+            status: deviceConnection(phone),
+          })),
+          onPair: watchLink.pairPhone,
+          onStop: watchLink.stopPhonePairing,
+          onUnpair: watchLink.unpairDevice,
+        }}
       />
     );
   }
@@ -573,3 +590,20 @@ const styles = StyleSheet.create({
     fontSize: 36,
   },
 });
+
+/** What the Remote page says above the phone code. */
+function phonePaneMessage(showingCode: boolean, relay: boolean, lan: string | null): string {
+  if (!relay && !lan) {
+    return 'Connect this TV to Wi-Fi to pair a phone. Internet pairing keys are not in this build.';
+  }
+  if (!showingCode) {
+    return 'Run this clock from a phone: start, pause, ±10 seconds, rounds, and presets.';
+  }
+  if (lan && relay) {
+    return 'Scan the code with the phone camera, or open Remote in Anthem Gym Timer and type the code. Same Wi-Fi is fastest. Otherwise both need internet.';
+  }
+  if (lan) {
+    return 'Scan the code with the phone camera. The phone must be on the same Wi-Fi as this TV.';
+  }
+  return 'Open Remote in Anthem Gym Timer on the phone and type the code, or scan it. Both need internet.';
+}

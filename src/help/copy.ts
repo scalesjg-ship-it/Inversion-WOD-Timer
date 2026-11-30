@@ -38,13 +38,13 @@ function watchBlock(platform: HelpPlatform): HelpBlock {
       return {
         id: 'help-watch',
         title: 'Apple Watch',
-        body: 'On an Apple TV 4K with tvOS 16 or later, the watch and this Apple TV use the same Wi-Fi and the same iCloud account, or a Family Sharing account. Open the Anthem Gym Timer watch app. On the Apple TV, open Settings and choose Watch. Apple TV HD, and a 4K that cannot use that direct link, pairs with a 6-digit code instead. The TV shows the code, you enter it once on the watch, and both need internet. After that they reconnect on their own. The watch can start, pause, resume, and reset. It taps your wrist when the round or phase changes, and when the timer finishes. Unpair watch in Settings, or Forget TV on the watch, ends that pairing. The messages are not stored on a server.',
+        body: 'On an Apple TV 4K with tvOS 16 or later, the watch and this Apple TV use the same Wi-Fi and the same iCloud account, or a Family Sharing account. Open the Anthem Gym Timer watch app. On the Apple TV, open Settings, choose Remote, then Pair Apple Watch. Apple TV HD, and a 4K that cannot use that direct link, pairs with a 6-digit code instead. The TV shows the code, you enter it once on the watch, and both need internet. After that they reconnect on their own. The watch can start, pause, resume, and reset. It taps your wrist when the round or phase changes, and when the timer finishes. Unpair watch in Settings, or Forget TV on the watch, ends that pairing. The messages are not stored on a server.',
       };
     case 'phone':
       return {
         id: 'help-watch',
         title: 'Apple Watch',
-        body: 'The watch controls the Apple TV app. An Apple TV 4K on tvOS 16 or later can pair on the same Wi-Fi with the same iCloud account, or Family Sharing. Apple TV HD pairs with a 6-digit code: the TV shows it, you enter it on the watch, and both need internet. Open the Anthem Gym Timer watch app, then on the Apple TV open Settings and choose Watch. The watch can start, pause, resume, and reset, and it taps your wrist when the round or phase changes. Forget TV on the watch, or Unpair watch in Settings, ends a code pairing. Those messages are not stored on a server.',
+        body: 'The watch controls the Apple TV app. An Apple TV 4K on tvOS 16 or later can pair on the same Wi-Fi with the same iCloud account, or Family Sharing. Apple TV HD pairs with a 6-digit code: the TV shows it, you enter it on the watch, and both need internet. Open the Anthem Gym Timer watch app, then on the Apple TV open Settings, choose Remote, then Pair Apple Watch. The watch can start, pause, resume, and reset, and it taps your wrist when the round or phase changes. Forget TV on the watch, or Unpair watch in Settings, ends a code pairing. Those messages are not stored on a server.',
       };
     case 'androidtv':
       return {
@@ -120,13 +120,43 @@ function presetBlock(): HelpBlock {
   };
 }
 
+function phoneRemoteBlock(platform: HelpPlatform): HelpBlock {
+  const tv =
+    'Open Settings, choose Remote, then Pair a phone. Scan the QR code with the phone camera, or open the Remote tab in Anthem Gym Timer on the phone and type the 6-digit code.';
+  const what =
+    'The phone can start, pause, resume, and reset the TV clock, move it 10 seconds, step between rounds, and start a preset. On the same Wi-Fi it talks to the TV directly. Otherwise both need internet, and the messages are not stored on a server. Several phones can pair with one TV. Unpair on the phone, or on the TV under Remote.';
+  switch (platform) {
+    case 'appletv':
+    case 'androidtv':
+      return { id: 'help-phone-remote', title: 'Phone remote', body: `${tv} ${what}` };
+    case 'phone':
+      return {
+        id: 'help-phone-remote',
+        title: 'Phone remote',
+        body: `Run a TV that has Anthem Gym Timer from this phone. On the TV: ${tv} ${what}`,
+      };
+    default: {
+      const unexpected: never = platform;
+      return unexpected;
+    }
+  }
+}
+
 export function helpSections(platform: HelpPlatform): HelpBlock[] {
   const modes = MODE_ORDER.map((mode) => ({
     id: `help-mode-${mode}`,
     title: modeTitle(mode),
     body: HELP_MODE_LINES[mode],
   }));
-  return [watchBlock(platform), remoteBlock(platform), logoBlock(platform), presetBlock(), soundBlock(platform), ...modes];
+  return [
+    watchBlock(platform),
+    remoteBlock(platform),
+    phoneRemoteBlock(platform),
+    logoBlock(platform),
+    presetBlock(),
+    soundBlock(platform),
+    ...modes,
+  ];
 }
 
 export function helpVersionLine(version: string | null | undefined, build: string | null | undefined): string {

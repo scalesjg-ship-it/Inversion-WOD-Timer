@@ -22,7 +22,7 @@ export const TV_SETTINGS_CATEGORIES = [
   { id: 'colors', label: 'Colors', testID: 'settings-category-colors' },
   { id: 'logo', label: 'Logo', testID: 'settings-category-logo' },
   { id: 'sound', label: 'Sound', testID: 'settings-category-sound' },
-  { id: 'watch', label: 'Watch', testID: 'settings-category-watch' },
+  { id: 'remote', label: 'Remote', testID: 'settings-category-remote' },
 ] as const;
 
 export type SettingsCategoryId = (typeof TV_SETTINGS_CATEGORIES)[number]['id'];
@@ -192,7 +192,12 @@ function filled(row: SettingsRow): boolean {
 /** Option rows for one category. Column counts match the pane's wrap. */
 export function settingsDetailRows(
   category: SettingsCategoryId,
-  input: { templateIds: readonly string[]; paletteIds: readonly string[] },
+  input: {
+    templateIds: readonly string[];
+    paletteIds: readonly string[];
+    phoneIds?: readonly string[];
+    includeWatch?: boolean;
+  },
 ): SettingsRow[] {
   switch (category) {
     case 'brand':
@@ -227,8 +232,18 @@ export function settingsDetailRows(
       ];
     case 'sound':
       return [{ columns: 1, ids: ['voice-countdown'] }];
-    case 'watch':
-      return [{ columns: 1, ids: ['watch-action', 'watch-unpair'] }];
+    case 'remote':
+      // Phones pair with every TV. The Apple Watch block follows on Apple TV.
+      return [
+        {
+          columns: 1,
+          ids: [
+            'phone-pair',
+            ...(input.phoneIds ?? []).map((id) => phoneUnpairId(id)),
+            ...(input.includeWatch ? ['watch-action', 'watch-unpair'] : []),
+          ],
+        },
+      ];
     default: {
       const unexpected: never = category;
       return unexpected;
@@ -236,19 +251,29 @@ export function settingsDetailRows(
   }
 }
 
-export function visibleSettingsCategories(includeWatch: boolean) {
-  return TV_SETTINGS_CATEGORIES.filter((category) => includeWatch || category.id !== 'watch');
+/**
+ * Every TV shows every category. Remote pairs phones everywhere and adds the
+ * Apple Watch on Apple TV. The argument is kept for callers that still pass it.
+ */
+export function visibleSettingsCategories(_includeWatch: boolean) {
+  return TV_SETTINGS_CATEGORIES;
 }
 
 export function settingsCategoryRows(
   templateIds: readonly string[],
   paletteIds: readonly string[],
-  options?: { includeWatch?: boolean },
+  options?: { includeWatch?: boolean; phoneIds?: readonly string[] },
 ): SettingsRow[][] {
   const includeWatch = options?.includeWatch !== false;
+  const phoneIds = options?.phoneIds ?? [];
   return visibleSettingsCategories(includeWatch).map((category) =>
-    settingsDetailRows(category.id, { templateIds, paletteIds }),
+    settingsDetailRows(category.id, { templateIds, paletteIds, phoneIds, includeWatch }),
   );
+}
+
+/** Focus id of the Unpair row for one paired phone. */
+export function phoneUnpairId(pairingId: string): string {
+  return `phone-unpair-${pairingId}`;
 }
 
 function firstId(rows: readonly SettingsRow[]): string | null {

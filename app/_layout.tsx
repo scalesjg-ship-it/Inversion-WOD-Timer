@@ -9,8 +9,8 @@ import 'react-native-reanimated';
 import { BrandingProvider, useBranding } from '@/src/branding/BrandingProvider';
 import { RouteErrorBoundary } from '@/src/components/RouteErrorBoundary';
 import { PreferencesProvider, usePreferences } from '@/src/preferences/PreferencesProvider';
+import { RemoteLinkProvider } from '@/src/remote/RemoteLinkProvider';
 import { TimerSessionProvider } from '@/src/session/TimerSession';
-import { WatchLinkProvider } from '@/src/watch/WatchLinkProvider';
 import { chrome } from '@/src/theme/chrome';
 
 export function ErrorBoundary(props: { error: Error; retry: () => Promise<void> }) {
@@ -33,9 +33,9 @@ export default function RootLayout() {
     <BrandingProvider>
       <PreferencesProvider>
         <TimerSessionProvider>
-          <WatchLinkProvider>
+          <RemoteLinkProvider>
             <RootGate fontsLoaded={loaded} />
-          </WatchLinkProvider>
+          </RemoteLinkProvider>
         </TimerSessionProvider>
       </PreferencesProvider>
     </BrandingProvider>

@@ -1,0 +1,372 @@
+import * as Haptics from 'expo-haptics';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { useBranding } from '@/src/branding/BrandingProvider';
+import { readableDigitColor } from '@/src/branding/color';
+import { RouteErrorBoundary } from '@/src/components/RouteErrorBoundary';
+import { BigButton } from '@/src/components/ui';
+import { parseRemotePairParams } from '@/src/remote/pairLink';
+import { usePhoneRemote } from '@/src/remote/phone/usePhoneRemote';
+import { connectionLabel, needsConfirm, remoteControls } from '@/src/remote/phone/view';
+import type { RemoteCommandName, RemotePresetItem } from '@/src/remote/protocol';
+import { normalizePairingCode } from '@/src/remote/relay/pairing';
+import { chrome } from '@/src/theme/chrome';
+import { readableColumn } from '@/src/theme/layout';
+
+export function ErrorBoundary(props: { error: Error; retry: () => Promise<void> }) {
+  return <RouteErrorBoundary {...props} />;
+}
+
+/**
+ * Phone remote for a TV running Anthem Gym Timer. A coach on the floor can
+ * start, pause, nudge the clock, move between rounds, and pick a preset.
+ * The TV's QR code opens this tab with the pairing details in the link.
+ */
+export default function RemoteScreen() {
+  const tv = Platform.isTV === true;
+  if (tv) {
+    return (
+      <SafeAreaView style={styles.safe}>
+        <Text style={styles.body}>Pair a phone from Settings → Remote on this TV.</Text>
+      </SafeAreaView>
+    );
+  }
+  return <PhoneRemoteScreen />;
+}
+
+function PhoneRemoteScreen() {
+  const { branding } = useBranding();
+  const accent = readableDigitColor(branding.uiColor, chrome.bg);
+  const remote = usePhoneRemote(true);
+  const params = useLocalSearchParams<{ code?: string; t?: string; lan?: string }>();
+  const handledLink = useRef<string | null>(null);
+  const [typed, setTyped] = useState('');
+  const [notice, setNotice] = useState<string | null>(null);
+  const [hiddenAck, setHiddenAck] = useState<string | null>(null);
+  const { snapshot } = remote;
+  const connected = snapshot.status === 'connected';
+  const controls = remoteControls(snapshot.state, connected);
+  const paired = snapshot.status !== 'unpaired' && snapshot.status !== 'pairing';
+
+  // A scanned QR code opens americana://remote?code=…&t=…&lan=… once.
+  useEffect(() => {
+    if (!remote.ready) return;
+    const target = parseRemotePairParams(params);
+    if (!target) return;
+    const key = `${target.code}.${target.token ?? ''}.${target.lan?.host ?? ''}`;
+    if (handledLink.current === key) return;
+    handledLink.current = key;
+    remote.pair(target);
+    router.setParams({ code: undefined, t: undefined, lan: undefined });
+  }, [params, remote]);
+
+  // A refused command says so briefly. Commands the TV took need no message.
+  const ack = snapshot.lastAck;
+  const refused = ack && !ack.ok && ack.id !== hiddenAck ? 'The TV did not take that one.' : null;
+  useEffect(() => {
+    if (!ack || ack.ok) return undefined;
+    const id = setTimeout(() => setHiddenAck(ack.id), 2500);
+    return () => clearTimeout(id);
+  }, [ack]);
+
+  const send = (command: RemoteCommandName, presetId?: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);
+    if (!remote.send(command, presetId)) setNotice('Not connected to the TV yet.');
+  };
+
+  const confirmThen = (command: RemoteCommandName, title: string, message: string, action: string, presetId?: string) => {
+    if (!needsConfirm(command, snapshot.state)) {
+      send(command, presetId);
+      return;
+    }
+    Alert.alert(title, message, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: action, style: command === 'reset' ? 'destructive' : 'default', onPress: () => send(command, presetId) },
+    ]);
+  };
+
+  const confirmUnpair = () => {
+    Alert.alert('Unpair this phone?', 'The TV forgets this phone too. Pair again from Settings → Remote on the TV.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Unpair', style: 'destructive', onPress: remote.unpair },
+    ]);
+  };
+
+  const pairTyped = () => {
+    const code = normalizePairingCode(typed);
+    if (!code) {
+      setNotice('Enter the 6 digits shown on the TV.');
+      return;
+    }
+    setNotice(null);
+    remote.pair({ code, token: null, lan: null });
+  };
+
+  if (!paired) {
+    const pairing = snapshot.status === 'pairing';
+    return (
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <ScrollView contentContainerStyle={[styles.content, readableColumn]} keyboardShouldPersistTaps="handled" testID="screen-remote">
+          <Text style={[styles.title, { color: accent }]}>Remote</Text>
+          <Text style={styles.body}>
+            Run the TV clock from this phone. On the TV, open Settings, then Remote, then Pair a phone. Scan the QR code with
+            this phone&apos;s camera, or type the code here.
+          </Text>
+          <TextInput
+            testID="remote-code"
+            value={typed}
+            onChangeText={(value) => setTyped(value.replace(/[^\d ]/g, '').slice(0, 7))}
+            placeholder="123 456"
+            placeholderTextColor={chrome.muted}
+            keyboardType="number-pad"
+            inputMode="numeric"
+            textContentType="oneTimeCode"
+            autoComplete="one-time-code"
+            maxLength={7}
+            editable={!pairing}
+            onSubmitEditing={pairTyped}
+            accessibilityLabel="Pairing code from the TV"
+            style={styles.codeInput}
+          />
+          {pairing ? (
+            <>
+              <Text style={styles.body} testID="remote-pairing">
+                Pairing with the TV…
+              </Text>
+              <BigButton label="Cancel" color={accent} variant="ghost" onPress={remote.cancelPairing} testID="remote-cancel" />
+            </>
+          ) : (
+            <BigButton label="Pair" color={accent} onPress={pairTyped} testID="remote-pair" />
+          )}
+          {snapshot.message || notice ? (
+            <Text style={styles.alert} testID="remote-message">
+              {snapshot.message ?? notice}
+            </Text>
+          ) : null}
+          <Text style={styles.small}>
+            Same Wi-Fi as the TV is fastest and needs no internet. A typed code pairs over the internet.
+          </Text>
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
+  const state = snapshot.state;
+  const phaseInk = state?.color ?? accent;
+  const phaseText = readableDigitColor(phaseInk, chrome.bg);
+  return (
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <ScrollView contentContainerStyle={[styles.content, readableColumn]} testID="screen-remote">
+        <View style={styles.headerRow}>
+          <Text style={[styles.title, { color: accent }]}>Remote</Text>
+          <Pressable accessibilityRole="button" onPress={confirmUnpair} hitSlop={12} testID="remote-unpair">
+            <Text style={[styles.link, { color: accent }]}>Unpair</Text>
+          </Pressable>
+        </View>
+        <Text style={[styles.small, connected ? null : styles.alert]} testID="remote-connection">
+          {connectionLabel(snapshot)}
+        </Text>
+        {snapshot.message ? (
+          <Text style={styles.alert} testID="remote-status-message">
+            {snapshot.message}
+          </Text>
+        ) : null}
+
+        <View
+          style={[styles.mirror, { borderColor: phaseInk }]}
+          accessible
+          accessibilityLabel={state ? `${state.phaseText}, ${state.timeText}, ${state.roundText}` : 'Waiting for the TV clock'}
+          testID="remote-mirror"
+        >
+          <View pointerEvents="none" style={[styles.wash, { backgroundColor: phaseInk }]} />
+          <Text style={[styles.phase, { color: phaseText }]} numberOfLines={1}>
+            {state ? state.phaseText : '—'}
+          </Text>
+          <Text style={styles.clock} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} testID="remote-clock">
+            {state ? state.timeText : '--:--'}
+          </Text>
+          <Text style={styles.round} numberOfLines={1}>
+            {state ? state.roundText : 'Waiting for the TV'}
+          </Text>
+          {state?.label ? (
+            <Text style={styles.small} numberOfLines={1}>
+              {state.label}
+            </Text>
+          ) : null}
+        </View>
+
+        {state && !controls.active ? (
+          <Text style={styles.body} testID="remote-idle">
+            No timer is open on the TV. Pick a preset to start one.
+          </Text>
+        ) : null}
+
+        {controls.primary ? (
+          <BigButton
+            label={controls.primary.label}
+            color={phaseInk}
+            onPress={() => send(controls.primary?.command ?? 'start')}
+            testID="remote-primary"
+          />
+        ) : null}
+
+        <View style={styles.row}>
+          <PadButton label="−10 s" onPress={() => send('seekBack')} disabled={!controls.canSeek} testID="remote-back10" />
+          <PadButton label="+10 s" onPress={() => send('seekForward')} disabled={!controls.canSeek} testID="remote-fwd10" />
+        </View>
+        <View style={styles.row}>
+          <PadButton label="Prev round" onPress={() => send('previousRound')} disabled={!controls.canStep} testID="remote-prev" />
+          <PadButton label="Next round" onPress={() => send('nextRound')} disabled={!controls.canStep} testID="remote-next" />
+        </View>
+        <PadButton
+          label="Reset"
+          onPress={() => confirmThen('reset', 'Reset the TV clock?', 'The clock goes back to the start.', 'Reset')}
+          disabled={!controls.canReset}
+          testID="remote-reset"
+        />
+
+        {refused ?? notice ? (
+          <Text style={styles.alert} testID="remote-notice">
+            {refused ?? notice}
+          </Text>
+        ) : null}
+
+        <Text style={styles.section}>Presets on the TV</Text>
+        {snapshot.presets.length === 0 ? (
+          <Text style={styles.small}>{connected ? 'Loading presets…' : 'Presets show once the TV connects.'}</Text>
+        ) : (
+          snapshot.presets.map((preset) => (
+            <PresetRow
+              key={preset.id}
+              preset={preset}
+              disabled={!connected}
+              onPress={() =>
+                confirmThen(
+                  'preset',
+                  `Start ${preset.name}?`,
+                  'This replaces the timer that is on the TV.',
+                  'Start',
+                  preset.id,
+                )
+              }
+            />
+          ))
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function PadButton({ label, onPress, disabled, testID }: { label: string; onPress: () => void; disabled: boolean; testID: string }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      testID={testID}
+      style={({ pressed }) => [styles.pad, disabled && styles.padDisabled, pressed && !disabled && styles.padPressed]}
+    >
+      <Text style={[styles.padText, disabled && styles.padTextDisabled]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function PresetRow({ preset, onPress, disabled }: { preset: RemotePresetItem; onPress: () => void; disabled: boolean }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Start ${preset.name} on the TV`}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      testID={`remote-preset-${preset.id}`}
+      style={({ pressed }) => [styles.preset, pressed && styles.padPressed, disabled && styles.padDisabled]}
+    >
+      <Text style={styles.presetName}>{preset.name}</Text>
+      {preset.detail ? <Text style={styles.small}>{preset.detail}</Text> : null}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: chrome.bg },
+  content: { padding: 20, paddingBottom: 40, gap: 12 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  title: { fontFamily: 'Oswald', fontSize: 36, lineHeight: 42 },
+  link: { fontFamily: 'OswaldMedium', fontSize: 18 },
+  body: { color: chrome.text, fontSize: 16, lineHeight: 22 },
+  small: { color: chrome.muted, fontSize: 14, lineHeight: 20 },
+  alert: { color: chrome.gold, fontSize: 15, lineHeight: 21 },
+  section: {
+    marginTop: 12,
+    color: chrome.muted,
+    fontFamily: 'OswaldMedium',
+    fontSize: 13,
+    letterSpacing: 1.4,
+    textTransform: 'uppercase',
+  },
+  codeInput: {
+    minHeight: 64,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: chrome.line,
+    backgroundColor: chrome.surface,
+    color: chrome.text,
+    fontFamily: 'Oswald',
+    fontSize: 32,
+    letterSpacing: 6,
+    textAlign: 'center',
+  },
+  mirror: {
+    borderRadius: 20,
+    borderWidth: 3,
+    paddingVertical: 18,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    overflow: 'hidden',
+    backgroundColor: chrome.surface,
+  },
+  wash: { ...StyleSheet.absoluteFill, opacity: 0.16 },
+  phase: { fontFamily: 'OswaldMedium', fontSize: 20, letterSpacing: 4, textTransform: 'uppercase' },
+  clock: {
+    alignSelf: 'stretch',
+    textAlign: 'center',
+    color: chrome.text,
+    fontFamily: 'Oswald',
+    fontSize: 88,
+    lineHeight: 112,
+    fontVariant: ['tabular-nums'],
+  },
+  round: { color: chrome.text, fontFamily: 'Oswald', fontSize: 22, lineHeight: 28 },
+  row: { flexDirection: 'row', gap: 12 },
+  pad: {
+    flex: 1,
+    minHeight: 64,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: chrome.line,
+    backgroundColor: chrome.surfaceRaised,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  padPressed: { opacity: 0.7 },
+  padDisabled: { opacity: 0.4 },
+  padText: { color: chrome.text, fontFamily: 'OswaldMedium', fontSize: 22 },
+  padTextDisabled: { color: chrome.muted },
+  preset: {
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: chrome.line,
+    backgroundColor: chrome.surface,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    gap: 2,
+  },
+  presetName: { color: chrome.text, fontFamily: 'OswaldMedium', fontSize: 20 },
+});
+

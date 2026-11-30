@@ -1,0 +1,91 @@
+import Constants from 'expo-constants';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, Platform } from 'react-native';
+
+import { connectLanSocket } from '../lan/phoneSocket';
+import type { RemotePairTarget } from '../pairLink';
+import type { RemoteCommandName } from '../protocol';
+import { relayConfigFromExtra } from '../relay/config';
+import { systemRandomBytes } from '../relay/random';
+import { connectRealtime } from '../relay/realtime';
+
+import { PhoneRemote, type PhoneRemoteSnapshot } from './client';
+import { clearPhonePairing, loadPhonePairing, savePhonePairing } from './storage';
+
+const INITIAL: PhoneRemoteSnapshot = { status: 'unpaired', via: null, message: null, state: null, presets: [], lastAck: null };
+
+export function phoneDeviceName(os: string): string {
+  return os === 'ios' ? 'iPhone' : 'Android phone';
+}
+
+/** The phone's Remote tab. One `PhoneRemote` for the life of the app, reconnecting after a restart. */
+export function usePhoneRemote(enabled: boolean): {
+  snapshot: PhoneRemoteSnapshot;
+  ready: boolean;
+  pair: (target: RemotePairTarget) => void;
+  cancelPairing: () => void;
+  send: (name: RemoteCommandName, presetId?: string) => boolean;
+  unpair: () => void;
+} {
+  const remoteRef = useRef<PhoneRemote | null>(null);
+  const [snapshot, setSnapshot] = useState<PhoneRemoteSnapshot>(INITIAL);
+  const [ready, setReady] = useState(false);
+  const config = useMemo(() => relayConfigFromExtra(Constants.expoConfig?.extra), []);
+
+  useEffect(() => {
+    if (!enabled) return undefined;
+    const remote = new PhoneRemote(
+      {
+        now: () => Date.now(),
+        randomBytes: (count) => systemRandomBytes(count) ?? new Uint8Array(count),
+        config,
+        deviceName: phoneDeviceName(Platform.OS),
+        open: (channel, listener) => {
+          if (!config) {
+            listener.closed();
+            return { send: () => undefined, close: () => undefined };
+          }
+          return connectRealtime({ config, channel, listener });
+        },
+        connectLan: connectLanSocket,
+        schedule: (ms, fn) => {
+          const id = setTimeout(fn, ms);
+          return { cancel: () => clearTimeout(id) };
+        },
+        save: (pairing) => {
+          void savePhonePairing(pairing).catch(() => undefined);
+        },
+        clear: () => {
+          void clearPhonePairing().catch(() => undefined);
+        },
+      },
+      setSnapshot,
+    );
+    remoteRef.current = remote;
+    let alive = true;
+    void loadPhonePairing().then((stored) => {
+      if (!alive) return;
+      remote.start(stored);
+      setReady(true);
+    });
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'active') remote.wake();
+    });
+    return () => {
+      alive = false;
+      sub.remove();
+      remote.stop();
+      remoteRef.current = null;
+    };
+  }, [config, enabled]);
+
+  const pair = useCallback((target: RemotePairTarget) => remoteRef.current?.pair(target), []);
+  const cancelPairing = useCallback(() => remoteRef.current?.cancelPairing(), []);
+  const send = useCallback(
+    (name: RemoteCommandName, presetId?: string) => remoteRef.current?.command(name, presetId) ?? false,
+    [],
+  );
+  const unpair = useCallback(() => remoteRef.current?.unpair(), []);
+
+  return { snapshot, ready, pair, cancelPairing, send, unpair };
+}

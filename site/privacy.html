@@ -22,13 +22,24 @@
       <li>No analytics, advertising, or tracking SDK.</li>
       <li>No saved copy of your workouts. A phone and a TV on the same Wi-Fi can pass a logo between them. That exchange stays on the local network.</li>
       <li>Apple Watch control on an Apple TV 4K stays on your Wi-Fi. On an Apple TV HD, or if you choose Pair with code, the watch and the TV exchange the clock and the start, pause, resume, and reset commands through Supabase Realtime. Those messages are delivered and then discarded. They are not written to a database, not tied to an account, and not used for advertising or tracking.</li>
+      <li>Phone remote works the same way. See <a href="#phone-remote">Phone remote</a> below.</li>
       <li>No remote push registration. Alerts are local notifications scheduled on the device so the clock can chime if the phone locks.</li>
+    </ul>
+    <h2 id="phone-remote">Phone remote</h2>
+    <p>You can pair a phone with a TV (Settings → Remote on the TV) to start, pause, reset, skip time, change rounds, and start a preset from the phone.</p>
+    <ul>
+      <li><strong>Pairing.</strong> The TV shows a QR code and a 6-digit code. The QR code holds that code, a one-time key, and the TV’s address on your local network. The phone and the TV then agree on a random pairing ID and secret key. The phone tells the TV whether it is an iPhone or an Android phone so the TV can list it. Nothing else about the phone or you is sent.</li>
+      <li><strong>On the same Wi-Fi</strong>, the phone connects straight to the TV. The clock, the commands, and the TV’s preset names travel only over your local network.</li>
+      <li><strong>Otherwise</strong>, or if you type the code instead of scanning it, the same messages go through Supabase Realtime: the time on the clock, the phase and round, the timer and preset names, the phase color, the TV’s local network address (so the phone can switch to Wi-Fi when it can), and the commands. They are delivered and then discarded. They are not written to a database, not tied to an account, and not used for advertising or tracking. As with any internet service, Supabase sees the network address of each device while it is connected.</li>
+      <li><strong>Every message after pairing is signed</strong> with the pairing key, so only the paired phone can control that TV.</li>
+      <li><strong>What is stored.</strong> The pairing ID and key stay on the phone and on the TV, and the TV keeps the phone type it was given. Unpairing on the phone or the TV removes the pairing there and tells the other device to remove it too. If the other device is off or out of reach at that moment, unpair it there as well.</li>
+      <li>The phone does not use the camera itself. Scanning the code with the phone’s camera app opens Anthem Gym Timer with the pairing details.</li>
     </ul>
     <h2>Photos</h2>
     <p>On iPhone, the photo library permission is only so you can pick a gym logo. The app does not browse the library on its own and does not use the camera or microphone. Apple TV and Fire TV have no photo library in this app. A phone browser sends the logo to the TV over Wi-Fi, and the TV stores it.</p>
     <h2>Outside this app</h2>
     <p>Apple and Amazon can collect their own diagnostics for the stores and the operating system. That is their software, not Anthem Gym Timer. This policy covers the Anthem Gym Timer app itself.</p>
     <p>Questions: <a href="mailto:anthemgymtimer@gmail.com">anthemgymtimer@gmail.com</a>.</p>
-    <footer>Last updated 22 November 2026.</footer>
+    <footer>Last updated 30 November 2026.</footer>
   </body>
 </html>
