@@ -17,7 +17,7 @@ import { eventJson, watchNative } from '@/src/watch/native';
 
 import { mapRemoteCommand, type RemoteClockAction } from './commands';
 import { relaySnapshotFor } from './deviceStatus';
-import { buildRemoteState, watchEvents } from './face';
+import { buildRemoteState, watchEvents, type RemoteStateExtras } from './face';
 import { remotePresetItems } from './presets';
 import { decodeMessage, encodeMessage, presetsMessage, WATCH_COMMAND_NAMES, type RemoteCommand } from './protocol';
 import type { RemoteDevice } from './relay/pairing';
@@ -28,9 +28,12 @@ import { useRemoteHub } from './useRemoteHub';
 export interface RemoteTimerBinding {
   readSnapshot: () => TimerSnapshot;
   readConfig: () => TimerConfig;
-  /** Phase ink and the timer's name, for the phone mirror. */
-  readExtras?: () => { color?: string; label?: string };
-  onAction: (action: RemoteClockAction) => void;
+  /** Phase ink, the timer's name, and the round count, for the phone mirror. */
+  readExtras?: () => { color?: string; label?: string; rounds?: RemoteStateExtras['rounds'] };
+  /** False when the screen did not act (for example a round tapped during the lead-in). */
+  onAction: (action: RemoteClockAction) => boolean | void;
+  /** Reps past the last full round, from a phone. */
+  onReps?: (reps: number) => boolean;
 }
 
 /** The watch-era name. Same binding. */
@@ -94,6 +97,7 @@ export function useRemoteLink(input: UseRemoteLinkInput) {
       color: extras.color,
       label: extras.label,
       lan: lanRef.current,
+      rounds: extras.rounds,
     });
     return { snapshot, state };
   }, []);
@@ -158,10 +162,16 @@ export function useRemoteLink(input: UseRemoteLinkInput) {
         reply(false, 'ignore');
         return;
       }
+      if (message.name === 'setReps') {
+        const ok = live.onReps?.(message.reps ?? 0) ?? false;
+        reply(ok, ok ? 'setReps' : 'ignore');
+        publishRef.current(true);
+        return;
+      }
       const snapshot = live.readSnapshot();
       const action = mapRemoteCommand(message.name, snapshot);
-      live.onAction(action);
-      reply(action !== 'ignore', action);
+      const acted = action === 'ignore' ? false : live.onAction(action) !== false;
+      reply(acted, acted ? action : 'ignore');
       publishRef.current(true);
     },
     [sendPresets, stateLine],

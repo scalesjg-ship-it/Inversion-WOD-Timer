@@ -136,6 +136,8 @@ export interface RemoteStateExtras {
   active: boolean;
   /** `ip:port` where the TV listens on the local network. */
   lan?: string | null;
+  /** AMRAP and For Time round counting. Absent for other modes. */
+  rounds?: { canCount: boolean; counted: number; reps: number | null; text: string };
 }
 
 /**
@@ -157,5 +159,12 @@ export function buildRemoteState(
   const label = extras.label?.trim();
   if (label) state.label = label.slice(0, 80);
   if (extras.lan) state.lan = extras.lan;
+  if (extras.active && extras.rounds) {
+    state.canCount = extras.rounds.canCount;
+    state.counted = extras.rounds.counted;
+    if (extras.rounds.reps) state.reps = extras.rounds.reps;
+    const text = extras.rounds.text.trim();
+    if (text) state.countText = text.slice(0, 80);
+  }
   return state;
 }

@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import * as Haptics from 'expo-haptics';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { router, useFocusEffect, usePreventRemove } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
@@ -11,11 +12,22 @@ import { clockEdgeHeight, clockFontFamily } from '@/src/branding/palettes';
 import type { Branding } from '@/src/branding/types';
 import { CornerLogo, LogoBackdrop } from '@/src/components/LogoBackdrop';
 import { TvFocusPressable } from '@/src/components/TvFocus';
+import { RoundSummaryCard, RoundTapBar } from '@/src/components/RoundCounter';
 import { BigButton } from '@/src/components/ui';
 import { usePreferences } from '@/src/preferences/PreferencesProvider';
 import { useTimerSession } from '@/src/session/TimerSession';
 import { chrome } from '@/src/theme/chrome';
 import { formatSnapshot, phaseLabel, roundLabel } from '@/src/timer/labels';
+import {
+  canCount,
+  countsRounds,
+  liveRoundLine,
+  recentSplits,
+  showsSplits,
+  summarize,
+  workoutMs,
+} from '@/src/timer/roundCounter';
+import { formatSeconds } from '@/src/timer/format';
 import { useTimer } from '@/src/timer/useTimer';
 import type { Phase } from '@/src/timer/types';
 import { clockStatusHint } from '@/src/tv/copy';
@@ -52,7 +64,7 @@ export default function TimerRoute() {
 }
 
 function TimerScreen() {
-  const { session } = useTimerSession();
+  const { session, rounds } = useTimerSession();
   const { branding } = useBranding();
   const { preferences } = usePreferences();
   const [config] = useState(session.config);
@@ -109,6 +121,26 @@ function TimerScreen() {
   const phaseColor = phaseInk(timer.snapshot.phase, branding, timer.snapshot.warningActive);
   const digits = palette.digits;
   const clockText = formatSnapshot(timer.snapshot, config);
+  // Round counting: AMRAP and For Time. The count lives in the timer session.
+  const counting = countsRounds(config.mode);
+  const phase = timer.snapshot.phase;
+  const finished = phase === 'finished';
+  const workNow = workoutMs(timer.snapshot, config);
+  const roundsShown = counting && phase !== 'idle' && phase !== 'leadIn';
+  const countOpen = counting && canCount(phase, config.mode);
+  const summary = counting && finished ? summarize(rounds.counter, workNow) : null;
+  const countLine = !roundsShown
+    ? null
+    : summary
+      ? summary.headline
+      : liveRoundLine(rounds.counter, workNow, config.mode);
+  const splitStrip = roundsShown && !finished && showsSplits(config.mode) ? recentSplits(rounds.counter, tv ? 6 : 3) : [];
+  const finishTimeText = config.mode === 'forTime' ? `Time ${clockText}` : `AMRAP ${formatSeconds(config.workSeconds)}`;
+  // The phone's Hide applies to this finish only. A new finish has a new key.
+  const summaryKey = `${rounds.counter.marks.length}.${rounds.counter.reps ?? 0}.${workNow}`;
+  const [hiddenSummary, setHiddenSummary] = useState<string | null>(null);
+  const [controlsHeight, setControlsHeight] = useState(0);
+  const summaryVisible = summary !== null && (tv || hiddenSummary !== summaryKey);
   const side = Math.max(safe.left, safe.right, 16);
   const clockChrome = tvClockChrome(height, Boolean(branding.logoUri));
   const brandHeight = tv ? clockChrome.logo + (clockChrome.logo > 0 ? 8 : 0) + clockChrome.name + 16 : 0;
@@ -163,7 +195,27 @@ function TimerScreen() {
     setPreferReset(focusAfterResetPrompt() === 'reset');
   };
 
+  /** Count one round on the workout clock. Lead-in and idle do not count; a double tap is one round. */
+  const tapRound = () => {
+    const snap = timer.readSnapshot();
+    const counted = rounds.countRound(workoutMs(snap, config), snap.phase);
+    if (!tv) {
+      void Haptics.impactAsync(counted ? Haptics.ImpactFeedbackStyle.Heavy : Haptics.ImpactFeedbackStyle.Light).catch(
+        () => undefined,
+      );
+    }
+    return counted;
+  };
+
+  const undoLastRound = () => {
+    const undone = rounds.undoRound();
+    if (undone && !tv) void Haptics.selectionAsync().catch(() => undefined);
+    return undone;
+  };
+
   const acceptReset = () => {
+    // Reset starts a new attempt, so the count goes with it.
+    rounds.resetCounter();
     timer.resetTimer();
     clearConfirm();
     setPreferReset(false);
@@ -303,6 +355,12 @@ function TimerScreen() {
         if (tv) onTvBackRef.current();
         else router.navigate('/');
         break;
+      case 'countRound':
+        tapRound();
+        break;
+      case 'undoRound':
+        undoLastRound();
+        break;
       case 'ignore':
         break;
       default: {
@@ -319,6 +377,7 @@ function TimerScreen() {
       confirmOpen: confirmKind !== null,
       stableControls: tv,
       running: tv && timer.snapshot.running,
+      countsRounds: counting,
     },
     onRemote,
   );
@@ -326,8 +385,11 @@ function TimerScreen() {
   // Watch and phone commands call the same timer functions as Select and the
   // remote's arrows. leaveArmed stays clear, so hardware Back still follows backStep.
   const remoteLink = useRemoteLinkContext();
-  const onRemoteAction = (action: RemoteClockAction) => {
-      if (action === 'ignore') return;
+  const onRemoteAction = (action: RemoteClockAction): boolean | void => {
+      if (action === 'ignore') return false;
+      // Counting does not touch the clock, so it neither clears leaveArmed nor closes the confirm.
+      if (action === 'countRound') return tapRound();
+      if (action === 'undoRound') return undoLastRound();
       leaveArmed.current = false;
       if (action === 'reset') {
         // A watch or phone has no Yes or No on the TV. It resets the clock directly.
@@ -367,12 +429,22 @@ function TimerScreen() {
   const remoteTimer = useRef(timer);
   const remoteConfig = useRef(config);
   const remoteAction = useRef(onRemoteAction);
-  const remoteExtras = useRef({ color: phaseColor, label });
+  const roundExtras = counting
+    ? { canCount: countOpen, counted: rounds.counter.marks.length, reps: rounds.counter.reps, text: countLine ?? '' }
+    : undefined;
+  const remoteExtras = useRef({ color: phaseColor, label, rounds: roundExtras });
+  const remoteReps = useRef<(reps: number) => boolean>(() => false);
   useEffect(() => {
     remoteTimer.current = timer;
     remoteConfig.current = config;
     remoteAction.current = onRemoteAction;
-    remoteExtras.current = { color: phaseColor, label };
+    remoteExtras.current = { color: phaseColor, label, rounds: roundExtras };
+    remoteReps.current = (reps: number) => {
+      // Reps belong to a workout that has started.
+      if (!counting || !roundsShown) return false;
+      rounds.setReps(reps > 0 ? reps : null);
+      return true;
+    };
   });
   const { bindTimer, publishNow } = remoteLink;
   useEffect(() => {
@@ -382,6 +454,7 @@ function TimerScreen() {
       readConfig: () => remoteConfig.current,
       readExtras: () => remoteExtras.current,
       onAction: (action) => remoteAction.current(action),
+      onReps: (reps) => remoteReps.current(reps),
     });
     publishNow();
     return () => bindTimer(null);
@@ -390,6 +463,19 @@ function TimerScreen() {
     if (!tv) return;
     publishNow();
   }, [publishNow, timer.snapshot.phase, timer.snapshot.round, timer.snapshot.running, timer.snapshot.paused, tv]);
+  // A counted round reaches a phone right away, not on the next clock tick.
+  useEffect(() => {
+    if (!tv) return;
+    publishNow();
+  }, [publishNow, rounds.counter, tv]);
+
+  // Go again (from any button, remote, watch, or phone) is a new attempt.
+  const lastPhase = useRef(phase);
+  useEffect(() => {
+    const before = lastPhase.current;
+    lastPhase.current = phase;
+    if (before === 'finished' && phase !== 'finished') rounds.resetCounter();
+  }, [phase, rounds]);
 
   const transport = tvTransportButtons({
     phase: timer.snapshot.phase,
@@ -410,11 +496,18 @@ function TimerScreen() {
         paused: timer.snapshot.paused,
       })
     : null;
-  const metaReserve = appleFrame ? appleFrame.metaBlock : 150;
+  // The count line and the split strip sit under the clock, so the clock gives them room.
+  const roundReserve = !roundsShown ? 0 : tv ? Math.round((64 + (splitStrip.length > 0 ? 40 : 0)) * typeScale) : 0;
+  // Phone portrait with the +1 bar: the clock centers in the space above the
+  // button block instead of the whole screen, so the count and splits under
+  // it are never covered.
+  const liftClock = counting && !tv && !landscape && controlsHeight > 0;
+  const faceBottom = liftClock ? controlsHeight + safe.bottom + 8 : 0;
+  const metaReserve = (appleFrame ? appleFrame.metaBlock : 150) + roundReserve;
   const clock = fitClock({
     text: clockText,
     screenWidth: faceReady ? faceBox.width : width,
-    screenHeight: faceReady ? faceBox.height : height,
+    screenHeight: faceReady ? faceBox.height : height - faceBottom,
     tenFoot,
     fillFrame: tv,
     horizontalInset: side * 2,
@@ -422,7 +515,9 @@ function TimerScreen() {
       ? faceReady
         ? clockChrome.phase + 16 + metaReserve
         : headerBlock + (appleFrame ? appleFrame.faceBottom : safe.bottom) + clockChrome.phase + (appleFrame ? metaReserve + 20 : 170)
-      : safe.top + safe.bottom + 58 + 36 + 96 + (landscape ? 16 : 80),
+      : liftClock
+        ? safe.top + 58 + 36 + 150
+        : safe.top + safe.bottom + 58 + 36 + 96 + (landscape ? 16 : 80),
   });
   const labelGap = tv ? 8 : 10 - Math.round(clock.fontSize * 0.22);
 
@@ -558,7 +653,11 @@ function TimerScreen() {
               }
             : undefined
         }
-        style={[styles.face, tv && { top: headerBlock, bottom: appleFrame ? appleFrame.faceBottom : safe.bottom }]}
+        style={[
+          styles.face,
+          tv && { top: headerBlock, bottom: appleFrame ? appleFrame.faceBottom : safe.bottom },
+          faceBottom > 0 && { bottom: faceBottom },
+        ]}
       >
         <View style={styles.clockBlock}>
           <Text
@@ -603,6 +702,24 @@ function TimerScreen() {
               {roundLabel(timer.snapshot, config)}
             </Text>
             <Text style={[styles.label, tv && scaleTvStyle(labelTv, typeScale), { color: palette.muted }]}>{label}</Text>
+            {countLine && !summaryVisible ? (
+              <Text
+                style={[styles.count, tv && scaleTvStyle(countTv, typeScale), { color: phaseText }]}
+                numberOfLines={1}
+                testID="timer-count"
+              >
+                {countLine}
+              </Text>
+            ) : null}
+            {splitStrip.length > 0 ? (
+              <Text
+                style={[styles.splits, tv && scaleTvStyle(splitsTv, typeScale), { color: palette.muted }]}
+                numberOfLines={1}
+                testID="timer-splits"
+              >
+                {splitStrip.map((split) => `R${split.round} ${split.text}`).join('   ')}
+              </Text>
+            ) : null}
             {timer.snapshot.warningActive ? (
               <Text style={[styles.warning, { color: attention }]} testID="timer-warning">
                 Last {config.warningSeconds} seconds
@@ -794,9 +911,39 @@ function TimerScreen() {
             />
           </View>
         ) : null}
+        {summary && summaryVisible ? (
+          <View
+            pointerEvents={tv ? 'none' : 'box-none'}
+            style={[
+              styles.summarySlot,
+              tv
+                ? {
+                    top: headerBlock,
+                    bottom: (appleFrame ? appleFrame.faceBottom : safe.bottom) + Math.round(120 * typeScale),
+                    left: safe.left,
+                    right: safe.right,
+                  }
+                : { top: 64, bottom: safe.bottom + 140, left: Math.max(16, safe.left), right: Math.max(16, safe.right) },
+            ]}
+          >
+            <RoundSummaryCard
+              summary={summary}
+              timeText={finishTimeText}
+              showSplits={showsSplits(config.mode)}
+              accent={phaseText}
+              scale={tv ? typeScale * 1.4 : 1}
+              onReps={tv ? undefined : rounds.setReps}
+              onHide={tv ? undefined : () => setHiddenSummary(summaryKey)}
+            />
+          </View>
+        ) : null}
         {!tv && controlsVisible ? (
         <View
           pointerEvents="box-none"
+          onLayout={(event) => {
+            const next = Math.round(event.nativeEvent.layout.height);
+            setControlsHeight((current) => (current === next ? current : next));
+          }}
           style={[
             landscape ? styles.controlsLandscape : styles.controls,
             {
@@ -806,6 +953,17 @@ function TimerScreen() {
             },
           ]}
         >
+          {roundsShown && !finished ? (
+            <RoundTapBar
+              count={rounds.counter.marks.length}
+              color={phaseColor}
+              enabled={countOpen && confirmKind === null}
+              canUndo={rounds.counter.marks.length > 0 && confirmKind === null}
+              onCount={tapRound}
+              onUndo={undoLastRound}
+              compact={landscape}
+            />
+          ) : null}
           {transport.map((button) => {
             if (button.role === 'primary' && timer.snapshot.phase !== 'idle' && timer.snapshot.phase !== 'finished') {
               return null;
@@ -850,6 +1008,8 @@ function phaseInk(phase: Phase, branding: Branding, warningActive: boolean): str
 const roundTv = { fontSize: 52, lineHeight: 64 };
 const labelTv = { fontSize: 32, lineHeight: 40 };
 const hintTv = { fontSize: 26, lineHeight: 34 };
+const countTv = { fontSize: 52, lineHeight: 64 };
+const splitsTv = { fontSize: 30, lineHeight: 40 };
 const backTv = { fontSize: 40 };
 
 const styles = StyleSheet.create({
@@ -1028,6 +1188,31 @@ const styles = StyleSheet.create({
     fontSize: 26,
     lineHeight: 34,
     letterSpacing: 1,
+  },
+  count: {
+    marginTop: 6,
+    textAlign: 'center',
+    alignSelf: 'stretch',
+    fontFamily: 'Oswald',
+    fontSize: 26,
+    lineHeight: 34,
+    letterSpacing: 0.5,
+    fontVariant: ['tabular-nums'],
+  },
+  splits: {
+    marginTop: 2,
+    textAlign: 'center',
+    alignSelf: 'stretch',
+    fontFamily: 'OswaldMedium',
+    fontSize: 15,
+    lineHeight: 21,
+    fontVariant: ['tabular-nums'],
+  },
+  summarySlot: {
+    position: 'absolute',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 1,
   },
   hint: {
     marginTop: 4,

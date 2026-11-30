@@ -34,6 +34,9 @@ export const REMOTE_COMMANDS = [
   'nextRound',
   'preset',
   'sync',
+  'countRound',
+  'undoRound',
+  'setReps',
 ] as const;
 export type RemoteCommandName = (typeof REMOTE_COMMANDS)[number];
 
@@ -45,6 +48,9 @@ export type RemotePrimary = (typeof REMOTE_PRIMARIES)[number];
 
 /** Seconds one seek command moves the clock. Matches the Siri Remote and Fire TV remote. */
 export const REMOTE_SEEK_SECONDS = 10;
+
+/** Highest rep count a phone can set. Matches MAX_REPS in src/timer/roundCounter.ts. */
+export const REMOTE_MAX_REPS = 999;
 
 /** Presets listed in one message. The list must fit in one line under REMOTE_MAX_BYTES. */
 export const REMOTE_PRESET_LIMIT = 24;
@@ -75,6 +81,14 @@ export interface RemoteState {
   canStep?: boolean;
   /** Phone only. Where the TV listens on the local network, `ip:port`. */
   lan?: string;
+  /** Phone only. AMRAP or For Time: a round can be counted now. */
+  canCount?: boolean;
+  /** Phone only. Rounds counted so far. */
+  counted?: number;
+  /** Phone only. Reps entered past the last full round. */
+  reps?: number;
+  /** Phone only. "Round 4 · 1:12", or the finish line "5 rounds + 12 reps". */
+  countText?: string;
 }
 
 export interface RemoteEvent {
@@ -94,6 +108,8 @@ export interface RemoteCommand {
   name: RemoteCommandName;
   /** Only with `preset`. */
   presetId?: string;
+  /** Only with `setReps`. 0 clears. */
+  reps?: number;
 }
 
 export type RemoteAckAction = RemoteCommandName | 'ignore';
@@ -240,6 +256,10 @@ function decodeState(value: Record<string, unknown>): RemoteState | null {
   if (typeof value.canSeek === 'boolean') state.canSeek = value.canSeek;
   if (typeof value.canStep === 'boolean') state.canStep = value.canStep;
   if (typeof value.lan === 'string' && LAN.test(value.lan)) state.lan = value.lan;
+  if (typeof value.canCount === 'boolean') state.canCount = value.canCount;
+  if (isCount(value.counted)) state.counted = value.counted;
+  if (isCount(value.reps) && value.reps <= REMOTE_MAX_REPS) state.reps = value.reps;
+  if (isShortText(value.countText)) state.countText = value.countText;
   return state;
 }
 
@@ -262,6 +282,10 @@ function decodeCommand(value: Record<string, unknown>): RemoteCommand | null {
   if (value.name === 'preset') {
     if (!isPresetId(value.presetId)) return null;
     return { v: 1, type: 'command', id: value.id, name: 'preset', presetId: value.presetId };
+  }
+  if (value.name === 'setReps') {
+    if (!isCount(value.reps) || value.reps > REMOTE_MAX_REPS) return null;
+    return { v: 1, type: 'command', id: value.id, name: 'setReps', reps: value.reps };
   }
   return { v: 1, type: 'command', id: value.id, name: value.name };
 }

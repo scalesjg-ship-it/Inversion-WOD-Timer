@@ -90,11 +90,15 @@ On the running timer:
 | Long-press select | Reset, after a confirm |
 | Left, Rewind, or swipe left | Back 10 seconds, or the previous round for Rounds, Intervals, and Tabata |
 | Right, Fast Forward, or swipe right | Forward 10 seconds, or the next round for those modes |
-| Up or swipe up | Show Back and Reset |
-| Down or swipe down | Hide those controls |
+| Up or swipe up | Show Back and Reset (browser preview only; the TV keeps them on screen) |
+| Down or swipe down | Hide those controls (browser preview only) |
+| Up (press, not swipe), AMRAP and For Time | Count one round |
+| Down (press, not swipe), AMRAP and For Time | Undo the last counted round |
 | Back or Menu | Leave the timer for the mode list |
 
-D-pad and select cover every action. Home and the microphone button stay with the TV. On Brand, scan the QR code with a phone on the same Wi-Fi to send a logo. Remove logo stays on the remote. A guest network that isolates devices will not connect.
+D-pad and select cover every action. On a TV the timer buttons stay on screen with nothing focusable above or below them, so Up and Down were unused there; they now count rounds in AMRAP and For Time. Swipes do not count, so a thumb resting on the Siri Remote cannot add a round. Reset still goes through its confirm, and counting never moves the clock.
+
+Round counting (AMRAP and For Time) works on the phone too: a full-width **+1 ROUND** bar above the timer buttons, with Undo beside it, and a paired phone remote has the same buttons. Each tap records the workout clock (time since the lead-in, paused time excluded), so pausing never stretches a split. Two taps within a second are one round. For Time shows the split for each round under the clock. When the clock finishes, a summary shows rounds plus any reps entered for the last partial round, the splits, and the fastest and slowest round. The count lives in memory for that timer session only: Reset or Go again clears it, and it is never saved or uploaded. Home and the microphone button stay with the TV. On Brand, scan the QR code with a phone on the same Wi-Fi to send a logo. Remove logo stays on the remote. A guest network that isolates devices will not connect.
 
 ### Apple Watch
 

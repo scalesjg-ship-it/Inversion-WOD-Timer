@@ -66,13 +66,13 @@ function remoteBlock(platform: HelpPlatform): HelpBlock {
       return {
         id: 'help-remote',
         title: 'Remote',
-        body: 'Select pauses or resumes. Back on a running timer pauses it and stays. Back again leaves. If Select already paused the timer, the first Back stays and the next Back leaves. Play/Pause also toggles the clock. Finish ends a For Time workout. Reset asks "Are you sure?" before it returns to the start, and Back closes that question.',
+        body: 'Select pauses or resumes. Back on a running timer pauses it and stays. Back again leaves. If Select already paused the timer, the first Back stays and the next Back leaves. Play/Pause also toggles the clock. Finish ends a For Time workout. Reset asks "Are you sure?" before it returns to the start, and Back closes that question. In AMRAP and For Time, press Up to count a round and Down to undo the last one. For Time shows each round\'s split, and the finish shows rounds, splits, and the fastest and slowest round.',
       };
     case 'phone':
       return {
         id: 'help-remote',
         title: 'Timer controls',
-        body: 'Tap the clock to pause or resume. Finish ends a For Time workout. Reset asks "Are you sure?" before it returns to the start. Back leaves the timer.',
+        body: 'Tap the clock to pause or resume. Finish ends a For Time workout. Reset asks "Are you sure?" before it returns to the start. Back leaves the timer. In AMRAP and For Time, tap +1 ROUND each time a round is done, and Undo if you tapped by mistake. At the finish, add the reps from the last partial round.',
       };
     default: {
       const unexpected: never = platform;
