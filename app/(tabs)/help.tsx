@@ -10,6 +10,7 @@ import { TvFocusPressable } from '@/src/components/TvFocus';
 import { type TvFocusTag } from '@/src/components/TvTabFocus';
 import { helpNeighbors, helpPlatform, helpSections, helpVersionLine, type HelpBlock } from '@/src/help/copy';
 import { chrome } from '@/src/theme/chrome';
+import { readableColumn } from '@/src/theme/layout';
 import { tvHelpColumn } from '@/src/tv/helpLayout';
 import { tvSafeBox, tvScaled } from '@/src/tv/layout';
 import { useTvFocusTag } from '@/src/tv/useTvFocusTag';
@@ -107,12 +108,15 @@ function HelpList({
   return (
     <ScrollView
       style={styles.scroll}
-      contentContainerStyle={{
-        paddingHorizontal,
-        paddingTop,
-        paddingBottom,
-        gap: 22,
-      }}
+      contentContainerStyle={[
+        readableColumn,
+        {
+          paddingHorizontal,
+          paddingTop,
+          paddingBottom,
+          gap: 22,
+        },
+      ]}
     >
       <Text style={[styles.pageTitle, { color: accent, fontSize: pageSize }]}>Help</Text>
       {items.map((section) => (

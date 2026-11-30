@@ -29,6 +29,7 @@ import { TvFocusPressable, TvTextField } from '@/src/components/TvFocus';
 import { TvLogoUrl } from '@/src/components/TvLogoUrl';
 import { Chip, TvToggle } from '@/src/components/ui';
 import { chrome } from '@/src/theme/chrome';
+import { readableColumn } from '@/src/theme/layout';
 import { TV_BODY_FONT, TV_SECTION_FONT, fitTvStyle, tvSafeBox } from '@/src/tv/layout';
 import { watchLinkEnabled } from '@/src/watch/gate';
 import { useWatchLinkContext } from '@/src/watch/WatchLinkProvider';
@@ -144,7 +145,7 @@ export default function BrandScreen() {
       <ScrollView
         testID="screen-brand"
         style={tv ? styles.scrollTv : undefined}
-        contentContainerStyle={[styles.content, tv && styles.contentTv]}
+        contentContainerStyle={[styles.content, tv ? styles.contentTv : readableColumn]}
         keyboardShouldPersistTaps="handled"
       >
         <ProductMark variant="wordmark" color={accent} large={tv} />

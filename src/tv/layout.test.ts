@@ -13,6 +13,8 @@ import {
   clockFontSize,
   fitClock,
   isTenFootLayout,
+  PHONE_CLOCK_CAP,
+  TABLET_CLOCK_CAP,
   tvCardCopy,
   tvClockChrome,
   tvColumnBasis,
@@ -37,6 +39,36 @@ describe('TV layout', () => {
     expect(isTenFootLayout(390, 844, false)).toBe(false);
     expect(isTenFootLayout(844, 390, false)).toBe(false);
     expect(isTenFootLayout(1280, 720, true)).toBe(true);
+  });
+
+  it('keeps iPad and other touch windows on the phone layout at any size', () => {
+    expect(isTenFootLayout(1376, 1032, false, true)).toBe(false);
+    expect(isTenFootLayout(1032, 1376, false, true)).toBe(false);
+    // Stage Manager on an external display can pass the 1600×900 browser threshold.
+    expect(isTenFootLayout(1920, 1080, false, true)).toBe(false);
+    expect(isTenFootLayout(1920, 1080, true, true)).toBe(true);
+  });
+
+  it('grows the iPad clock past the phone cap with phone proportions', () => {
+    // iPad Pro 13-inch landscape and portrait, iPad 11-inch landscape, iPad mini portrait.
+    expect(clockFontSize(1376, 1032, false)).toBe(Math.round(1032 * 0.46));
+    expect(clockFontSize(1032, 1376, false)).toBe(Math.round(1032 * 0.3));
+    expect(clockFontSize(1194, 834, false)).toBe(Math.round(834 * 0.46));
+    expect(clockFontSize(744, 1133, false)).toBe(Math.round(744 * 0.3));
+    expect(clockFontSize(4000, 3000, false)).toBe(TABLET_CLOCK_CAP);
+    // Phones are unchanged.
+    expect(clockFontSize(440, 956, false)).toBe(Math.round(440 * 0.3));
+    expect(clockFontSize(956, 440, false)).toBeLessThanOrEqual(PHONE_CLOCK_CAP);
+    const clock = fitClock({
+      text: '10:00:00',
+      screenWidth: 1376,
+      screenHeight: 1032,
+      tenFoot: false,
+      horizontalInset: 36,
+      verticalInset: 250,
+    });
+    expect(clockAdvanceRatio('10:00:00') * clock.fontSize).toBeLessThanOrEqual(clock.width + 0.01);
+    expect(clock.lineHeight).toBeLessThanOrEqual(1032 - 250 + 1);
   });
 
   it('insets a real TV by at least 5% and keeps the 1080p HIG floor', () => {
