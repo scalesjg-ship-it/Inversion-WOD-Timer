@@ -478,6 +478,7 @@ function FocusStart({
       testID="workout-start"
       label={label}
       color={color}
+      fill={Platform.isTV === true}
       onPress={onPress}
       onHost={focus.onHost}
       focusUp={releaseUp ? null : focus.up}
