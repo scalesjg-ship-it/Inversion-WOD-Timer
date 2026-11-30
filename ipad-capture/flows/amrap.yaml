@@ -1,0 +1,36 @@
+appId: com.garrettscales.americana
+---
+- launchApp:
+    stopApp: true
+    permissions:
+      notifications: allow
+- extendedWaitUntil:
+    visible:
+      id: "mode-amrap"
+    timeout: 120000
+- tapOn:
+    id: "mode-amrap"
+- extendedWaitUntil:
+    visible:
+      id: "screen-setup"
+    timeout: 20000
+- tapOn:
+    id: "amrap-12"
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: "start-timer"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: "start-timer"
+- tapOn:
+    text: "Allow"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "timer-face"
+    timeout: 20000
+- extendedWaitUntil:
+    notVisible: "Get ready.*"
+    timeout: 30000

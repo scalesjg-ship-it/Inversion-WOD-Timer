@@ -1,0 +1,70 @@
+# Temporary: iPad 13-inch App Store screenshots for the 1.0.2 (26) build commit.
+# Capture only. Nothing is signed, uploaded, or submitted. Delete the branch after.
+name: iPad 13-inch store screenshots
+
+on:
+  push:
+    branches:
+      - ci/ipad13-store-screenshots
+  workflow_dispatch:
+
+concurrency:
+  group: ipad13-store-screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  EXPO_NO_TELEMETRY: "1"
+  COCOAPODS_DISABLE_STATS: "1"
+
+jobs:
+  ipad13:
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select Xcode 26.4 or newer
+        run: |
+          set -euo pipefail
+          DEVELOPER_DIR=$(python3 scripts/ci-select-xcode.py)
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          sudo xcode-select -s "$DEVELOPER_DIR"
+          xcodebuild -version
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Prebuild and build the iOS app for the simulator
+        run: |
+          set -euo pipefail
+          npx expo prebuild --platform ios
+          WORKSPACE=$(ls -d ios/*.xcworkspace | grep -v Pods | head -n 1)
+          SCHEME=$(basename "$WORKSPACE" .xcworkspace)
+          DD="$RUNNER_TEMP/dd"
+          FORCE_BUNDLING=1 RCT_NO_LAUNCH_PACKAGER=1 xcodebuild build \
+            -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release \
+            -sdk iphonesimulator -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$DD" ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- \
+            COMPILER_INDEX_STORE_ENABLE=NO > "$RUNNER_TEMP/xcodebuild.log" 2>&1 || { tail -n 120 "$RUNNER_TEMP/xcodebuild.log"; exit 1; }
+          tail -n 5 "$RUNNER_TEMP/xcodebuild.log"
+          APP=$(find "$DD/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' | head -n 1)
+          echo "APP=$APP" >> "$GITHUB_ENV"
+          /usr/libexec/PlistBuddy -c 'Print :UIDeviceFamily' "$APP/Info.plist" || true
+      - name: Install Maestro
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: iPad 13-inch capture
+        run: bash ipad-capture/run.sh "$PWD/artifacts/ipad13"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ipad13-shots
+          path: artifacts/ipad13/**
+          retention-days: 14
