@@ -15,6 +15,7 @@ import {
 
 import { BRAND_TEMPLATES, COLOR_PALETTES, paletteColors, paletteMatches, templateMatches, templatePatch } from '@/src/branding/palettes';
 import { RESET_BRAND_LABEL, type BackgroundStyle, type Branding, type ClockWeight, type LogoPlacement } from '@/src/branding/types';
+import { QrMark } from '@/src/branding/lan/QrMark';
 import { TvLogoTransfer } from '@/src/branding/lan/TvLogoTransfer';
 import { ColorPicker } from '@/src/components/ColorPicker';
 import { TvFocusPressable, TvTextField } from '@/src/components/TvFocus';
@@ -22,7 +23,7 @@ import { requestTvFocus, useTvTabFocus, type TvFocusTag } from '@/src/components
 import { TvLogoUrl } from '@/src/components/TvLogoUrl';
 import { TvToggle } from '@/src/components/ui';
 import { chrome } from '@/src/theme/chrome';
-import { formatPairingCode } from '@/src/watch/relay/pairing';
+import { formatPairingCode } from '@/src/remote/relay/pairing';
 import { scrollOffsetForFocus } from '@/src/tv/scroll';
 import { tvFocusGutter } from '@/src/tv/layout';
 import { acceptRemotePress } from '@/src/tv/keyAction';
@@ -37,6 +38,7 @@ import {
   settingsDetailTestId,
   settingsItemWidth,
   settingsNeighbor,
+  phoneUnpairId,
   TV_SETTINGS_CATEGORIES,
   tvSettingsMetrics,
   visibleSettingsCategories,
@@ -99,12 +101,35 @@ export interface TvWatchPane {
   onUnpair: () => void;
 }
 
-function settingsRows(includeWatch: boolean): SettingsRow[][] {
+/** Phone pairing on the Remote page. Every TV has it. */
+export interface TvRemotePane {
+  /** 6-digit code while one is on screen. */
+  code: string | null;
+  /** What the QR code encodes. Null while there is no code. */
+  pairUrl: string | null;
+  message: string;
+  phones: { pairingId: string; label: string; status: string }[];
+  onPair: () => void;
+  onStop: () => void;
+  onUnpair: (pairingId: string) => void;
+}
+
+function settingsRows(includeWatch: boolean, phoneIds: readonly string[]): SettingsRow[][] {
   return settingsCategoryRows(
     BRAND_TEMPLATES.map((template) => `template-${template.id}`),
     COLOR_PALETTES.map((palette) => `palette-${palette.id}`),
-    { includeWatch },
+    { includeWatch, phoneIds },
   );
+}
+
+/** The code stops when the Remote page closes. Paired phones stay connected. */
+function StopPairingOnLeave({ onStop }: { onStop: () => void }) {
+  const stop = useRef(onStop);
+  useEffect(() => {
+    stop.current = onStop;
+  }, [onStop]);
+  useEffect(() => () => stop.current(), []);
+  return null;
 }
 
 /** One Back press can arrive as both a menu event and a hardware back. */
@@ -142,6 +167,7 @@ export function TvSettings({
   onVoiceCountdown,
   includeWatch = false,
   watch = null,
+  remote = null,
 }: {
   branding: Branding;
   accent: string;
@@ -151,6 +177,7 @@ export function TvSettings({
   onVoiceCountdown: (value: boolean) => void;
   includeWatch?: boolean;
   watch?: TvWatchPane | null;
+  remote?: TvRemotePane | null;
 }) {
   const { width, height } = useWindowDimensions();
   const metrics = tvSettingsMetrics(width, height);
@@ -182,7 +209,11 @@ export function TvSettings({
   }
 
   const categories = useMemo(() => visibleSettingsCategories(includeWatch), [includeWatch]);
-  const categoryRows = useMemo(() => settingsRows(includeWatch), [includeWatch]);
+  const phoneKey = (remote?.phones ?? []).map((phone) => phone.pairingId).join(',');
+  const categoryRows = useMemo(
+    () => settingsRows(includeWatch, phoneKey ? phoneKey.split(',') : []),
+    [includeWatch, phoneKey],
+  );
   useEffect(() => {
     tabFocusRef.current = tabFocus;
   }, [tabFocus]);
@@ -492,7 +523,8 @@ export function TvSettings({
               reset={reset}
               voiceCountdown={voiceCountdown}
               onVoiceCountdown={onVoiceCountdown}
-              watch={watch}
+              watch={includeWatch ? watch : null}
+              remote={remote}
               metricsHeader={metrics.header}
               metricsBody={metrics.body}
               gap={metrics.gap}
@@ -532,6 +564,7 @@ function DetailBody({
   voiceCountdown,
   onVoiceCountdown,
   watch,
+  remote,
   metricsHeader,
   metricsBody,
   gap,
@@ -555,6 +588,7 @@ function DetailBody({
   voiceCountdown: boolean;
   onVoiceCountdown: (value: boolean) => void;
   watch: TvWatchPane | null;
+  remote: TvRemotePane | null;
   metricsHeader: number;
   metricsBody: number;
   gap: number;
@@ -703,61 +737,100 @@ function DetailBody({
           })}
         </View>
       );
-    case 'watch': {
+    case 'remote': {
       const action = optionLinks('watch-action');
       const unpair = optionLinks('watch-unpair');
       const code = watch?.code ?? null;
       const actionLabel = code ? formatPairingCode(code) : 'Pair Apple Watch';
+      const phoneCode = remote?.code ?? null;
+      const rowStyle = {
+        minHeight: Math.max(56, metricsBody + 28),
+        borderRadius: 14,
+        paddingHorizontal: 16,
+        paddingVertical: 8,
+        justifyContent: 'center' as const,
+        backgroundColor: chrome.surface,
+        borderWidth: 2,
+        borderColor: chrome.line,
+      };
       return (
         <View style={{ gap }}>
-          {heading('Apple Watch')}
-          <Text testID="watch-status" style={[styles.header, { fontSize: metricsBody, lineHeight: metricsBody + 6, color: chrome.text }]}>
-            {watch?.message ?? 'Open this page to pair. The timer stays clear.'}
+          {remote ? <StopPairingOnLeave onStop={remote.onStop} /> : null}
+          {heading('Phone')}
+          <Text testID="phone-status" style={[styles.header, { fontSize: metricsBody, lineHeight: metricsBody + 6, color: chrome.text }]}>
+            {remote?.message ?? 'Pair a phone to run this clock from the gym floor.'}
           </Text>
+          {phoneCode && remote?.pairUrl ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: gap * 2 }} testID="phone-pair-card">
+              <QrMark value={remote.pairUrl} testID="phone-pair-qr" />
+              <View style={{ gap: 4 }}>
+                <Text style={{ fontFamily: 'OswaldMedium', fontSize: metricsHeader, color: chrome.muted }}>Or enter this code</Text>
+                <Text
+                  testID="phone-pair-code"
+                  accessibilityLabel={`Pairing code ${phoneCode}`}
+                  style={{ fontFamily: 'Oswald', fontSize: metricsBody * 2, lineHeight: metricsBody * 2 + 8, letterSpacing: 6, color: chrome.text }}
+                >
+                  {formatPairingCode(phoneCode)}
+                </Text>
+              </View>
+            </View>
+          ) : null}
           <TvFocusPressable
-            testID={code ? 'watch-pair-code' : 'watch-pair'}
+            testID="phone-pair"
             accessibilityRole="button"
-            accessibilityLabel={code ? `Pairing code ${code}` : 'Pair Apple Watch'}
+            accessibilityLabel={phoneCode ? 'Show a new pairing code' : 'Pair a phone'}
             accent={accent}
-            onHost={(node) => bind('watch-action', node)}
-            onPress={() => {
-              if (code) watch?.onRefresh();
-              else watch?.onPresent();
-            }}
-            onFocus={() => onDetail('watch-action')}
-            {...action}
-            style={{
-              minHeight: Math.max(56, metricsBody + 28),
-              borderRadius: 14,
-              paddingHorizontal: 16,
-              justifyContent: 'center',
-              backgroundColor: chrome.surface,
-              borderWidth: 2,
-              borderColor: chrome.line,
-            }}
+            onHost={(node) => bind('phone-pair', node)}
+            onPress={() => remote?.onPair()}
+            onFocus={() => onDetail('phone-pair')}
+            {...optionLinks('phone-pair')}
+            style={rowStyle}
           >
-            <Text
-              style={{
-                fontFamily: 'Oswald',
-                fontSize: code ? metricsBody + 8 : metricsBody,
-                lineHeight: (code ? metricsBody + 8 : metricsBody) + 4,
-                letterSpacing: code ? 4 : 0,
-                color: chrome.text,
-              }}
-            >
-              {actionLabel}
+            <Text style={{ fontFamily: 'OswaldMedium', fontSize: metricsBody, lineHeight: metricsBody + 4, color: chrome.text }}>
+              {phoneCode ? 'New code' : (remote?.phones.length ?? 0) > 0 ? 'Pair another phone' : 'Pair a phone'}
             </Text>
           </TvFocusPressable>
-          {watch?.offerUnpair ? (
+          {(remote?.phones ?? []).map((phone) => {
+            const id = phoneUnpairId(phone.pairingId);
+            return (
+              <TvFocusPressable
+                key={phone.pairingId}
+                testID={id}
+                accessibilityRole="button"
+                accessibilityLabel={`Unpair ${phone.label}`}
+                accent={accent}
+                onHost={(node) => bind(id, node)}
+                onPress={() => remote?.onUnpair(phone.pairingId)}
+                onFocus={() => onDetail(id)}
+                {...optionLinks(id)}
+                style={rowStyle}
+              >
+                <Text style={{ fontFamily: 'OswaldMedium', fontSize: metricsBody, lineHeight: metricsBody + 4, color: chrome.text }}>
+                  Unpair {phone.label}
+                </Text>
+                <Text style={{ fontSize: metricsHeader, lineHeight: metricsHeader + 4, color: chrome.muted }}>{phone.status}</Text>
+              </TvFocusPressable>
+            );
+          })}
+          {watch ? (
+            <>
+              {heading('Apple Watch')}
+            {heading('Apple Watch')}
+            <Text testID="watch-status" style={[styles.header, { fontSize: metricsBody, lineHeight: metricsBody + 6, color: chrome.text }]}>
+              {watch?.message ?? 'Open this page to pair. The timer stays clear.'}
+            </Text>
             <TvFocusPressable
-              testID="watch-unpair"
+              testID={code ? 'watch-pair-code' : 'watch-pair'}
               accessibilityRole="button"
-              accessibilityLabel="Unpair watch"
+              accessibilityLabel={code ? `Pairing code ${code}` : 'Pair Apple Watch'}
               accent={accent}
-              onHost={(node) => bind('watch-unpair', node)}
-              onPress={() => watch.onUnpair()}
-              onFocus={() => onDetail('watch-unpair')}
-              {...unpair}
+              onHost={(node) => bind('watch-action', node)}
+              onPress={() => {
+                if (code) watch?.onRefresh();
+                else watch?.onPresent();
+              }}
+              onFocus={() => onDetail('watch-action')}
+              {...action}
               style={{
                 minHeight: Math.max(56, metricsBody + 28),
                 borderRadius: 14,
@@ -768,10 +841,44 @@ function DetailBody({
                 borderColor: chrome.line,
               }}
             >
-              <Text style={{ fontFamily: 'OswaldMedium', fontSize: metricsBody, lineHeight: metricsBody + 4, color: chrome.text }}>
-                Unpair watch
+              <Text
+                style={{
+                  fontFamily: 'Oswald',
+                  fontSize: code ? metricsBody + 8 : metricsBody,
+                  lineHeight: (code ? metricsBody + 8 : metricsBody) + 4,
+                  letterSpacing: code ? 4 : 0,
+                  color: chrome.text,
+                }}
+              >
+                {actionLabel}
               </Text>
             </TvFocusPressable>
+            {watch?.offerUnpair ? (
+              <TvFocusPressable
+                testID="watch-unpair"
+                accessibilityRole="button"
+                accessibilityLabel="Unpair watch"
+                accent={accent}
+                onHost={(node) => bind('watch-unpair', node)}
+                onPress={() => watch.onUnpair()}
+                onFocus={() => onDetail('watch-unpair')}
+                {...unpair}
+                style={{
+                  minHeight: Math.max(56, metricsBody + 28),
+                  borderRadius: 14,
+                  paddingHorizontal: 16,
+                  justifyContent: 'center',
+                  backgroundColor: chrome.surface,
+                  borderWidth: 2,
+                  borderColor: chrome.line,
+                }}
+              >
+                <Text style={{ fontFamily: 'OswaldMedium', fontSize: metricsBody, lineHeight: metricsBody + 4, color: chrome.text }}>
+                  Unpair watch
+                </Text>
+              </TvFocusPressable>
+            ) : null}
+            </>
           ) : null}
         </View>
       );

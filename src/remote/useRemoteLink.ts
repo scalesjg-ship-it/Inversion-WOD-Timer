@@ -1,0 +1,355 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import type { SavedPreset } from '@/src/timer/presetStore';
+import type { TimerConfig, TimerSnapshot } from '@/src/timer/types';
+import {
+  displayedWatchPhase,
+  logWatchLink,
+  watchButtonVisible,
+  watchLinkAfterPickerResult,
+  watchLinkMessage,
+  watchLinkPhaseFromEvent,
+  watchPairOfferVisible,
+  watchUnpairVisible,
+  type WatchLinkPhase,
+} from '@/src/watch/linkStatus';
+import { eventJson, watchNative } from '@/src/watch/native';
+
+import { mapRemoteCommand, type RemoteClockAction } from './commands';
+import { relaySnapshotFor } from './deviceStatus';
+import { buildRemoteState, watchEvents } from './face';
+import { remotePresetItems } from './presets';
+import { decodeMessage, encodeMessage, presetsMessage, WATCH_COMMAND_NAMES, type RemoteCommand } from './protocol';
+import type { RemoteDevice } from './relay/pairing';
+import type { RelaySnapshot, RemoteDeviceStatus, RemoteSource } from './relay/session';
+import { useRemoteHub } from './useRemoteHub';
+
+/** What the open timer screen lends the remote link. */
+export interface RemoteTimerBinding {
+  readSnapshot: () => TimerSnapshot;
+  readConfig: () => TimerConfig;
+  /** Phase ink and the timer's name, for the phone mirror. */
+  readExtras?: () => { color?: string; label?: string };
+  onAction: (action: RemoteClockAction) => void;
+}
+
+/** The watch-era name. Same binding. */
+export type WatchTimerBinding = RemoteTimerBinding;
+
+interface UseRemoteLinkInput {
+  /** Any TV. Phones pair with Apple TV, Android TV, and Fire TV. */
+  tv: boolean;
+  /** Apple TV only: the Apple Watch direct link and the Watch settings pane. */
+  appleTv: boolean;
+  idleSnapshot: TimerSnapshot;
+  idleConfig: TimerConfig;
+  /** Start a preset on the TV. Resolves false when the preset is gone. */
+  onPreset: (presetId: string) => Promise<boolean>;
+  loadPresets: () => Promise<SavedPreset[]>;
+}
+
+const WATCH_COMMANDS = new Set<string>(WATCH_COMMAND_NAMES);
+/** A stopped clock does not change each second. Re-send it this often so a late joiner sees it. */
+const IDLE_REPUBLISH_MS = 10_000;
+
+type Origin = { kind: 'direct' } | { kind: 'hub'; from: RemoteSource };
+
+export function useRemoteLink(input: UseRemoteLinkInput) {
+  const liveRef = useRef<RemoteTimerBinding | null>(null);
+  const idleRef = useRef({ snapshot: input.idleSnapshot, config: input.idleConfig });
+  const onPresetRef = useRef(input.onPreset);
+  const loadPresetsRef = useRef(input.loadPresets);
+  const previousRef = useRef<TimerSnapshot | null>(null);
+  const seqRef = useRef(0);
+  const lastKeyRef = useRef('');
+  const lastAtRef = useRef(0);
+  const publishRef = useRef<(force?: boolean) => void>(() => {});
+  const devicesRef = useRef<RemoteDeviceStatus[]>([]);
+  const directReadyRef = useRef(false);
+  const lanRef = useRef<string | null>(null);
+  const hubRef = useRef<ReturnType<typeof useRemoteHub> | null>(null);
+  const codeLiveRef = useRef(false);
+  const [directConnected, setDirectConnected] = useState(false);
+  const [directPhase, setDirectPhase] = useState<WatchLinkPhase>('idle');
+  const [requestedFor, setCodeFor] = useState<RemoteDevice | null>(null);
+
+  useEffect(() => {
+    onPresetRef.current = input.onPreset;
+    loadPresetsRef.current = input.loadPresets;
+  }, [input.onPreset, input.loadPresets]);
+
+  const nextSeq = useCallback(() => {
+    seqRef.current += 1;
+    return seqRef.current;
+  }, []);
+
+  /** The clock as the remote sees it, with sequence 0. The caller numbers it when it sends. */
+  const readState = useCallback(() => {
+    const live = liveRef.current;
+    const snapshot = live ? live.readSnapshot() : idleRef.current.snapshot;
+    const config = live ? live.readConfig() : idleRef.current.config;
+    const extras = live?.readExtras?.() ?? {};
+    const state = buildRemoteState(snapshot, config, 0, {
+      active: live !== null,
+      color: extras.color,
+      label: extras.label,
+      lan: lanRef.current,
+    });
+    return { snapshot, state };
+  }, []);
+
+  const stateLine = useCallback(() => {
+    const { state } = readState();
+    return encodeMessage({ ...state, seq: nextSeq() });
+  }, [nextSeq, readState]);
+
+  /** Hub controllers that should get a line now. A watch on the direct link skips the relay. */
+  const hubTargets = useCallback(
+    () =>
+      devicesRef.current
+        .filter((item) => !(item.device === 'watch' && directReadyRef.current))
+        .map((item) => item.pairingId),
+    [],
+  );
+
+  const sendPresets = useCallback(async (pairingId: string) => {
+    let saved: SavedPreset[] = [];
+    try {
+      saved = await loadPresetsRef.current();
+    } catch {
+      saved = [];
+    }
+    hubRef.current?.sendTo(pairingId, encodeMessage(presetsMessage(nextSeq(), remotePresetItems(saved))));
+  }, [nextSeq]);
+
+  const handleCommand = useCallback(
+    (line: string, origin: Origin) => {
+      const message = decodeMessage(line);
+      if (!message || message.type !== 'command') return;
+      const reply = (ok: boolean, action: RemoteCommand['name'] | 'ignore') => {
+        const ack = encodeMessage({ v: 1, type: 'ack', id: message.id, ok, action });
+        if (origin.kind === 'direct') watchNative()?.send(ack);
+        else hubRef.current?.sendTo(origin.from.pairingId, ack);
+      };
+      // An Apple Watch can only ask for its four commands, on either link.
+      const fromWatch = origin.kind === 'direct' || origin.from.device === 'watch';
+      if (fromWatch && !WATCH_COMMANDS.has(message.name)) {
+        reply(false, 'ignore');
+        return;
+      }
+      if (message.name === 'sync') {
+        reply(true, 'sync');
+        if (origin.kind === 'hub') {
+          hubRef.current?.sendTo(origin.from.pairingId, stateLine());
+          void sendPresets(origin.from.pairingId);
+        }
+        return;
+      }
+      if (message.name === 'preset') {
+        const presetId = message.presetId ?? '';
+        void onPresetRef.current(presetId).then(
+          (ok) => reply(ok, ok ? 'preset' : 'ignore'),
+          () => reply(false, 'ignore'),
+        );
+        return;
+      }
+      const live = liveRef.current;
+      if (!live) {
+        reply(false, 'ignore');
+        return;
+      }
+      const snapshot = live.readSnapshot();
+      const action = mapRemoteCommand(message.name, snapshot);
+      live.onAction(action);
+      reply(action !== 'ignore', action);
+      publishRef.current(true);
+    },
+    [sendPresets, stateLine],
+  );
+
+  const hub = useRemoteHub(input.tv, (line, from) => handleCommand(line, { kind: 'hub', from }));
+  useEffect(() => {
+    hubRef.current = hub;
+  });
+
+  useEffect(() => {
+    devicesRef.current = hub.devices;
+  }, [hub.devices]);
+
+  useEffect(() => {
+    lanRef.current = hub.lanEndpoint;
+  }, [hub.lanEndpoint]);
+
+  // Publishing: every second while the clock runs, on any change, and every
+  // ten seconds while it is stopped.
+  useEffect(() => {
+    if (!input.tv) return undefined;
+    const native = input.appleTv ? watchNative() : null;
+    const publish = (force = false) => {
+      const { snapshot, state } = readState();
+      const key = JSON.stringify(state);
+      const now = Date.now();
+      const due = force || snapshot.running || key !== lastKeyRef.current || now - lastAtRef.current >= IDLE_REPUBLISH_MS;
+      if (!due) return;
+      lastKeyRef.current = key;
+      lastAtRef.current = now;
+      const line = encodeMessage({ ...state, seq: nextSeq() });
+      native?.send(line);
+      const targets = hubTargets();
+      for (const id of targets) hubRef.current?.sendTo(id, line);
+      for (const event of watchEvents(previousRef.current, snapshot, nextSeq())) {
+        const eventLine = encodeMessage(event);
+        native?.send(eventLine);
+        for (const id of targets) hubRef.current?.sendTo(id, eventLine);
+      }
+      previousRef.current = snapshot;
+    };
+    publishRef.current = publish;
+    publish(true);
+    const id = setInterval(() => publish(false), 1000);
+    return () => {
+      clearInterval(id);
+      publishRef.current = () => {};
+      previousRef.current = null;
+    };
+  }, [hubTargets, input.appleTv, input.tv, nextSeq, readState]);
+
+  // A controller that just connected gets the clock now, not on the next tick.
+  const connectedKey = hub.devices
+    .filter((item) => item.connected)
+    .map((item) => `${item.pairingId}:${item.via}`)
+    .join(',');
+  useEffect(() => {
+    if (!input.tv || connectedKey.length === 0) return;
+    publishRef.current(true);
+  }, [connectedKey, input.tv]);
+
+  // Apple Watch direct link (Apple TV 4K, DeviceDiscoveryUI).
+  useEffect(() => {
+    if (!input.appleTv) return undefined;
+    const native = watchNative();
+    native?.start();
+    const commandSub = native?.addListener('command', (payload) => {
+      handleCommand(eventJson(payload), { kind: 'direct' });
+    });
+    const linkSub = native?.addListener('link', (payload) => {
+      const raw = eventJson(payload);
+      const next = watchLinkPhaseFromEvent(raw);
+      logWatchLink(next ?? 'idle', `event ${raw || 'empty'}`);
+      if (!next) return;
+      if (next === 'pairing' && !devicesRef.current.some((item) => item.device === 'watch')) {
+        // Same rule as a soft startCode: keep a live code, and a paired phone does not block this.
+        setCodeFor('watch');
+        if (!codeLiveRef.current) hubRef.current?.startPairing(true);
+      }
+      directReadyRef.current = next === 'connected';
+      setDirectPhase(next);
+      setDirectConnected(next === 'connected');
+      if (next === 'connected') publishRef.current(true);
+    });
+    return () => {
+      commandSub?.remove();
+      linkSub?.remove();
+      native?.stop();
+      directReadyRef.current = false;
+      setDirectConnected(false);
+      setDirectPhase('idle');
+    };
+  }, [handleCommand, input.appleTv]);
+
+  // Who the code on screen is for. It means nothing once the code is gone.
+  const codeFor = hub.snapshot.code ? requestedFor : null;
+
+  useEffect(() => {
+    codeLiveRef.current = hub.snapshot.code !== null;
+  }, [hub.snapshot.code]);
+
+  /**
+   * `force` always shows a fresh code. A soft request (the watch link asking
+   * for the code fallback) keeps a live code, and does nothing when a
+   * controller of that kind is already paired. A paired phone must not stop
+   * a watch from getting a code, so this check is per device, not the hub's.
+   */
+  const startCode = useCallback((device: RemoteDevice, force: boolean) => {
+    if (!force && devicesRef.current.some((item) => item.device === device)) return;
+    setCodeFor(device);
+    if (!force && codeLiveRef.current) return;
+    hubRef.current?.startPairing(true);
+  }, []);
+
+  const presentPicker = useCallback(() => {
+    if (!input.appleTv) return;
+    if (directPhase === 'pairing' || (codeFor === 'watch' && hub.snapshot.code)) {
+      startCode('watch', true);
+      return;
+    }
+    const native = watchNative();
+    if (!native) {
+      logWatchLink('unavailable', 'module missing');
+      directReadyRef.current = false;
+      setDirectPhase('unavailable');
+      setDirectConnected(false);
+      return;
+    }
+    logWatchLink('looking', 'presentPicker');
+    setDirectPhase('looking');
+    void native
+      .presentPicker()
+      .then((opened) => {
+        const next = watchLinkAfterPickerResult('looking', opened);
+        logWatchLink(next, `presentPicker returned ${opened}`);
+        if (!opened) startCode('watch', false);
+        setDirectPhase((current) => (current === 'connected' ? current : next));
+        if (!opened) setDirectConnected(false);
+      })
+      .catch(() => {
+        logWatchLink('unavailable', 'presentPicker rejected');
+        directReadyRef.current = false;
+        setDirectPhase((current) => (current === 'looking' || current === 'idle' ? 'unavailable' : current));
+        setDirectConnected(false);
+      });
+  }, [codeFor, directPhase, hub.snapshot.code, input.appleTv, startCode]);
+
+  const watchRelay: RelaySnapshot = relaySnapshotFor('watch', hub.snapshot, hub.devices, codeFor, hub.configured);
+  const phase = displayedWatchPhase(directPhase, watchRelay);
+  const watchJoining = hub.snapshot.phase === 'joining' && codeFor === null && hub.devices.some((item) => item.device === 'watch' && !item.connected);
+  const watches = hub.devices.filter((item) => item.device === 'watch');
+  const phones = hub.devices.filter((item) => item.device === 'phone');
+
+  return {
+    // Apple Watch pane
+    connected: directConnected || watches.some((item) => item.connected),
+    phase,
+    message: watchJoining ? 'Connecting to Apple Watch…' : watchLinkMessage(phase, hub.configured),
+    watchControlVisible: watchButtonVisible(phase),
+    pairingCode: watchRelay.code,
+    offerPairCode: watchPairOfferVisible(phase, watchRelay.paired),
+    offerUnpair: watchUnpairVisible(watchRelay.paired),
+    presentPicker,
+    pairWithCode: () => startCode('watch', true),
+    unpair: () => {
+      for (const watch of watches) hubRef.current?.forget(watch.pairingId);
+    },
+    // Phone pane
+    phones,
+    phoneCode: codeFor === 'phone' ? hub.snapshot.code : null,
+    phoneCodeExpiresAt: codeFor === 'phone' ? hub.snapshot.expiresAt : null,
+    phoneToken: codeFor === 'phone' ? hub.token : null,
+    lanEndpoint: hub.lanEndpoint,
+    relayConfigured: hub.configured,
+    pairPhone: () => {
+      hubRef.current?.refreshLan();
+      startCode('phone', true);
+    },
+    stopPhonePairing: () => {
+      if (codeFor === 'phone') hubRef.current?.stopPairing();
+    },
+    unpairDevice: (pairingId: string) => hubRef.current?.forget(pairingId),
+    // Timer screen
+    bindTimer: (live: RemoteTimerBinding | null) => {
+      liveRef.current = live;
+      previousRef.current = live ? live.readSnapshot() : null;
+    },
+    publishNow: () => publishRef.current(true),
+  };
+}

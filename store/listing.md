@@ -53,6 +53,10 @@ Expected rating: 4+.
 
 Data not collected. Photos are used only to pick a logo and are not linked to an identity or used for tracking. Notifications are local. Apple Watch code pairing sends the clock and timer commands through Supabase Realtime only long enough to deliver them. They are not stored, not tied to an account, and not used for tracking. The direct Apple TV 4K link stays on the local network.
 
+Phone remote (Settings → Remote on the TV, Remote tab on the phone) follows the same rule. On the same Wi-Fi the phone talks straight to the TV. Otherwise, or when the code is typed, the clock (time, phase, round, timer and preset names, phase color), the TV's local network address, and the commands go through Supabase Realtime and are discarded once delivered. Pairing stores a random pairing ID and key on both devices, plus the phone type ("iPhone" or "Android phone") on the TV. Every message after pairing is signed with that key. Nothing is linked to an identity, nothing is used for tracking, and nothing is collected by the developer, so the answers stay "Data not collected". The phone does not request camera access: the phone's own camera app scans the QR code and opens the app.
+
+Google Play Data safety: same answers. No data collected or shared. Data in transit through the relay is encrypted (TLS to Supabase) and is not stored.
+
 ## Amazon Appstore
 
 **Title:** Anthem Gym Timer

@@ -54,7 +54,7 @@ describe('TV settings layout', () => {
       'Colors',
       'Logo',
       'Sound',
-      'Watch',
+      'Remote',
     ]);
     expect(settingsDetailTestId('brand')).toBe('settings-detail-brand');
     expect(settingsDetailTestId('logo')).toBe('settings-detail-logo');
@@ -74,8 +74,8 @@ describe('TV settings layout', () => {
     expect(settingsNeighbor(place, 'down', categories)).toEqual({ zone: 'self' });
 
     const entered = settingsNeighbor(place, 'right', categories);
-    expect(entered).toEqual({ zone: 'detail', id: 'watch-action' });
-    expect(settingsAction(place, 'select', categories)).toEqual({ zone: 'detail', id: 'watch-action' });
+    expect(entered).toEqual({ zone: 'detail', id: 'phone-pair' });
+    expect(settingsAction(place, 'select', categories)).toEqual({ zone: 'detail', id: 'phone-pair' });
     if (entered.zone !== 'detail') return;
     const option: SettingsPlace = { zone: 'detail', index: place.index, id: entered.id };
     expect(settingsNeighbor(option, 'left', categories)).toEqual({ zone: 'sidebar', index: place.index });
@@ -136,7 +136,7 @@ describe('TV settings layout', () => {
     });
 
     const sound = TV_SETTINGS_CATEGORIES.findIndex((category) => category.id === 'sound');
-    const watch = TV_SETTINGS_CATEGORIES.findIndex((category) => category.id === 'watch');
+    const watch = TV_SETTINGS_CATEGORIES.findIndex((category) => category.id === 'remote');
     const logo = TV_SETTINGS_CATEGORIES.findIndex((category) => category.id === 'logo');
     expect(settingsNeighbor({ zone: 'sidebar', index: logo }, 'right', categories)).toEqual({
       zone: 'detail',
@@ -148,6 +148,10 @@ describe('TV settings layout', () => {
     });
     expect(settingsNeighbor({ zone: 'sidebar', index: watch }, 'down', categories)).toEqual({ zone: 'self' });
     expect(settingsNeighbor({ zone: 'sidebar', index: watch }, 'right', categories)).toEqual({
+      zone: 'detail',
+      id: 'phone-pair',
+    });
+    expect(settingsNeighbor({ zone: 'detail', index: watch, id: 'phone-pair' }, 'down', categories)).toEqual({
       zone: 'detail',
       id: 'watch-action',
     });

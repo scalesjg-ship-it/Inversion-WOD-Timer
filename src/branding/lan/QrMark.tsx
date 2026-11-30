@@ -6,7 +6,7 @@ import { tvScaled } from '@/src/tv/layout';
 
 import { QR_MARK_AT_1080, qrMarkSide, qrModules, qrSvgPath } from './qrMatrix';
 
-export function QrMark({ value }: { value: string }) {
+export function QrMark({ value, testID = 'tv-brand-qr' }: { value: string; testID?: string }) {
   const { width, height } = useWindowDimensions();
   const matrix = useMemo(() => qrModules(value), [value]);
   const path = useMemo(() => qrSvgPath(matrix), [matrix]);
@@ -14,7 +14,7 @@ export function QrMark({ value }: { value: string }) {
   const side = qrMarkSide(tvScaled(QR_MARK_AT_1080, width, height), modules);
   return (
     <View
-      testID="tv-brand-qr"
+      testID={testID}
       focusable={false}
       accessible={false}
       accessibilityElementsHidden
