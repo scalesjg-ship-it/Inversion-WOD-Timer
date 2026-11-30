@@ -1,7 +1,7 @@
 import { AppState, Platform } from 'react-native';
 
 import { CUE_SOUND_FILE, notificationFallbackSound } from './cueFiles';
-import { notificationPlan, selectUpcoming } from '@/src/timer/notificationPlan';
+import { notificationPlan, pendingLimitFor, selectLockedSchedule } from '@/src/timer/notificationPlan';
 import type { CueScheduleOptions, EngineState, SoundName } from '@/src/timer/types';
 import { allowsSystemNotifications } from '@/src/tv/controls';
 
@@ -15,8 +15,6 @@ function loadNotifications(): Promise<NotificationsModule> {
   notificationsModule ??= import('expo-notifications');
   return notificationsModule;
 }
-
-const PENDING_LIMIT = 60;
 
 let generation = 0;
 let ready = false;
@@ -113,7 +111,12 @@ export async function syncScheduledCues(
     if (!notifications || ticket !== generation) return;
     await notifications.cancelAllScheduledNotificationsAsync();
     if (ticket !== generation) return;
-    const plan = selectUpcoming(notificationPlan(state, gymName, options), state, nowMs, PENDING_LIMIT);
+    const plan = selectLockedSchedule(
+      notificationPlan(state, gymName, options),
+      state,
+      nowMs,
+      pendingLimitFor(Platform.OS),
+    );
     for (const entry of plan) {
       if (ticket !== generation) return;
       try {

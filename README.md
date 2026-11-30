@@ -21,6 +21,13 @@ Conditioning (WOD tab):
 
 The last round never adds a trailing rest.
 
+- **Multi-part** runs several of those modes back to back in one timer, for example AMRAP 12, rest 2:00, EMOM 10 × 1:00, Tabata. The builder adds, reorders (Move up / Move down), and removes parts, sets the rest before each next part (none, 0:30, 1:00, 2:00, or 3:00), and saves the whole workout as one named preset. Edit opens the normal setup screen for that part's mode, without a lead-in; a Countdown part is edited in place.
+  - One lead-in runs before the first part. Parts have no lead-in of their own, and the last part never rests after itself.
+  - A For Time part before the last needs a cap (20:00 if none was set), or the parts after it could never start. Finish part in a For Time part moves straight on to what follows it.
+  - The running clock shows "Part 2 of 3 · EMOM 10 × 01:00" and "Next: Tabata". A new part plays its own chime (`assets/sounds/part.wav`, three rising notes) instead of the start horn or the round bell. The locked-screen notification says "Part 2: EMOM 10 × 01:00".
+  - The phone keeps at most 60 cue notifications pending (`PENDING_NOTIFICATION_LIMIT`), counted across all parts, nearest first. When a long workout has more, the app schedules again once half of them have played, and again whenever it comes back to the foreground.
+  - Single-mode timers and presets are unchanged and are not migrated.
+
 Rounds tab, for jiu-jitsu and striking:
 
 - Round length, rest length, round count, lead-in, and a warning before the round ends (off, 10 seconds, 30 seconds, or any other value shorter than the round).
@@ -90,11 +97,15 @@ On the running timer:
 | Long-press select | Reset, after a confirm |
 | Left, Rewind, or swipe left | Back 10 seconds, or the previous round for Rounds, Intervals, and Tabata |
 | Right, Fast Forward, or swipe right | Forward 10 seconds, or the next round for those modes |
-| Up or swipe up | Show Back and Reset |
-| Down or swipe down | Hide those controls |
+| Up or swipe up | Show Back and Reset (browser preview only; the TV keeps them on screen) |
+| Down or swipe down | Hide those controls (browser preview only) |
+| Up (press, not swipe), AMRAP and For Time | Count one round |
+| Down (press, not swipe), AMRAP and For Time | Undo the last counted round |
 | Back or Menu | Leave the timer for the mode list |
 
-D-pad and select cover every action. Home and the microphone button stay with the TV. On Brand, scan the QR code with a phone on the same Wi-Fi to send a logo. Remove logo stays on the remote. A guest network that isolates devices will not connect.
+D-pad and select cover every action. On a TV the timer buttons stay on screen with nothing focusable above or below them, so Up and Down were unused there; they now count rounds in AMRAP and For Time. Swipes do not count, so a thumb resting on the Siri Remote cannot add a round. Reset still goes through its confirm, and counting never moves the clock.
+
+Round counting (AMRAP and For Time) works on the phone too: a full-width **+1 ROUND** bar above the timer buttons, with Undo beside it, and a paired phone remote has the same buttons. Each tap records the workout clock (time since the lead-in, paused time excluded), so pausing never stretches a split. Two taps within a second are one round. For Time shows the split for each round under the clock. When the clock finishes, a summary shows rounds plus any reps entered for the last partial round, the splits, and the fastest and slowest round. Reps are entered on a phone only: on the phone's own timer, or from a paired phone remote for the TV. The TV remote cannot enter them. Counting another full round clears the reps entered for the previous partial round. Fastest and slowest need at least two rounds, and a tie goes to the earlier round. The count lives in memory for that timer session only: Reset or Go again clears it, and it is never saved or uploaded. Home and the microphone button stay with the TV. On Brand, scan the QR code with a phone on the same Wi-Fi to send a logo. Remove logo stays on the remote. A guest network that isolates devices will not connect.
 
 ### Apple Watch
 

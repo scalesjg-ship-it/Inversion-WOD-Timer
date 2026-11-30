@@ -11,7 +11,14 @@
  * the pairing secret, exactly as the Apple Watch signs its lines.
  */
 
-import { decodeMessage, encodeMessage, type RemoteCommandName, type RemotePresetItem, type RemoteState } from '../protocol';
+import {
+  decodeMessage,
+  encodeMessage,
+  REMOTE_MAX_REPS,
+  type RemoteCommandName,
+  type RemotePresetItem,
+  type RemoteState,
+} from '../protocol';
 import { openRelay, sealRelay } from '../relay/envelope';
 import { hexEncode } from '../relay/crypto';
 import {
@@ -158,6 +165,13 @@ export class PhoneRemote {
         : { v: 1, type: 'command', id, name },
     );
     return this.sendLine(line);
+  }
+
+  /** Reps past the last full round, for the TV's finish summary. 0 clears them. */
+  setReps(reps: number): boolean {
+    if (!this.pairing || !Number.isInteger(reps) || reps < 0 || reps > REMOTE_MAX_REPS) return false;
+    const id = hexEncode(this.deps.randomBytes(6));
+    return this.sendLine(encodeMessage({ v: 1, type: 'command', id, name: 'setReps', reps }));
   }
 
   /** Forget the TV here and tell it to forget this phone. */

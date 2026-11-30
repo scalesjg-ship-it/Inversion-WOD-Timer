@@ -7,10 +7,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useBranding } from '@/src/branding/BrandingProvider';
 import { readableDigitColor } from '@/src/branding/color';
 import { RouteErrorBoundary } from '@/src/components/RouteErrorBoundary';
+import { RoundTapBar } from '@/src/components/RoundCounter';
 import { BigButton } from '@/src/components/ui';
 import { parseRemotePairParams } from '@/src/remote/pairLink';
 import { usePhoneRemote } from '@/src/remote/phone/usePhoneRemote';
-import { connectionLabel, needsConfirm, remoteControls } from '@/src/remote/phone/view';
+import { connectionLabel, needsConfirm, remoteControls, remoteRoundControls } from '@/src/remote/phone/view';
 import type { RemoteCommandName, RemotePresetItem } from '@/src/remote/protocol';
 import { normalizePairingCode } from '@/src/remote/relay/pairing';
 import { chrome } from '@/src/theme/chrome';
@@ -49,6 +50,7 @@ function PhoneRemoteScreen() {
   const { snapshot } = remote;
   const connected = snapshot.status === 'connected';
   const controls = remoteControls(snapshot.state, connected);
+  const roundControls = remoteRoundControls(snapshot.state, connected);
   const paired = snapshot.status !== 'unpaired' && snapshot.status !== 'pairing';
 
   // A scanned QR code opens americana://remote?code=…&t=…&lan=… once.
@@ -213,6 +215,47 @@ function PhoneRemoteScreen() {
           />
         ) : null}
 
+        {roundControls.visible ? (
+          <View style={styles.roundBlock} testID="remote-rounds">
+            {roundControls.text ? (
+              <Text style={[styles.round, { color: phaseText }]} testID="remote-count-text">
+                {roundControls.text}
+              </Text>
+            ) : null}
+            {roundControls.finished ? (
+              <View style={styles.row}>
+                <PadButton
+                  label="− rep"
+                  onPress={() => remote.setReps(Math.max(0, roundControls.reps - 1))}
+                  disabled={!connected || roundControls.reps === 0}
+                  testID="remote-reps-minus"
+                />
+                <PadButton
+                  label="+ rep"
+                  onPress={() => remote.setReps(roundControls.reps + 1)}
+                  disabled={!connected}
+                  testID="remote-reps-plus"
+                />
+                <PadButton
+                  label="+5"
+                  onPress={() => remote.setReps(roundControls.reps + 5)}
+                  disabled={!connected}
+                  testID="remote-reps-plus5"
+                />
+              </View>
+            ) : (
+              <RoundTapBar
+                count={roundControls.counted}
+                color={phaseInk}
+                enabled={roundControls.canCount}
+                canUndo={roundControls.canUndo}
+                onCount={() => send('countRound')}
+                onUndo={() => send('undoRound')}
+              />
+            )}
+          </View>
+        ) : null}
+
         <View style={styles.row}>
           <PadButton label="−10 s" onPress={() => send('seekBack')} disabled={!controls.canSeek} testID="remote-back10" />
           <PadButton label="+10 s" onPress={() => send('seekForward')} disabled={!controls.canSeek} testID="remote-fwd10" />
@@ -343,6 +386,7 @@ const styles = StyleSheet.create({
   },
   round: { color: chrome.text, fontFamily: 'Oswald', fontSize: 22, lineHeight: 28 },
   row: { flexDirection: 'row', gap: 12 },
+  roundBlock: { gap: 8 },
   pad: {
     flex: 1,
     minHeight: 64,

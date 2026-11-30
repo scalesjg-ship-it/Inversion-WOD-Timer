@@ -25,7 +25,10 @@ export function tvTransportButtons(input: {
   phase: Phase;
   running: boolean;
   paused: boolean;
+  /** The mode on the clock now. For a multi-part workout, the current part's mode. */
   mode: TimerMode;
+  /** Multi-part: a part follows this one, so Finish moves on instead of ending the workout. */
+  morePartsAfter?: boolean;
 }): TransportButton[] {
   const buttons: TransportButton[] = [];
   if (input.phase === 'idle') {
@@ -39,7 +42,12 @@ export function tvTransportButtons(input: {
   }
 
   if (input.mode === 'forTime' && input.phase === 'work' && (input.running || input.paused)) {
-    buttons.push({ role: 'stop', label: 'Finish', testID: 'timer-finish', variant: 'ghost' });
+    buttons.push({
+      role: 'stop',
+      label: input.morePartsAfter ? 'Finish part' : 'Finish',
+      testID: 'timer-finish',
+      variant: 'ghost',
+    });
   }
   if (input.phase !== 'idle') {
     buttons.push({ role: 'reset', label: 'Reset', testID: 'timer-reset', variant: 'ghost' });

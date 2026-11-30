@@ -55,3 +55,34 @@ export function needsConfirm(command: RemoteCommandName, state: RemoteState | nu
   if (command === 'preset') return state?.active === true && (state.running || state.paused);
   return false;
 }
+
+export interface RemoteRoundControls {
+  /** The TV's timer is AMRAP or For Time. */
+  visible: boolean;
+  canCount: boolean;
+  canUndo: boolean;
+  counted: number;
+  reps: number;
+  /** "Round 4 · 1:12", or "5 rounds + 12 reps" at the finish. */
+  text: string | null;
+  /** The TV clock finished: reps for the last partial round can be entered. */
+  finished: boolean;
+}
+
+/** Round counting on the phone remote, from the TV's last state. */
+export function remoteRoundControls(state: RemoteState | null, connected: boolean): RemoteRoundControls {
+  const visible = Boolean(state && state.active !== false && state.canCount !== undefined);
+  if (!state || !visible) {
+    return { visible: false, canCount: false, canUndo: false, counted: 0, reps: 0, text: null, finished: false };
+  }
+  const counted = state.counted ?? 0;
+  return {
+    visible,
+    canCount: connected && state.canCount === true && state.phase !== 'finished',
+    canUndo: connected && counted > 0,
+    counted,
+    reps: state.reps ?? 0,
+    text: state.countText ?? null,
+    finished: state.phase === 'finished',
+  };
+}

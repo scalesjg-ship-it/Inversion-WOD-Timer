@@ -8,6 +8,7 @@ import type { TvFocusTag } from '@/src/components/TvTabFocus';
 import { chrome } from '@/src/theme/chrome';
 import { isTenFootLayout, tvScaled } from '@/src/tv/layout';
 import { tvSetupScaled } from '@/src/tv/setupLayout';
+import { useTvFocusTag } from '@/src/tv/useTvFocusTag';
 import {
   deletePreset,
   listPresets,
@@ -29,6 +30,9 @@ export function PresetShelf({
   onLoad,
   onStart,
   onClearSelection,
+  focusUp: focusUpOverride,
+  focusDown: focusDownOverride,
+  onAnchor,
 }: {
   mode: TimerMode;
   accent: string;
@@ -38,10 +42,20 @@ export function PresetShelf({
   onLoad: (preset: SavedPreset) => void;
   onStart: (preset: SavedPreset) => void;
   onClearSelection: () => void;
+  /** TV only. Overrides the setup-screen link above the shelf. */
+  focusUp?: TvFocusTag | null;
+  /** TV only. Overrides the setup-screen link below the shelf. */
+  focusDown?: TvFocusTag | null;
+  /** TV only. Native tag of the shelf's first button, so the row above can point Down here. */
+  onAnchor?: (tag: TvFocusTag | null) => void;
 }) {
   const { width, height } = useWindowDimensions();
   const setup = useTvSetupFocus();
   const tv = Platform.isTV === true;
+  const [anchor, onAnchorHost] = useTvFocusTag();
+  useEffect(() => {
+    onAnchor?.(anchor);
+  }, [anchor, onAnchor]);
   const tenFoot = isTenFootLayout(width, height, tv, Platform.OS !== 'web');
   const [presets, setPresets] = useState<SavedPreset[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
@@ -214,8 +228,8 @@ export function PresetShelf({
   if (tv) {
     const rowHeight = Math.max(36, tvScaled(44, width, height));
     const labelSize = Math.max(14, tvScaled(18, width, height));
-    const shelfUp = setup?.exitHosts[0] ?? setup?.abovePreset ?? null;
-    const shelfDown = setup?.startHost ?? setup?.startTag ?? null;
+    const shelfUp = focusUpOverride !== undefined ? focusUpOverride : setup?.exitHosts[0] ?? setup?.abovePreset ?? null;
+    const shelfDown = focusDownOverride !== undefined ? focusDownOverride : setup?.startHost ?? setup?.startTag ?? null;
     const pending = presets.find((preset) => preset.id === confirmDeleteId);
     const confirming = pending != null && pending.id === selected?.id;
     return (
@@ -230,7 +244,10 @@ export function PresetShelf({
               tenFoot={false}
               dense
               onPress={openCreate}
-              onHost={setup?.bindPreset}
+              onHost={(node) => {
+                setup?.bindPreset(node);
+                onAnchorHost(node);
+              }}
               focusUp={shelfUp}
               focusDown={shelfDown}
             />

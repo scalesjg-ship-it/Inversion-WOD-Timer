@@ -3,7 +3,7 @@
     "name": "Anthem Gym Timer",
     "slug": "americana",
     "owner": "scalesgym",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "americana",
@@ -115,7 +115,8 @@
             "./assets/sounds/tick.wav",
             "./assets/sounds/three.wav",
             "./assets/sounds/two.wav",
-            "./assets/sounds/one.wav"
+            "./assets/sounds/one.wav",
+            "./assets/sounds/part.wav"
           ],
           "enableRemoteNotifications": false
         }

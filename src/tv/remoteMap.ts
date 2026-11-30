@@ -11,6 +11,8 @@ export type RemoteCommand =
   | { type: 'pause'; focusResume: boolean }
   | { type: 'menu' }
   | { type: 'exit' }
+  | { type: 'countRound' }
+  | { type: 'undoRound' }
   | { type: 'ignore' };
 
 export interface RemoteContext {
@@ -24,6 +26,13 @@ export interface RemoteContext {
   stableControls: boolean;
   /** The clock is running. Select and Back pause it instead of leaving. */
   running: boolean;
+  /**
+   * AMRAP or For Time on a television. Up counts a round and Down undoes the
+   * last one. Television keeps the buttons on screen with nothing above them,
+   * so Up and Down were free there. Swipes are left out: a resting thumb on
+   * the Siri Remote must not count a round.
+   */
+  countsRounds?: boolean;
 }
 
 const ROUND_STEP_MODES = new Set<TimerMode>(['intervals']);
@@ -66,9 +75,14 @@ export function mapRemoteEvent(eventType: string, context: RemoteContext): Remot
     case 'fastForward':
       return context.controlsVisible ? { type: 'ignore' } : nudge(context.mode, 1);
     case 'up':
+      if (context.stableControls && context.countsRounds) return { type: 'countRound' };
+      return context.controlsVisible ? { type: 'ignore' } : { type: 'showControls' };
     case 'swipeUp':
       return context.controlsVisible ? { type: 'ignore' } : { type: 'showControls' };
     case 'down':
+      if (context.stableControls && context.countsRounds) return { type: 'undoRound' };
+      if (context.stableControls) return { type: 'ignore' };
+      return context.controlsVisible ? { type: 'hideControls' } : { type: 'ignore' };
     case 'swipeDown':
       if (context.stableControls) return { type: 'ignore' };
       return context.controlsVisible ? { type: 'hideControls' } : { type: 'ignore' };

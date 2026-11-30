@@ -28,9 +28,11 @@ export const HELP_MODE_LINES: Record<TimerMode, string> = {
   emom: 'Every X minutes. The clock resets when the interval does.',
   intervals: 'Work, rest, and rounds. Tabata is 20 seconds on and 10 seconds off for eight rounds. BJJ, boxing, MMA, and Muay Thai are one tap.',
   countdown: 'Any length, with warning beeps. Save it with your other presets.',
+  multi:
+    'Several parts back to back, each its own mode, with optional rest between them. A new part has its own chime, apart from the round bell. Finish in a For Time part moves on to the next part. Save the whole workout as one preset.',
 };
 
-const MODE_ORDER: TimerMode[] = ['forTime', 'amrap', 'emom', 'intervals', 'countdown'];
+const MODE_ORDER: TimerMode[] = ['forTime', 'amrap', 'emom', 'intervals', 'countdown', 'multi'];
 
 function watchBlock(platform: HelpPlatform): HelpBlock {
   switch (platform) {
@@ -66,13 +68,13 @@ function remoteBlock(platform: HelpPlatform): HelpBlock {
       return {
         id: 'help-remote',
         title: 'Remote',
-        body: 'Select pauses or resumes. Back on a running timer pauses it and stays. Back again leaves. If Select already paused the timer, the first Back stays and the next Back leaves. Play/Pause also toggles the clock. Finish ends a For Time workout. Reset asks "Are you sure?" before it returns to the start, and Back closes that question.',
+        body: 'Select pauses or resumes. Back on a running timer pauses it and stays. Back again leaves. If Select already paused the timer, the first Back stays and the next Back leaves. Play/Pause also toggles the clock. Finish ends a For Time workout. Reset asks "Are you sure?" before it returns to the start, and Back closes that question. In AMRAP and For Time, press Up to count a round and Down to undo the last one. For Time shows each round\'s split, and the finish shows rounds, splits, and the fastest and slowest round.',
       };
     case 'phone':
       return {
         id: 'help-remote',
         title: 'Timer controls',
-        body: 'Tap the clock to pause or resume. Finish ends a For Time workout. Reset asks "Are you sure?" before it returns to the start. Back leaves the timer.',
+        body: 'Tap the clock to pause or resume. Finish ends a For Time workout. Reset asks "Are you sure?" before it returns to the start. Back leaves the timer. In AMRAP and For Time, tap +1 ROUND each time a round is done, and Undo if you tapped by mistake. At the finish, add the reps from the last partial round.',
       };
     default: {
       const unexpected: never = platform;

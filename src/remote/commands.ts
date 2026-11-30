@@ -19,6 +19,8 @@ export type RemoteClockAction =
   | 'seekForward'
   | 'previousRound'
   | 'nextRound'
+  | 'countRound'
+  | 'undoRound'
   | 'ignore';
 
 export interface RemoteClock {
@@ -55,8 +57,13 @@ export function mapRemoteCommand(name: RemoteCommandName, clock: RemoteClock): R
     case 'previousRound':
     case 'nextRound':
       return canStepRound(clock) ? name : 'ignore';
+    case 'countRound':
+    case 'undoRound':
+      // The timer screen decides, from the mode and phase, whether a round counts.
+      return clock.phase === 'idle' ? 'ignore' : name;
     case 'preset':
     case 'sync':
+    case 'setReps':
       return 'ignore';
     default: {
       const unexpected: never = name;

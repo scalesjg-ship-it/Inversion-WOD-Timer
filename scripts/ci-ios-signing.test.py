@@ -94,9 +94,9 @@ class BuildNumberTests(unittest.TestCase):
         expect_fail(self, "positive integer", lambda: signing.normalize_ios_build_number("019"))
         expect_fail(self, "positive integer", lambda: signing.normalize_ios_build_number("0"))
 
-    def test_app_json_marketing_version_is_1_0_1(self):
+    def test_app_json_marketing_version_is_1_0_2(self):
         app = (ROOT / "app.json").read_text()
-        self.assertIn('"version": "1.0.1"', app)
+        self.assertIn('"version": "1.0.2"', app)
         self.assertIn('"buildNumber": "24"', app)
         self.assertIn('"name": "Anthem Gym Timer"', app)
 
@@ -131,7 +131,7 @@ class SigningProjectTests(unittest.TestCase):
         self.assertEqual(counts[PHONE], 1)
         self.assertEqual(counts[WATCH], 1)
         self.assertEqual(updated.count("CURRENT_PROJECT_VERSION = 24;"), 2)
-        self.assertEqual(updated.count("MARKETING_VERSION = 1.0.1;"), 2)
+        self.assertEqual(updated.count("MARKETING_VERSION = 1.0.2;"), 2)
         self.assertNotIn("CURRENT_PROJECT_VERSION = 18;", updated)
         signed, signed_counts = signing.apply_manual_signing(
             project_text(),
@@ -175,7 +175,7 @@ class SigningProjectTests(unittest.TestCase):
         good = {
             "CFBundleVersion": "24",
             "CFBundleIdentifier": PHONE,
-            "CFBundleShortVersionString": "1.0.1",
+            "CFBundleShortVersionString": "1.0.2",
             "DTPlatformName": "iphoneos",
         }
         signing.verify_built_plist(good, PHONE, "24", "iphoneos")
@@ -188,7 +188,7 @@ class SigningProjectTests(unittest.TestCase):
         expect_fail(self, "CFBundleVersion", lambda: signing.verify_built_plist(drifted, WATCH, "24", "watchos"))
         other_marketing = dict(good)
         other_marketing["CFBundleShortVersionString"] = "1.0.0"
-        expect_fail(self, "1.0.1", lambda: signing.verify_built_plist(other_marketing, PHONE, "24", "iphoneos"))
+        expect_fail(self, "1.0.2", lambda: signing.verify_built_plist(other_marketing, PHONE, "24", "iphoneos"))
         tv = dict(good)
         tv["DTPlatformName"] = "appletvos"
         expect_fail(self, "Apple TV", lambda: signing.verify_built_plist(tv, PHONE, "24", "iphoneos"))
@@ -285,8 +285,8 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("build_number:", text)
         self.assertIn('default: "24"', text)
         self.assertIn("IOS_BUILD_NUMBER: ${{ inputs.build_number }}", text)
-        self.assertIn("MARKETING_VERSION=1.0.1", text)
-        self.assertIn('"$MARKETING_VERSION" != "1.0.1"', text)
+        self.assertIn("MARKETING_VERSION=1.0.2", text)
+        self.assertIn('"$MARKETING_VERSION" != "1.0.2"', text)
         upload = text.split("uses: actions/upload-artifact@v4", 1)[1]
         self.assertIn("artifacts/public-logs/*.log", upload)
         self.assertNotIn(".ipa", upload)
