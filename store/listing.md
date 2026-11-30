@@ -73,7 +73,7 @@ On Fire TV, the remote starts and pauses the clock, moves by ten seconds or by r
 
 **Privacy policy URL:** the deployed `site/privacy.html` address.
 
-**Support contact:** scalesjg@gmail.com
+**Support contact:** anthemgymtimer@gmail.com
 
 ## Google Play
 
@@ -84,6 +84,8 @@ One app bundle covers phones and Android TV. Play Console for `com.garrettscales
 **Title:** Anthem Gym Timer
 
 **Short description (80):** Gym interval and round timer for phones and Android TV.
+
+**Contact email:** anthemgymtimer@gmail.com
 
 **Full description:** Use the App Store description above. On a phone, tap to pause. On Android TV, the remote starts and pauses, skips time, and resets. There is no account and no tracking.
 
