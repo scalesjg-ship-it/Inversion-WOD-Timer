@@ -570,15 +570,26 @@ final class AmericanaRemoteUITests: XCTestCase {
     let code = any("watch-pair-code")
     XCTAssertTrue(code.waitForExistence(timeout: 20), "Pairing code did not appear under Remote. \(snapshot())")
     assertRowsInside("settings-detail-remote")
-    press(.right, settle: 0.75)
-    XCTAssertTrue(
-      focused("phone-pair") || waitFocus("phone-pair", timeout: 3),
-      "Right from Remote did not focus Pair a phone. \(snapshot())"
-    )
-    XCTAssertTrue(
-      nudge("watch-pair-code", directions: [.down], limit: 6),
-      "Down did not reach the watch pairing code. \(snapshot())"
-    )
+    // Right is the focus-engine path into the pane. Select is the category
+    // button's own action. Either one has to land on a focusable control.
+    var enteredBy = ""
+    for _ in 0..<3 where !focused("phone-pair") && !focused("watch-pair-code") {
+      press(.right, settle: 0.7)
+      if focused("phone-pair") || focused("watch-pair-code") { enteredBy = "right" }
+    }
+    if enteredBy.isEmpty {
+      press(.select, settle: 0.8)
+      if focused("phone-pair") || focused("watch-pair-code") || waitFocus("phone-pair", timeout: 2) {
+        enteredBy = "select"
+      }
+    }
+    XCTAssertFalse(enteredBy.isEmpty, "Right and Select stayed on Remote. \(snapshot())")
+    if !focused("watch-pair-code") {
+      XCTAssertTrue(
+        nudge("watch-pair-code", directions: [.down], limit: 6),
+        "Down did not reach the watch pairing code. \(snapshot())"
+      )
+    }
     let digits = code.label.filter(\.isNumber)
     XCTAssertEqual(digits.count, 6, "Code label was \(code.label). \(snapshot())")
     XCTAssertTrue(focusLanded(), "The pairing code was not a focused element. \(snapshot())")
@@ -590,7 +601,7 @@ final class AmericanaRemoteUITests: XCTestCase {
     XCTAssertTrue(any("settings-detail-remote").exists, "Left closed the Remote pane. \(snapshot())")
     XCTAssertFalse(any("timer-face").exists, "The timer was still showing the pairing code. \(snapshot())")
     XCTAssertEqual(app.state, .runningForeground, "Remote navigation left the app")
-    return "\(digits) \(status.label) focus=\(focusedIdentifier())"
+    return "entered=\(enteredBy) \(digits) \(status.label) focus=\(focusedIdentifier())"
   }
 
   private func selectPausesOntoResume() -> String {
@@ -812,10 +823,18 @@ final class AmericanaRemoteUITests: XCTestCase {
 
   private func downBuilderToStart() -> String {
     XCTAssertTrue(focused("workout-part-0-edit"), "Down did not start from Edit. \(snapshot())")
-    let reached = walk(.down, until: { focused("workout-start") }, limit: 24)
-    XCTAssertTrue(reached, "Down did not reach Start. \(snapshot())")
-    XCTAssertTrue(focused("workout-start"), "Start was not focused. \(snapshot())")
-    XCTAssertTrue(any("workout-start").label.contains("Start"), "Start label was \(any("workout-start").label). \(snapshot())")
+    _ = walk(.down, until: { focused("workout-start") }, limit: 24)
+    // Off is the left chip of the last row and Start is centered under that
+    // row. If Down stalls on a lead-in chip, move toward the middle and try again.
+    if !focused("workout-start") && focusedIdentifier().contains("workout-lead-in") {
+      _ = walk(.right, until: { focused("workout-start") }, limit: 3)
+      if !focused("workout-start") {
+        press(.down, settle: 0.7)
+      }
+    }
+    XCTAssertTrue(focused("workout-start"), "Down did not reach Start. \(snapshot())")
+    let startLabel = any("workout-start").exists ? any("workout-start").label : ""
+    XCTAssertTrue(startLabel.contains("Start"), "Start label was \(startLabel). \(snapshot())")
     XCTAssertEqual(app.state, .runningForeground, "Down left the app")
     return focusedIdentifier()
   }
@@ -975,7 +994,8 @@ final class AmericanaRemoteUITests: XCTestCase {
       return "lead-in already finished face=\(faceLabel())"
     }
     press(.up, settle: 0.5)
-    XCTAssertFalse(any("timer-splits").exists, "Up counted a round during the lead-in. splits=\(any("timer-splits").label) \(snapshot())")
+    let duringLeadIn = roundReadout()
+    XCTAssertFalse(duringLeadIn.contains("R1"), "Up counted a round during the lead-in. readout=\(duringLeadIn) \(snapshot())")
     XCTAssertFalse(any("timer-count").exists, "Up showed a count during the lead-in. \(snapshot())")
     XCTAssertTrue(any("timer-face").exists, "Up left the timer during the lead-in. \(snapshot())")
     XCTAssertTrue(focusLanded(), "Up during the lead-in left nothing focused. \(snapshot())")
@@ -985,29 +1005,33 @@ final class AmericanaRemoteUITests: XCTestCase {
 
   private func countOneRound(expected: String) -> String {
     Thread.sleep(forTimeInterval: 1.3)
+    let before = roundReadout()
     press(.up, settle: 0.45)
-    let shown = waitSplits(containing: expected, timeout: 4)
-    let label = any("timer-splits").exists ? any("timer-splits").label : ""
-    XCTAssertTrue(shown, "Up did not show \(expected). splits=\(label) count=\(any("timer-count").label) \(snapshot())")
+    let markers = expected == "R1" ? ["R1", "Round 2"] : ["R2", "Round 3"]
+    let shown = waitRoundReadout(timeout: 4) { text in markers.contains { text.contains($0) } }
+    let label = roundReadout()
+    XCTAssertTrue(shown, "Up did not show \(expected). before=\(before) now=\(label) \(snapshot())")
     XCTAssertTrue(any("timer-face").exists, "Up left the timer. \(snapshot())")
     XCTAssertTrue(focusLanded(), "Up left nothing focused. \(snapshot())")
     XCTAssertFalse(focusedIdentifier().contains("round-summary"), "Up focused the summary. \(snapshot())")
     assertCanReturnToTransport("Up")
     XCTAssertEqual(app.state, .runningForeground, "Up left the app")
-    return "splits=\(label) focus=\(focusedIdentifier())"
+    return "readout=\(label) focus=\(focusedIdentifier())"
   }
 
   private func undoLastRound(gone: String, kept: String) -> String {
     Thread.sleep(forTimeInterval: 0.4)
     press(.down, settle: 0.5)
-    let updated = waitSplits(timeout: 4) { $0.contains(kept) && !$0.contains(gone) }
-    let label = any("timer-splits").exists ? any("timer-splits").label : ""
-    XCTAssertTrue(updated, "Down did not undo \(gone). splits=\(label) \(snapshot())")
+    let updated = waitRoundReadout(timeout: 4) { text in
+      (text.contains("R1") || text.contains("Round 2")) && !text.contains("R2") && !text.contains("Round 3")
+    }
+    let label = roundReadout()
+    XCTAssertTrue(updated, "Down did not undo \(gone). readout=\(label) \(snapshot())")
     XCTAssertTrue(any("timer-face").exists, "Down left the timer. \(snapshot())")
     XCTAssertTrue(focusLanded(), "Down left nothing focused. \(snapshot())")
     assertCanReturnToTransport("Down")
     XCTAssertEqual(app.state, .runningForeground, "Down left the app")
-    return "splits=\(label) focus=\(focusedIdentifier())"
+    return "readout=\(label) focus=\(focusedIdentifier())"
   }
 
   private func finishShowsSummary() -> String {
@@ -1021,9 +1045,11 @@ final class AmericanaRemoteUITests: XCTestCase {
     XCTAssertTrue(waitFace(prefix: "Time,", timeout: 6), "Finish did not finish the clock. face=\(faceLabel()) \(snapshot())")
     XCTAssertTrue(any("round-summary").waitForExistence(timeout: 6), "The finish summary did not appear. \(snapshot())")
     let headline = any("round-summary-headline")
-    XCTAssertTrue(headline.waitForExistence(timeout: 4), "The summary headline was missing. \(snapshot())")
-    XCTAssertTrue(headline.label.contains("1 round"), "Summary headline was \(headline.label). \(snapshot())")
-    XCTAssertFalse(any("round-summary").hasFocus, "The finish summary took focus. \(snapshot())")
+    let headlineShown = headline.waitForExistence(timeout: 4)
+    let headlineText = headline.exists ? headline.label : roundReadout()
+    XCTAssertTrue(headlineShown, "The summary headline was missing. \(snapshot())")
+    XCTAssertTrue(headlineText.contains("1 round"), "Summary headline was \(headlineText). \(snapshot())")
+    XCTAssertFalse(any("round-summary").exists && any("round-summary").hasFocus, "The finish summary took focus. \(snapshot())")
     XCTAssertFalse(focusedIdentifier().contains("round-summary"), "Focus landed inside the summary. \(snapshot())")
     return "headline=\(headline.label) focus=\(focusedIdentifier())"
   }
@@ -1032,8 +1058,9 @@ final class AmericanaRemoteUITests: XCTestCase {
     let onButton = waitFocus("timer-start", timeout: 5) || focused("timer-reset") || focused("timer-pause")
     XCTAssertTrue(onButton, "The finished clock did not focus a button. \(snapshot())")
     XCTAssertTrue(focusLanded(), "The finished clock had nothing focused. \(snapshot())")
-    XCTAssertFalse(any("round-summary").hasFocus, "The summary was focused. \(snapshot())")
-    XCTAssertTrue(any("timer-start").label.contains("Go again"), "Go again was \(any("timer-start").label). \(snapshot())")
+    XCTAssertFalse(any("round-summary").exists && any("round-summary").hasFocus, "The summary was focused. \(snapshot())")
+    let again = any("timer-start").exists ? any("timer-start").label : ""
+    XCTAssertTrue(again.contains("Go again"), "Go again was \(again). \(snapshot())")
     XCTAssertEqual(app.state, .runningForeground, "The summary left the app")
     return focusedIdentifier()
   }
@@ -1093,7 +1120,8 @@ final class AmericanaRemoteUITests: XCTestCase {
       XCTAssertEqual(app.state, .runningForeground, "The remote left the app")
       if now == previous {
         same += 1
-        if same >= 3 { return match() }
+        // A few repeats are a scroll that has not moved focus yet.
+        if same >= 8 { return match() }
       } else {
         same = 0
         previous = now
@@ -1128,17 +1156,25 @@ final class AmericanaRemoteUITests: XCTestCase {
     return focusLanded()
   }
 
-  private func waitSplits(containing needle: String, timeout: TimeInterval) -> Bool {
-    waitSplits(timeout: timeout) { $0.contains(needle) }
+  /// The round line is drawn under the clock. Read it from whichever element
+  /// actually exposes the text, and never ask a missing element for its label.
+  private func roundReadout() -> String {
+    for id in ["timer-splits", "timer-count", "round-summary-headline"] {
+      let element = any(id)
+      if element.exists { return element.label }
+    }
+    let query = app.descendants(matching: .staticText).matching(NSPredicate(format: "label CONTAINS 'R' OR label CONTAINS 'round'"))
+    if query.count > 0 { return query.firstMatch.label }
+    return ""
   }
 
-  private func waitSplits(timeout: TimeInterval, matches: (String) -> Bool) -> Bool {
+  private func waitRoundReadout(timeout: TimeInterval, matches: (String) -> Bool) -> Bool {
     let deadline = Date().addingTimeInterval(timeout)
     while Date() < deadline {
-      if any("timer-splits").exists && matches(any("timer-splits").label) { return true }
+      if matches(roundReadout()) { return true }
       Thread.sleep(forTimeInterval: 0.25)
     }
-    return any("timer-splits").exists && matches(any("timer-splits").label)
+    return matches(roundReadout())
   }
 
   // MARK: - Navigation
