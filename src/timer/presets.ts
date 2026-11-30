@@ -120,6 +120,27 @@ export function defaultConfig(mode: TimerMode): TimerConfig {
         warningSeconds: 0,
         warningMarksSeconds: [...WARNING_MARK_CHOICES.map((choice) => choice.seconds), ...FINAL_BEEP_SECONDS],
       });
+    case 'multi': {
+      // A starting point a coach edits: AMRAP 12, rest 2:00, EMOM 10 × 1:00, Tabata.
+      const tabata = INTERVAL_PRESETS.find((preset) => preset.id === 'tabata');
+      return normalizeConfig({
+        mode,
+        leadInSeconds: 10,
+        workSeconds: 0,
+        restSeconds: 0,
+        rounds: 1,
+        warningSeconds: 0,
+        parts: [
+          { name: '', config: defaultConfig('amrap'), restAfterSeconds: 120 },
+          { name: '', config: defaultConfig('emom'), restAfterSeconds: 60 },
+          {
+            name: 'Tabata',
+            config: tabata ? configFromIntervalPreset(tabata) : defaultConfig('intervals'),
+            restAfterSeconds: 0,
+          },
+        ],
+      });
+    }
     default: {
       const exhaustive: never = mode;
       return exhaustive;

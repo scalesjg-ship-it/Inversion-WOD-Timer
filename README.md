@@ -21,6 +21,13 @@ Conditioning (WOD tab):
 
 The last round never adds a trailing rest.
 
+- **Multi-part** runs several of those modes back to back in one timer, for example AMRAP 12, rest 2:00, EMOM 10 × 1:00, Tabata. The builder adds, reorders (Move up / Move down), and removes parts, sets the rest before each next part (none, 0:30, 1:00, 2:00, or 3:00), and saves the whole workout as one named preset. Edit opens the normal setup screen for that part's mode, without a lead-in; a Countdown part is edited in place.
+  - One lead-in runs before the first part. Parts have no lead-in of their own, and the last part never rests after itself.
+  - A For Time part before the last needs a cap (20:00 if none was set), or the parts after it could never start. Finish part in a For Time part moves straight on to what follows it.
+  - The running clock shows "Part 2 of 3 · EMOM 10 × 01:00" and "Next: Tabata". A new part plays its own chime (`assets/sounds/part.wav`, three rising notes) instead of the start horn or the round bell. The locked-screen notification says "Part 2: EMOM 10 × 01:00".
+  - The phone keeps at most 60 cue notifications pending (`PENDING_NOTIFICATION_LIMIT`), counted across all parts, nearest first. When a long workout has more, the app schedules again once half of them have played, and again whenever it comes back to the foreground.
+  - Single-mode timers and presets are unchanged and are not migrated.
+
 Rounds tab, for jiu-jitsu and striking:
 
 - Round length, rest length, round count, lead-in, and a warning before the round ends (off, 10 seconds, 30 seconds, or any other value shorter than the round).

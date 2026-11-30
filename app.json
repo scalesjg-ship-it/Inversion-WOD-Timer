@@ -115,7 +115,8 @@
             "./assets/sounds/tick.wav",
             "./assets/sounds/three.wav",
             "./assets/sounds/two.wav",
-            "./assets/sounds/one.wav"
+            "./assets/sounds/one.wav",
+            "./assets/sounds/part.wav"
           ],
           "enableRemoteNotifications": false
         }

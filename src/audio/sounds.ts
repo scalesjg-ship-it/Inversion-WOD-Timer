@@ -7,6 +7,7 @@ import { soundsForCues, type Cue, type SoundName } from '@/src/timer/engine';
 import { allowsDeviceHaptics } from '@/src/tv/controls';
 import bell from '../../assets/sounds/bell.wav';
 import one from '../../assets/sounds/one.wav';
+import part from '../../assets/sounds/part.wav';
 import start from '../../assets/sounds/start.wav';
 import three from '../../assets/sounds/three.wav';
 import tick from '../../assets/sounds/tick.wav';
@@ -23,6 +24,12 @@ import warning from '../../assets/sounds/warning.wav';
  * and peak-normalized to -1 dBFS, and each is shorter than 0.7 seconds.
  */
 
+/**
+ * `part.wav` is synthesized, not recorded: three rising sine notes (E5, A5,
+ * E6) with light harmonics, 1.1 seconds, mono 16-bit PCM at 44.1 kHz, peak
+ * -1 dBFS. It marks a new part of a multi-part workout and is unlike the start
+ * horn and the round bell.
+ */
 const sources: Record<SoundName, number> = {
   tick,
   warning,
@@ -31,6 +38,7 @@ const sources: Record<SoundName, number> = {
   three,
   two,
   one,
+  part,
 };
 
 const players = new Map<SoundName, AudioPlayer>();
@@ -75,6 +83,7 @@ function hapticKind(name: SoundName): 'warning' | 'light' | 'heavy' {
       return 'light';
     case 'start':
     case 'bell':
+    case 'part':
       return 'heavy';
     default: {
       const unexpected: never = name;

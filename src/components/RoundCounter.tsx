@@ -2,6 +2,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { inkOn } from '@/src/branding/color';
 import { chrome } from '@/src/theme/chrome';
+import { LANDSCAPE_ROUND_BAR_HEIGHT } from '@/src/timer/phoneStack';
 import type { RoundSummary } from '@/src/timer/roundCounter';
 
 /**
@@ -37,7 +38,13 @@ export function RoundTapBar({
         disabled={!enabled}
         onPress={onCount}
         testID="round-count"
-        style={({ pressed }) => [styles.count, { backgroundColor: color }, !enabled && styles.off, pressed && styles.pressed]}
+        style={({ pressed }) => [
+          styles.count,
+          compact && styles.countCompact,
+          { backgroundColor: color },
+          !enabled && styles.off,
+          pressed && styles.pressed,
+        ]}
       >
         <Text style={[styles.countLabel, compact && styles.countLabelCompact, { color: ink }]} numberOfLines={1}>
           {compact ? '+1' : '+1 ROUND'}
@@ -77,6 +84,7 @@ export function RoundSummaryCard({
   scale = 1,
   onReps,
   onHide,
+  onUndo,
 }: {
   summary: RoundSummary;
   /** Final time for For Time, the length for AMRAP. */
@@ -89,6 +97,8 @@ export function RoundSummaryCard({
   onReps?: (reps: number | null) => void;
   /** Phone only. Hide the card to see the clock and Go again. */
   onHide?: () => void;
+  /** Phone only. Take back the last counted round, including a late tap. */
+  onUndo?: () => void;
 }) {
   const s = (value: number) => Math.round(value * scale);
   const reps = summary.reps ?? 0;
@@ -96,7 +106,8 @@ export function RoundSummaryCard({
     <View
       style={[styles.card, { borderColor: accent, padding: s(18), gap: s(10), borderRadius: s(20) }]}
       testID="round-summary"
-      accessible={!onReps}
+      accessible={false}
+      focusable={false}
       accessibilityLabel={`${summary.headline}. ${timeText}.`}
     >
       <Text style={[styles.headline, { fontSize: s(34), lineHeight: s(42) }]} testID="round-summary-headline">
@@ -125,7 +136,12 @@ export function RoundSummaryCard({
         </View>
       ) : null}
       {showSplits && summary.splits.length > 0 ? (
-        <ScrollView style={{ maxHeight: s(onReps ? 180 : 260) }} contentContainerStyle={styles.splits} testID="round-summary-splits">
+        <ScrollView
+          style={{ maxHeight: s(onReps ? 180 : 260) }}
+          contentContainerStyle={styles.splits}
+          testID="round-summary-splits"
+          focusable={false}
+        >
           {summary.splits.map((split) => (
             <Text key={split.round} style={[styles.split, { fontSize: s(18), lineHeight: s(24), width: s(120) }]}>
               R{split.round} {split.text}
@@ -138,10 +154,27 @@ export function RoundSummaryCard({
           ) : null}
         </ScrollView>
       ) : null}
-      {onHide ? (
-        <Pressable accessibilityRole="button" onPress={onHide} hitSlop={10} testID="round-summary-hide" style={styles.hide}>
-          <Text style={[styles.hideText, { color: accent }]}>Hide</Text>
-        </Pressable>
+      {onUndo || onHide ? (
+        <View style={styles.hideRow}>
+          {onUndo ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Undo the last round"
+              disabled={summary.rounds === 0}
+              onPress={onUndo}
+              hitSlop={10}
+              testID="round-summary-undo"
+              style={[styles.hide, summary.rounds === 0 && styles.off]}
+            >
+              <Text style={[styles.hideText, { color: accent }]}>Undo</Text>
+            </Pressable>
+          ) : null}
+          {onHide ? (
+            <Pressable accessibilityRole="button" onPress={onHide} hitSlop={10} testID="round-summary-hide" style={styles.hide}>
+              <Text style={[styles.hideText, { color: accent }]}>Hide</Text>
+            </Pressable>
+          ) : null}
+        </View>
       ) : null}
     </View>
   );
@@ -171,6 +204,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 12,
+  },
+  countCompact: {
+    minHeight: LANDSCAPE_ROUND_BAR_HEIGHT,
   },
   countLabel: { fontFamily: 'Oswald', fontSize: 28, letterSpacing: 2 },
   countLabelCompact: { fontSize: 36, letterSpacing: 1 },
@@ -214,6 +250,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   stepperText: { color: chrome.text, fontFamily: 'OswaldMedium', fontSize: 20 },
+  hideRow: { flexDirection: 'row', justifyContent: 'center', gap: 24 },
   hide: { alignSelf: 'center', paddingVertical: 6 },
   hideText: { fontFamily: 'OswaldMedium', fontSize: 18 },
 });

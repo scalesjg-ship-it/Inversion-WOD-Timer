@@ -8,7 +8,7 @@ import {
   undoRound as undoRoundPure,
   type RoundCounter,
 } from '@/src/timer/roundCounter';
-import type { Phase, TimerConfig } from '@/src/timer/types';
+import type { Phase, TimerConfig, TimerMode } from '@/src/timer/types';
 
 export interface TimerSession {
   config: TimerConfig;
@@ -18,8 +18,12 @@ export interface TimerSession {
 /** The round count for the open timer. In memory only: it is never saved or uploaded. */
 export interface RoundCounterControls {
   counter: RoundCounter;
-  /** Count one round at this workout time. False when it was not counted (lead-in, double tap). */
-  countRound: (atMs: number, phase: Phase) => boolean;
+  /**
+   * Count one round at this workout time. `mode` is the mode on the clock
+   * (the current part, for a multi workout). `wallMs` debounces a double tap
+   * while the workout clock is paused or finished. False when it was not counted.
+   */
+  countRound: (atMs: number, phase: Phase, mode: TimerMode, wallMs?: number) => boolean;
   /** Undo the last round. False when there was none. */
   undoRound: () => boolean;
   setReps: (reps: number | null) => void;
@@ -48,7 +52,6 @@ export function TimerSessionProvider({ children }: { children: ReactNode }) {
   // Taps can arrive faster than a render (a phone and the TV remote at once),
   // so every change reads and writes the latest value through this ref.
   const counterRef = useRef<RoundCounter>(EMPTY_COUNTER);
-  const modeRef = useRef(INITIAL_SESSION.config.mode);
 
   const commit = useCallback((next: RoundCounter) => {
     counterRef.current = next;
@@ -57,7 +60,6 @@ export function TimerSessionProvider({ children }: { children: ReactNode }) {
 
   const setSession = useCallback(
     (session: TimerSession) => {
-      modeRef.current = session.config.mode;
       commit(EMPTY_COUNTER);
       setState((current) => ({ session, run: current.run + 1 }));
     },
@@ -65,8 +67,8 @@ export function TimerSessionProvider({ children }: { children: ReactNode }) {
   );
 
   const countRound = useCallback(
-    (atMs: number, phase: Phase) => {
-      const result = countRoundPure(counterRef.current, atMs, phase, modeRef.current);
+    (atMs: number, phase: Phase, mode: TimerMode, wallMs?: number) => {
+      const result = countRoundPure(counterRef.current, atMs, phase, mode, wallMs);
       if (result.counted) commit(result.counter);
       return result.counted;
     },

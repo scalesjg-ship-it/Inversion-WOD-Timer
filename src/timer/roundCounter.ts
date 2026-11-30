@@ -6,18 +6,27 @@
  * inflates a split. Everything stays in memory for the current timer session.
  */
 
+import { buildSegments } from './engine';
 import { formatCountUp } from './format';
 import type { Phase, TimerConfig, TimerMode, TimerSnapshot } from './types';
 
-/** Two taps closer than this on the workout clock are one round (a double tap). */
+/**
+ * Two taps closer than this are one round (a double tap).
+ * The gap is wall-clock time when the caller supplies it, so a paused or
+ * finished clock — whose workout time does not move — can still count another
+ * round a second later. The mark itself stays on the workout clock, so a pause
+ * never stretches a split.
+ */
 export const MIN_ROUND_GAP_MS = 1000;
 /** Reps entered for the last, unfinished round. */
 export const MAX_REPS = 999;
 export const MAX_ROUNDS = 500;
 
 export interface RoundCounter {
-  /** Workout-clock ms at each completed round, ascending. */
+  /** Workout-clock ms at each completed round, non-decreasing. */
   marks: number[];
+  /** Wall-clock ms of each tap, parallel to `marks`, when the caller supplied one. */
+  tapWallMs?: number[];
   /** Reps past the last full round, when someone entered them. */
   reps: number | null;
 }
@@ -33,11 +42,32 @@ export function showsSplits(mode: TimerMode): boolean {
   return mode === 'forTime';
 }
 
-/** Workout clock: engine time after the lead-in. Paused time is not in engine time. */
-export function workoutMs(snapshot: Pick<TimerSnapshot, 'totalElapsedMs'>, config: Pick<TimerConfig, 'leadInSeconds'>): number {
-  const lead = Math.max(0, config.leadInSeconds) * 1000;
+/**
+ * Workout clock for the round that is being counted.
+ * A single timer measures from the end of the lead-in. A multi-part workout
+ * measures from the start of the current part, so an earlier part does not
+ * inflate the first split. Paused time is not in engine time.
+ */
+export function workoutMs(
+  snapshot: Pick<TimerSnapshot, 'totalElapsedMs'> & Partial<Pick<TimerSnapshot, 'part'>>,
+  config: Pick<TimerConfig, 'leadInSeconds'> & Partial<Pick<TimerConfig, 'mode' | 'parts'>>,
+): number {
   const total = Number.isFinite(snapshot.totalElapsedMs) ? snapshot.totalElapsedMs : 0;
+  if (config.mode === 'multi') {
+    return Math.max(0, total - partOriginMs({ ...config, mode: 'multi', leadInSeconds: config.leadInSeconds }, snapshot.part ?? 0));
+  }
+  const lead = Math.max(0, config.leadInSeconds) * 1000;
   return Math.max(0, total - lead);
+}
+
+function partOriginMs(config: Pick<TimerConfig, 'mode' | 'parts' | 'leadInSeconds'>, part: number): number {
+  let cursor = 0;
+  for (const segment of buildSegments(config as TimerConfig)) {
+    if (segment.part === part && segment.between !== true) return cursor;
+    if (!Number.isFinite(segment.durationMs)) return cursor;
+    cursor += segment.durationMs;
+  }
+  return cursor;
 }
 
 /**
@@ -52,19 +82,41 @@ export function canCount(phase: Phase, mode: TimerMode): boolean {
 
 export type CountResult = { counter: RoundCounter; counted: boolean; reason?: 'not-counting' | 'too-soon' | 'full' };
 
-export function countRound(counter: RoundCounter, atMs: number, phase: Phase, mode: TimerMode): CountResult {
+export function countRound(
+  counter: RoundCounter,
+  atMs: number,
+  phase: Phase,
+  mode: TimerMode,
+  wallMs?: number,
+): CountResult {
   if (!canCount(phase, mode)) return { counter, counted: false, reason: 'not-counting' };
   if (counter.marks.length >= MAX_ROUNDS) return { counter, counted: false, reason: 'full' };
   const at = Math.max(0, Math.round(atMs));
-  const last = counter.marks.at(-1);
-  if (last !== undefined && at - last < MIN_ROUND_GAP_MS) return { counter, counted: false, reason: 'too-soon' };
+  const wall = wallMs != null && Number.isFinite(wallMs) ? Math.round(wallMs) : null;
+  if (wall != null) {
+    const lastWall = counter.tapWallMs?.at(-1);
+    if (lastWall != null && wall - lastWall < MIN_ROUND_GAP_MS) {
+      return { counter, counted: false, reason: 'too-soon' };
+    }
+  } else {
+    const lastMark = counter.marks.at(-1);
+    if (lastMark !== undefined && at - lastMark < MIN_ROUND_GAP_MS) {
+      return { counter, counted: false, reason: 'too-soon' };
+    }
+  }
+  const lastMark = counter.marks.at(-1);
+  // A paused or finished clock reports the same workout time for every tap.
+  // Keep the mark there instead of inventing time; the split for that round is 0.
+  const mark = lastMark == null ? at : Math.max(at, lastMark);
+  const tapWallMs = wall == null ? counter.tapWallMs : [...(counter.tapWallMs ?? []), wall];
   // A new full round means the reps belonged to the round that just finished.
-  return { counter: { marks: [...counter.marks, at], reps: null }, counted: true };
+  return { counter: { marks: [...counter.marks, mark], reps: null, tapWallMs }, counted: true };
 }
 
 export function undoRound(counter: RoundCounter): RoundCounter {
   if (counter.marks.length === 0) return counter;
-  return { marks: counter.marks.slice(0, -1), reps: counter.reps };
+  const tapWallMs = counter.tapWallMs == null ? undefined : counter.tapWallMs.slice(0, -1);
+  return { marks: counter.marks.slice(0, -1), reps: counter.reps, tapWallMs };
 }
 
 export function setReps(counter: RoundCounter, reps: number | null): RoundCounter {
@@ -106,8 +158,11 @@ export function summarize(counter: RoundCounter, finishedAtMs: number | null): R
   const list = splits(counter.marks).map((ms, index) => ({ round: index + 1, ms, text: formatCountUp(ms) }));
   let fastest: RoundSummary['fastest'] = null;
   let slowest: RoundSummary['slowest'] = null;
-  if (list.length >= 2) {
-    for (const item of list) {
+  // A round logged while the clock was already stopped shares the previous
+  // mark, so its split is 0. That is not a time to rank.
+  const ranked = list.filter((item) => item.ms > 0);
+  if (ranked.length >= 2) {
+    for (const item of ranked) {
       if (!fastest || item.ms < fastest.ms) fastest = item;
       if (!slowest || item.ms > slowest.ms) slowest = item;
     }

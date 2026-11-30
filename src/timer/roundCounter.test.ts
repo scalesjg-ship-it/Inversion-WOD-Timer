@@ -6,7 +6,9 @@ import { decodeMessage, encodeMessage } from '../remote/protocol';
 import { remoteRoundControls } from '../remote/phone/view';
 import { mapRemoteEvent, type RemoteContext } from '../tv/remoteMap';
 
-import { complete, createInitial, pause, project, start } from './engine';
+import { complete, configForPart, createInitial, normalizeConfig, pause, project, start } from './engine';
+import { activeMode } from './labels';
+import { defaultConfig } from './presets';
 import {
   EMPTY_COUNTER,
   MAX_REPS,
@@ -14,6 +16,7 @@ import {
   canCount,
   countRound,
   countsRounds,
+  showsSplits,
   liveRoundLine,
   recentSplits,
   roundHeadline,
@@ -157,8 +160,54 @@ describe('pause behavior on the real clock', () => {
     const snap = project(engine, t0 + 200_000);
     const first = countRound(EMPTY_COUNTER, workoutMs(snap, { leadInSeconds: 0 }), snap.phase, 'forTime');
     expect(first.counter.marks).toEqual([75_000]);
+    // Without a wall clock the workout time is frozen, so the second tap is the same instant.
     const again = countRound(first.counter, workoutMs(snap, { leadInSeconds: 0 }), snap.phase, 'forTime');
     expect(again.counted).toBe(false);
+  });
+
+  it('counts another paused or finished round once a second of wall time has passed', () => {
+    const wall = 5_000_000;
+    const first = countRound(EMPTY_COUNTER, 75_000, 'work', 'forTime', wall);
+    const bumped = countRound(first.counter, 75_000, 'work', 'forTime', wall + MIN_ROUND_GAP_MS - 1);
+    expect(bumped).toMatchObject({ counted: false, reason: 'too-soon' });
+    const second = countRound(first.counter, 75_000, 'finished', 'amrap', wall + MIN_ROUND_GAP_MS);
+    expect(second.counted).toBe(true);
+    expect(second.counter.marks).toEqual([75_000, 75_000]);
+    expect(undoRound(second.counter).tapWallMs).toEqual([wall]);
+    // A zero split is the frozen clock, not a round to rank.
+    expect(summarize(second.counter, 75_000).fastest).toBeNull();
+    expect(summarize(second.counter, 75_000).rounds).toBe(2);
+  });
+
+  it('measures a For Time part from when that part started', () => {
+    const config = normalizeConfig({
+      mode: 'multi',
+      leadInSeconds: 10,
+      workSeconds: 0,
+      restSeconds: 0,
+      rounds: 1,
+      warningSeconds: 0,
+      parts: [
+        { name: '', config: defaultConfig('amrap'), restAfterSeconds: 60 },
+        { name: 'Chipper', config: { ...defaultConfig('forTime'), workSeconds: 5 * 60 }, restAfterSeconds: 0 },
+      ],
+    });
+    const state = start(createInitial(config), 0);
+    const amrap = project(state, 20_000);
+    expect(activeMode(amrap, config)).toBe('amrap');
+    expect(countsRounds(activeMode(amrap, config))).toBe(true);
+    expect(showsSplits(activeMode(amrap, config))).toBe(false);
+    const partStart = 10_000 + 12 * 60_000 + 60_000;
+    const forTime = project(state, partStart + 42_000);
+    expect(activeMode(forTime, config)).toBe('forTime');
+    expect(countsRounds(activeMode(forTime, config))).toBe(true);
+    expect(showsSplits('forTime')).toBe(true);
+    expect(workoutMs(forTime, config)).toBe(42_000);
+    expect(forTime.betweenParts).not.toBe(true);
+    const finished = project(complete(state, partStart + 90_000), partStart + 90_000);
+    expect(finished.phase).toBe('finished');
+    expect(activeMode(finished, config)).toBe('multi');
+    expect(countsRounds(configForPart(config, finished.part).mode)).toBe(true);
   });
 
   it('takes a late tap at the finish time and summarizes against it', () => {

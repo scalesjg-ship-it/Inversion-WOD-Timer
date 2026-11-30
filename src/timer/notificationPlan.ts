@@ -31,8 +31,33 @@ function groupCues(state: EngineState, options?: CueScheduleOptions): CueGroup[]
   return groups;
 }
 
+/**
+ * iOS allows 64 pending local notifications per app and will not wake the app
+ * when one fires. One slot stays free for the system.
+ */
+export const IOS_PENDING_LIMIT = 63;
+/**
+ * Android alarm-clock notifications are real alarms. They fire while the
+ * phone is locked and the process is suspended, so the whole remaining
+ * workout can be scheduled at once instead of the iOS batch.
+ */
+export const ANDROID_PENDING_LIMIT = 400;
+/** @deprecated Use pendingLimitFor. Kept for the nearest-window tests. */
+export const PENDING_NOTIFICATION_LIMIT = 60;
+
+export function pendingLimitFor(os: string): number {
+  return os === 'android' ? ANDROID_PENDING_LIMIT : IOS_PENDING_LIMIT;
+}
+
+/** Part changes, round bells, start horns, warnings, and the finish. Voice counts are not. */
+export function isStructuralAlarm(item: Pick<NotificationPlanItem, 'sound' | 'title'>): boolean {
+  if (item.title === 'Done' || item.title.startsWith('Part ')) return true;
+  return item.sound === 'bell' || item.sound === 'part' || item.sound === 'start' || item.sound === 'warning';
+}
+
 function primarySound(sounds: SoundName[]): SoundName {
   if (sounds.includes('bell')) return 'bell';
+  if (sounds.includes('part')) return 'part';
   if (sounds.includes('start')) return 'start';
   if (sounds.includes('warning')) return 'warning';
   if (sounds.includes('three')) return 'three';
@@ -43,13 +68,17 @@ function primarySound(sounds: SoundName[]): SoundName {
 
 function titleFor(sound: SoundName, cues: Cue[], config: TimerConfig): string {
   if (cues.some((cue) => cue.type === 'finished')) return 'Done';
+  const part = cues.find((cue): cue is Extract<Cue, { type: 'part' }> => cue.type === 'part');
+  if (part) return `Part ${part.part + 1}: ${part.name}`;
   switch (sound) {
+    case 'part':
+      return 'Next part';
     case 'tick':
       return cues.some((cue) => cue.type === 'phase' && cue.phase === 'leadIn')
         ? 'Get ready'
         : 'Countdown';
     case 'warning':
-      return `${config.warningSeconds}s warning`;
+      return warningTitle(cues, config);
     case 'start':
       return 'Go';
     case 'bell':
@@ -65,6 +94,12 @@ function titleFor(sound: SoundName, cues: Cue[], config: TimerConfig): string {
       return exhaustive;
     }
   }
+}
+
+/** A multi-part workout has no warning of its own; each part may have one. */
+function warningTitle(cues: Cue[], config: TimerConfig): string {
+  if (config.mode !== 'multi') return `${config.warningSeconds}s warning`;
+  return cues.some((cue) => cue.type === 'warning') ? 'Warning' : 'Countdown';
 }
 
 export function notificationPlan(
@@ -87,7 +122,10 @@ export function notificationPlan(
   return items;
 }
 
-/** Upcoming cues only, capped for the platform pending-notification limit. */
+/**
+ * Upcoming cues only, nearest first, capped for the platform pending-notification
+ * limit. Across a multi-part workout the cap counts every part together.
+ */
 export function selectUpcoming(
   plan: NotificationPlanItem[],
   state: EngineState,
@@ -106,4 +144,70 @@ export function selectUpcoming(
     if (upcoming.length >= limit) break;
   }
   return upcoming;
+}
+
+/**
+ * When the cap cut the plan short, the timer time at which to schedule again.
+ * Two seconds before the halfway cue, so replacing the queue does not cancel
+ * the notification that is about to fire. Null when every remaining cue fits,
+ * which is the Android case for a normal workout.
+ */
+export function nextResyncElapsedMs(
+  plan: NotificationPlanItem[],
+  state: EngineState,
+  nowMs: number,
+  limit: number,
+): number | null {
+  if (state.status !== 'running' || limit < 2) return null;
+  const elapsed = elapsedMs(state, nowMs);
+  const upcoming = plan.filter((item) => item.atElapsedMs > elapsed + 400);
+  if (upcoming.length <= limit) return null;
+  const halfway = upcoming[Math.floor(limit / 2)]?.atElapsedMs;
+  if (halfway == null) return null;
+  return Math.max(elapsed + 1000, halfway - 2000);
+}
+
+const LOCKED_GRACE_MS = 1500;
+
+/**
+ * What to hand the OS for a locked phone.
+ * Android receives every remaining cue, so alarms keep firing past the first
+ * 60 with the screen off. iOS receives at most `limit` requests: every part
+ * change, round bell, warning, start, and the finish across the whole workout
+ * is reserved first, and the leftover slots go to the nearest voice counts.
+ * A cue that is already due by less than a second and a half is included, so
+ * a refresh does not cancel the alarm that is firing as the queue is replaced.
+ */
+export function selectLockedSchedule(
+  plan: NotificationPlanItem[],
+  state: EngineState,
+  nowMs: number,
+  limit: number,
+): ScheduledNotification[] {
+  if (state.status !== 'running' || limit <= 0) return [];
+  const elapsed = elapsedMs(state, nowMs);
+  const future = plan.filter((item) => item.atElapsedMs > elapsed - LOCKED_GRACE_MS);
+  const toFire = (item: NotificationPlanItem): ScheduledNotification => ({
+    fireAtMs: Math.max(nowMs + 100, nowMs + (item.atElapsedMs - elapsed)),
+    item,
+  });
+  if (future.length <= limit) return future.map(toFire);
+  // Part changes and the finish are the alarms a locked phone must not lose,
+  // even when they sit past the first screenful of voice counts.
+  const priority = future.filter((item) => item.title.startsWith('Part ') || item.title === 'Done');
+  const priorityAt = new Set(priority.map((item) => item.atElapsedMs));
+  const reserved = priority.slice(0, limit);
+  for (const item of future) {
+    if (reserved.length >= limit) break;
+    if (!isStructuralAlarm(item) || priorityAt.has(item.atElapsedMs)) continue;
+    reserved.push(item);
+  }
+  const reservedAt = new Set(reserved.map((item) => item.atElapsedMs));
+  const nearest: NotificationPlanItem[] = [];
+  for (const item of future) {
+    if (reservedAt.has(item.atElapsedMs)) continue;
+    if (reserved.length + nearest.length >= limit) break;
+    nearest.push(item);
+  }
+  return [...reserved, ...nearest].sort((left, right) => left.atElapsedMs - right.atElapsedMs).map(toFire);
 }

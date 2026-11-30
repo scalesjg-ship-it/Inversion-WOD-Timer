@@ -463,6 +463,7 @@ export function TvCountRow({
   testID,
   accent,
   preferred = false,
+  exit = false,
 }: {
   label: string;
   value: number;
@@ -473,9 +474,26 @@ export function TvCountRow({
   testID: string;
   accent: string;
   preferred?: boolean;
+  /** TV only. Down from this row moves to Start, and Up from Start returns here. */
+  exit?: boolean;
 }) {
   const { width, height } = useWindowDimensions();
   const metrics = tvSetupMetrics(width, height);
+  const setup = useTvSetupFocus();
+  const [links, setLinks] = useState<StepperLinks>({ dec: null, inc: null });
+  const nodes = useRef<{ dec: ComponentRef<typeof Pressable> | null; inc: ComponentRef<typeof Pressable> | null }>({
+    dec: null,
+    inc: null,
+  });
+  const publish = (key: 'dec' | 'inc', node: ComponentRef<typeof Pressable> | null) => {
+    nodes.current[key] = node;
+    if (!exit) return;
+    setup?.setExitHosts([nodes.current.dec, nodes.current.inc]);
+  };
+  useEffect(() => {
+    if (!exit) return;
+    setup?.bindLast(links.dec);
+  }, [exit, links.dec, setup]);
   return (
     <View style={[styles.tvFieldRow, { gap: metrics.controlGap, minHeight: metrics.button }]}>
       <TvFieldLabel label={label} width={metrics.labelWidth} size={metrics.labelSize} />
@@ -488,6 +506,10 @@ export function TvCountRow({
         testID={testID}
         accent={accent}
         preferred={preferred}
+        onLinks={(next) => setLinks((current) => (current.dec === next.dec && current.inc === next.inc ? current : next))}
+        focusDown={exit ? setup?.startHost ?? setup?.down ?? null : null}
+        onDecNode={exit ? (node) => publish('dec', node) : undefined}
+        onIncNode={exit ? (node) => publish('inc', node) : undefined}
         onChange={onChange}
       />
     </View>
@@ -593,6 +615,12 @@ export function Chip({
   testID,
   preferred = false,
   bridge = false,
+  focusUp,
+  focusDown,
+  focusLeft = null,
+  focusRight = null,
+  onHost,
+  focusable,
 }: {
   label: string;
   selected: boolean;
@@ -603,22 +631,35 @@ export function Chip({
   preferred?: boolean;
   /** TV only. This chip is the row under the last stepper. `entry` is the Down target. */
   bridge?: boolean | 'entry';
+  focusUp?: TvFocusTag | ComponentRef<typeof Pressable> | null;
+  focusDown?: TvFocusTag | ComponentRef<typeof Pressable> | null;
+  focusLeft?: TvFocusTag | null;
+  focusRight?: TvFocusTag | null;
+  onHost?: (node: ComponentRef<typeof Pressable> | null) => void;
+  /** TV only. Disabled choices leave the focus order. */
+  focusable?: boolean;
 }) {
   const tv = Platform.isTV === true;
   const setup = useTvSetupFocus();
   const { width, height } = useWindowDimensions();
   const scale = tv ? tvScale(width, height) : 1;
   const grown = tvSetupScale(height);
+  const up = focusUp !== undefined ? focusUp : tv && bridge ? setup?.lastEntry ?? null : null;
+  const down = focusDown !== undefined ? focusDown : tv && bridge ? setup?.bridgeDown ?? null : null;
   return (
     <TvFocusPressable
       accent={color}
       accessibilityRole="button"
-      accessibilityState={{ selected }}
+      accessibilityState={{ selected, disabled: focusable === false }}
       testID={testID}
       hasTVPreferredFocus={tv && preferred ? true : undefined}
-      onHost={tv && bridge === 'entry' ? setup?.bindBridge : undefined}
-      focusUp={tv && bridge ? setup?.lastEntry ?? null : null}
-      focusDown={tv && bridge ? setup?.bridgeDown ?? null : null}
+      onHost={onHost ?? (tv && bridge === 'entry' ? setup?.bindBridge : undefined)}
+      focusUp={up}
+      focusDown={down}
+      focusLeft={focusLeft}
+      focusRight={focusRight}
+      focusable={focusable}
+      disabled={focusable === false}
       onPress={onPress}
       style={() => [
         styles.chip,
@@ -650,11 +691,15 @@ export function HeaderBack({
   color,
   testID,
   label = 'Back',
+  focusDown = null,
+  onHost,
 }: {
   onPress: () => void;
   color: string;
   testID?: string;
   label?: string;
+  focusDown?: TvFocusTag | null;
+  onHost?: (node: ComponentRef<typeof Pressable> | null) => void;
 }) {
   const tv = Platform.isTV === true;
   if (!showsOnScreenBack(tv, Platform.OS)) return null;
@@ -664,6 +709,8 @@ export function HeaderBack({
       accessibilityRole="button"
       testID={testID}
       onPress={onPress}
+      onHost={onHost}
+      focusDown={focusDown}
       hitSlop={tv ? undefined : 12}
       style={({ pressed }) =>
         tv ? [styles.backHitTv, { opacity: pressed ? 0.75 : 1 }] : undefined

@@ -7,7 +7,7 @@ import { useBranding } from '@/src/branding/BrandingProvider';
 import { readableDigitColor } from '@/src/branding/color';
 import { PresetShelf } from '@/src/components/PresetShelf';
 import { ProductMark } from '@/src/components/ProductMark';
-import { TvSetupFocus } from '@/src/components/TvSetupFocus';
+import { TvSetupFocus, useTvSetupFocus } from '@/src/components/TvSetupFocus';
 import { BigButton, Chip, HeaderBack, NumberStepper, TimeField, TvCountRow, TvLinkedStart, TvToggle } from '@/src/components/ui';
 import { useTimerSession } from '@/src/session/TimerSession';
 import { unlockAudio } from '@/src/audio/sounds';
@@ -20,6 +20,9 @@ import { normalizeConfig } from '@/src/timer/engine';
 import { modeTitle } from '@/src/timer/labels';
 import { defaultConfig, INTERVAL_PRESETS, type IntervalPreset } from '@/src/timer/presets';
 import { listPresets, presetSummary, type SavedPreset } from '@/src/timer/presetStorage';
+import { getWorkoutDraft, setWorkoutDraft, useWorkoutDraft } from '@/src/timer/workoutDraft';
+import { partEditorExitField } from '@/src/tv/partEditorFocus';
+import { editedPartName, replacePart } from '@/src/timer/workoutParts';
 import type { TimerConfig, TimerMode } from '@/src/timer/types';
 
 function readParam(value: string | string[] | undefined): string {
@@ -43,12 +46,20 @@ function readMode(value: string | string[] | undefined): TimerMode | null {
 }
 
 export default function SetupScreen() {
-  const params = useLocalSearchParams<{ mode?: string; presetId?: string }>();
+  const params = useLocalSearchParams<{ mode?: string; presetId?: string; part?: string }>();
   const mode = readMode(params.mode);
   const presetId = readParam(params.presetId);
   const { branding } = useBranding();
   const { setSession } = useTimerSession();
   const accent = readableDigitColor(branding.uiColor, branding.backgroundColor);
+  // Opened from the multi-part builder to edit one part of the draft workout.
+  const draft = useWorkoutDraft();
+  const partIndex = Number.parseInt(readParam(params.part), 10);
+  const editingPart = Number.isInteger(partIndex) ? draft.config.parts?.[partIndex] : undefined;
+  const partEdit =
+    editingPart && editingPart.config.mode === mode
+      ? { index: partIndex, total: draft.config.parts?.length ?? 1, config: editingPart.config, name: editingPart.name }
+      : null;
 
   if (!mode) {
     const showBack = showsOnScreenBack(Platform.isTV === true, Platform.OS);
@@ -62,11 +73,21 @@ export default function SetupScreen() {
 
   return (
     <SetupForm
-      key={mode}
+      key={partEdit ? `${mode}-part-${partEdit.index}` : mode}
       mode={mode}
       accent={accent}
       presetId={presetId}
+      partEdit={partEdit}
       onStart={(config, label) => {
+        if (partEdit) {
+          // A built-in or saved preset name (Tabata, Boxing) names the part.
+          // A name the app made up is regenerated for the new settings.
+          const current = getWorkoutDraft().config;
+          const name = editedPartName(current.parts?.[partEdit.index], label, modeTitle(mode));
+          setWorkoutDraft({ config: replacePart(current, partEdit.index, config, name) });
+          router.back();
+          return;
+        }
         unlockAudio();
         setSession({ config, label });
         router.push('/timer');
@@ -75,30 +96,49 @@ export default function SetupScreen() {
   );
 }
 
+interface PartEdit {
+  index: number;
+  total: number;
+  config: TimerConfig;
+  name: string;
+}
+
 function SetupForm({
   mode,
   accent,
   presetId,
+  partEdit = null,
   onStart,
 }: {
   mode: TimerMode;
   accent: string;
   presetId: string;
+  /** Editing one part of a multi-part workout: no lead-in, and Save part instead of Start. */
+  partEdit?: PartEdit | null;
   onStart: (config: TimerConfig, label: string) => void;
 }) {
   const tv = Platform.isTV === true;
   const { width, height } = useWindowDimensions();
   const box = tvSafeBox(tv, width, height);
-  const initial = defaultConfig(mode);
-  const [leadInSeconds, setLeadInSeconds] = useState(initial.leadInSeconds);
-  const [workSeconds, setWorkSeconds] = useState(mode === 'forTime' ? 12 * 60 : initial.workSeconds);
+  const initial = partEdit?.config ?? defaultConfig(mode);
+  const [leadInSeconds, setLeadInSeconds] = useState(partEdit ? 0 : initial.leadInSeconds);
+  const [workSeconds, setWorkSeconds] = useState(
+    mode === 'forTime' ? (initial.workSeconds > 0 ? initial.workSeconds : 12 * 60) : initial.workSeconds,
+  );
   const [restSeconds, setRestSeconds] = useState(initial.restSeconds);
   const [rounds, setRounds] = useState(initial.rounds);
   const [warningSeconds, setWarningSeconds] = useState(initial.warningSeconds);
-  const [capOn, setCapOn] = useState(false);
+  const [capOn, setCapOn] = useState(mode === 'forTime' && partEdit !== null && initial.workSeconds > 0);
   const [pickedPreset, setPickedPreset] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState('');
-  const [runLabel, setRunLabel] = useState(modeTitle(mode));
+  const [runLabel, setRunLabel] = useState(partEdit?.name || modeTitle(mode));
+  const startLabel = partEdit ? 'Save part' : 'Start';
+  const title = partEdit ? `Part ${partEdit.index + 1} · ${modeTitle(mode)}` : modeTitle(mode);
+  // A For Time part before the last needs a cap, or the parts after it never start.
+  const capRequired = mode === 'forTime' && partEdit !== null && partEdit.index < partEdit.total - 1;
+  // Lead-in is the row that links Down to Start. A part has no lead-in, so the
+  // last control of that mode takes the link instead.
+  const exitField = partEdit ? partEditorExitField(mode) : null;
 
   const loadPreset = useCallback((preset: SavedPreset) => {
     setLeadInSeconds(preset.config.leadInSeconds);
@@ -133,10 +173,11 @@ function SetupForm({
     };
   }, [loadPreset, mode, presetId]);
 
+  const capActive = capOn || capRequired;
   const config = normalizeConfig({
     mode,
     leadInSeconds,
-    workSeconds: mode === 'forTime' && !capOn ? 0 : workSeconds,
+    workSeconds: mode === 'forTime' && !capActive ? 0 : workSeconds,
     restSeconds,
     rounds,
     warningSeconds: mode === 'intervals' ? warningSeconds : 0,
@@ -170,6 +211,7 @@ function SetupForm({
     <ChipRow
       centered={tv}
       accent={accent}
+      exit={exitField === 'warning'}
       options={[0, 10, 30].map((seconds) => ({
         label: seconds === 0 ? 'Off' : `${seconds}s`,
         selected: warningSeconds === seconds,
@@ -210,10 +252,14 @@ function SetupForm({
           <ProductMark variant="kicker" color={chrome.text} />
         </View>
         <View style={[styles.tvBody, { paddingBottom: frame.vertical, gap: metrics.rowGap }]}>
-          <Text testID="screen-setup" style={[styles.title, styles.titleCenter, { fontSize: titleSize, lineHeight: titleSize + 6 }]}>{modeTitle(mode)}</Text>
+          <Text testID="screen-setup" style={[styles.title, styles.titleCenter, { fontSize: titleSize, lineHeight: titleSize + 6 }]}>{title}</Text>
           <Text style={[styles.summary, styles.summaryTv, styles.titleCenter]}>{summary}</Text>
           <View style={[styles.tvForm, { width: formWidth, gap: metrics.rowGap }]}>
-            {mode === 'forTime' ? (
+            {capRequired ? (
+              <Text style={[styles.summary, styles.summaryTv, styles.titleCenter]} testID="part-cap-required">
+                A part before another part needs a cap.
+              </Text>
+            ) : mode === 'forTime' ? (
               <TvToggle
                 preferred
                 label="Time cap"
@@ -224,8 +270,17 @@ function SetupForm({
                 accent={accent}
               />
             ) : null}
-            {mode === 'forTime' && capOn ? (
-              <TimeField compact label="Cap" seconds={workSeconds} onChange={setWorkSeconds} testID="cap" accent={accent} />
+            {mode === 'forTime' && capActive ? (
+              <TimeField
+                compact
+                preferred={capRequired}
+                exit={exitField === 'cap'}
+                label="Cap"
+                seconds={workSeconds}
+                onChange={setWorkSeconds}
+                testID="cap"
+                accent={accent}
+              />
             ) : null}
             {mode === 'amrap' ? (
               <>
@@ -240,7 +295,15 @@ function SetupForm({
                     testID: `amrap-${minutes}`,
                   }))}
                 />
-                <TimeField compact label="Time" seconds={workSeconds} onChange={setWorkSeconds} testID="amrap" accent={accent} />
+                <TimeField
+                  compact
+                  exit={exitField === 'time'}
+                  label="Time"
+                  seconds={workSeconds}
+                  onChange={setWorkSeconds}
+                  testID="amrap"
+                  accent={accent}
+                />
               </>
             ) : null}
             {mode === 'emom' ? (
@@ -295,6 +358,7 @@ function SetupForm({
                 suffix="rds"
                 testID="rounds"
                 accent={accent}
+                exit={exitField === 'rounds'}
                 onChange={(value) => {
                   editInterval();
                   setRounds(value);
@@ -302,19 +366,21 @@ function SetupForm({
               />
             ) : null}
             {intervalWarning}
-            <TimeField
-              compact
-              exit
-              label="Lead-in"
-              seconds={leadInSeconds}
-              onChange={(value) => setLeadInSeconds(Math.min(600, value))}
-              testID="lead-in"
-              accent={accent}
-            />
+            {partEdit ? null : (
+              <TimeField
+                compact
+                exit
+                label="Lead-in"
+                seconds={leadInSeconds}
+                onChange={(value) => setLeadInSeconds(Math.min(600, value))}
+                testID="lead-in"
+                accent={accent}
+              />
+            )}
           </View>
           <View style={styles.tvShelf}>{shelf}</View>
           <View style={styles.footer}>
-            <TvLinkedStart roomy testID="start-timer" label="Start" color={accent} onPress={() => onStart(config, runLabel)} />
+            <TvLinkedStart roomy testID="start-timer" label={startLabel} color={accent} onPress={() => onStart(config, runLabel)} />
           </View>
         </View>
       </View>
@@ -343,7 +409,9 @@ function SetupForm({
         contentContainerStyle={[styles.content, tv ? styles.contentTv : readableColumn]}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={[styles.title, tv && styles.titleTv]}>{modeTitle(mode)}</Text>
+        <Text style={[styles.title, tv && styles.titleTv]} testID={partEdit ? 'screen-setup-part' : undefined}>
+          {title}
+        </Text>
         <Text style={[styles.summary, tv && styles.summaryTv]}>{summary}</Text>
         <PresetShelf
           mode={mode}
@@ -357,7 +425,11 @@ function SetupForm({
             setRunLabel(modeTitle(mode));
           }}
         />
-        {mode === 'forTime' ? (
+        {capRequired ? (
+          <Text style={styles.switchHelp} testID="part-cap-required">
+            A part before another part needs a cap.
+          </Text>
+        ) : mode === 'forTime' ? (
           Platform.isTV ? (
             <TvToggle
               label="Time cap"
@@ -383,7 +455,7 @@ function SetupForm({
             </View>
           )
         ) : null}
-        {mode === 'forTime' && capOn ? (
+        {mode === 'forTime' && capActive ? (
           <TimeField label="Cap" seconds={workSeconds} onChange={setWorkSeconds} testID="cap" accent={accent} />
         ) : null}
         {mode === 'amrap' ? (
@@ -460,16 +532,18 @@ function SetupForm({
           </View>
         ) : null}
         {intervalWarning}
-        <TimeField
-          label="Lead-in"
-          seconds={leadInSeconds}
-          onChange={(value) => setLeadInSeconds(Math.min(600, value))}
-          testID="lead-in"
-          accent={accent}
-        />
+        {partEdit ? null : (
+          <TimeField
+            label="Lead-in"
+            seconds={leadInSeconds}
+            onChange={(value) => setLeadInSeconds(Math.min(600, value))}
+            testID="lead-in"
+            accent={accent}
+          />
+        )}
       </ScrollView>
       <View style={[styles.footer, !tv && readableColumn]}>
-        <BigButton testID="start-timer" label="Start" color={accent} onPress={() => onStart(config, runLabel)} />
+        <BigButton testID="start-timer" label={startLabel} color={accent} onPress={() => onStart(config, runLabel)} />
       </View>
     </SafeAreaView>
   );
@@ -480,12 +554,17 @@ function ChipRow({
   accent,
   centered = false,
   preferred = false,
+  exit = false,
 }: {
   accent: string;
   options: { label: string; selected: boolean; onPress: () => void; testID: string }[];
   centered?: boolean;
   preferred?: boolean;
+  /** TV only. Down from this row moves to Start, and Up from Start returns to the first chip. */
+  exit?: boolean;
 }) {
+  const setup = useTvSetupFocus();
+  const down = exit ? setup?.startHost ?? setup?.down ?? null : undefined;
   return (
     <View style={[styles.chips, centered && styles.chipsCentered]}>
       {options.map((option, index) => (
@@ -497,6 +576,14 @@ function ChipRow({
           color={accent}
           testID={option.testID}
           preferred={preferred && index === 0}
+          focusDown={down}
+          onHost={
+            exit && index === 0
+              ? (node) => {
+                  setup?.setExitHosts(node ? [node] : []);
+                }
+              : undefined
+          }
         />
       ))}
     </View>
