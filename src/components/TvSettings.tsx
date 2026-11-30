@@ -1062,8 +1062,8 @@ const styles = StyleSheet.create({
   },
   remoteRow: { flexDirection: 'row', alignItems: 'stretch' },
   remoteButton: { flex: 1 },
-  /** Sits on the Remote row's right edge and redirects into the pairing controls. */
-  remoteEntry: { width: 12 },
+  /** Sits on the Remote row's right edge, into the sidebar padding, and redirects into the pairing controls. */
+  remoteEntry: { width: 20, marginRight: -16 },
   detail: { flex: 1, minWidth: 0 },
   detailBody: { flex: 1, minWidth: 0 },
   detailScroll: { flex: 1, alignSelf: 'stretch', minWidth: 0 },

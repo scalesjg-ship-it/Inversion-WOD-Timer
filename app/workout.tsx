@@ -313,8 +313,13 @@ export default function WorkoutScreen() {
         ) : null}
       </ScrollView>
       <View style={[styles.footer, !tv && readableColumn]}>
+        {tv && tags.start != null ? (
+          // The same hop, outside the scroller, in case the in-scroll strip is clipped.
+          <Guide destinations={[tags.start]} style={styles.focusBridge} collapsable={false} />
+        ) : null}
         {tv && tags['lead-0'] != null ? (
           // Up from Start enters this strip and returns to the lead-in row.
+          // It sits against Start so Down from the chips hits the Start guide first.
           <Guide destinations={[tags['lead-0']]} style={styles.focusBridge} collapsable={false} />
         ) : null}
         <FocusStart
@@ -530,7 +535,7 @@ const styles = StyleSheet.create({
   restRow: { gap: 6, paddingLeft: 12, borderLeftWidth: 2, borderLeftColor: chrome.line, marginLeft: 8 },
   restLabel: { color: chrome.text, fontFamily: 'OswaldMedium' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  /** Invisible focus strip between the lead-in row and Start. */
-  focusBridge: { alignSelf: 'stretch', height: 8 },
+  /** Invisible focus strip between the lead-in row and Start. Tall enough for tvOS to treat it as a target. */
+  focusBridge: { alignSelf: 'stretch', height: 28 },
   footer: { paddingVertical: 12, width: '100%' },
 });
