@@ -31,8 +31,16 @@ function groupCues(state: EngineState, options?: CueScheduleOptions): CueGroup[]
   return groups;
 }
 
+/**
+ * Pending local notifications the app keeps at once. iOS allows 64 per app;
+ * the margin leaves room for the system. A long multi-part workout has more
+ * cues than this, so the plan is rescheduled as the workout goes on.
+ */
+export const PENDING_NOTIFICATION_LIMIT = 60;
+
 function primarySound(sounds: SoundName[]): SoundName {
   if (sounds.includes('bell')) return 'bell';
+  if (sounds.includes('part')) return 'part';
   if (sounds.includes('start')) return 'start';
   if (sounds.includes('warning')) return 'warning';
   if (sounds.includes('three')) return 'three';
@@ -43,13 +51,17 @@ function primarySound(sounds: SoundName[]): SoundName {
 
 function titleFor(sound: SoundName, cues: Cue[], config: TimerConfig): string {
   if (cues.some((cue) => cue.type === 'finished')) return 'Done';
+  const part = cues.find((cue): cue is Extract<Cue, { type: 'part' }> => cue.type === 'part');
+  if (part) return `Part ${part.part + 1}: ${part.name}`;
   switch (sound) {
+    case 'part':
+      return 'Next part';
     case 'tick':
       return cues.some((cue) => cue.type === 'phase' && cue.phase === 'leadIn')
         ? 'Get ready'
         : 'Countdown';
     case 'warning':
-      return `${config.warningSeconds}s warning`;
+      return warningTitle(cues, config);
     case 'start':
       return 'Go';
     case 'bell':
@@ -65,6 +77,12 @@ function titleFor(sound: SoundName, cues: Cue[], config: TimerConfig): string {
       return exhaustive;
     }
   }
+}
+
+/** A multi-part workout has no warning of its own; each part may have one. */
+function warningTitle(cues: Cue[], config: TimerConfig): string {
+  if (config.mode !== 'multi') return `${config.warningSeconds}s warning`;
+  return cues.some((cue) => cue.type === 'warning') ? 'Warning' : 'Countdown';
 }
 
 export function notificationPlan(
@@ -87,7 +105,10 @@ export function notificationPlan(
   return items;
 }
 
-/** Upcoming cues only, capped for the platform pending-notification limit. */
+/**
+ * Upcoming cues only, nearest first, capped for the platform pending-notification
+ * limit. Across a multi-part workout the cap counts every part together.
+ */
 export function selectUpcoming(
   plan: NotificationPlanItem[],
   state: EngineState,
@@ -106,4 +127,22 @@ export function selectUpcoming(
     if (upcoming.length >= limit) break;
   }
   return upcoming;
+}
+
+/**
+ * When the cap cut the plan short, the timer time at which to schedule again:
+ * once half of the scheduled cues have played, so the phone always holds the
+ * next stretch of the workout if it locks. Null when every remaining cue fits.
+ */
+export function nextResyncElapsedMs(
+  plan: NotificationPlanItem[],
+  state: EngineState,
+  nowMs: number,
+  limit: number,
+): number | null {
+  if (state.status !== 'running' || limit < 2) return null;
+  const elapsed = elapsedMs(state, nowMs);
+  const upcoming = plan.filter((item) => item.atElapsedMs > elapsed + 400);
+  if (upcoming.length <= limit) return null;
+  return upcoming[Math.floor(limit / 2)]?.atElapsedMs ?? null;
 }

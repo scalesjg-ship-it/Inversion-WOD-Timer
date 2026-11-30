@@ -1,6 +1,6 @@
 import { normalizeConfig } from './engine';
 import { formatSeconds } from './format';
-import type { TimerConfig, TimerMode } from './types';
+import type { TimerConfig, TimerMode, WorkoutPart } from './types';
 
 /** Saved timer setup. `mode` matches `config.mode`. */
 export interface SavedPreset {
@@ -18,7 +18,7 @@ export type PresetResult = { ok: true; preset: SavedPreset } | { ok: false; reas
 export const PRESET_STORAGE_KEY = 'americana.presets.v1';
 export const PRESET_DOCUMENT_VERSION = 2;
 
-const TIMER_MODES: readonly TimerMode[] = ['forTime', 'amrap', 'emom', 'intervals', 'countdown'];
+const TIMER_MODES: readonly TimerMode[] = ['forTime', 'amrap', 'emom', 'intervals', 'countdown', 'multi'];
 
 const NAME_MAX = 48;
 
@@ -66,11 +66,19 @@ export function suggestPresetName(config: TimerConfig): string {
       return `Intervals ${formatSeconds(normalized.workSeconds)}/${formatSeconds(normalized.restSeconds)} × ${normalized.rounds}`;
     case 'countdown':
       return `Countdown ${formatSeconds(normalized.workSeconds)}`;
+    case 'multi': {
+      const names = (normalized.parts ?? []).map((part) => part.name);
+      return clipName(names.join(' + ') || 'Workout');
+    }
     default: {
       const exhaustive: never = normalized.mode;
       return exhaustive;
     }
   }
+}
+
+function clipName(name: string): string {
+  return name.length <= NAME_MAX ? name : `${name.slice(0, NAME_MAX - 1).trimEnd()}…`;
 }
 
 export function presetSummary(config: TimerConfig): string {
@@ -91,6 +99,15 @@ export function presetSummary(config: TimerConfig): string {
     }
     case 'countdown':
       return `${lead} · ${formatSeconds(normalized.workSeconds)}`;
+    case 'multi': {
+      // "10s lead-in · AMRAP 12:00, rest 02:00, EMOM 10 × 01:00, Tabata"
+      const steps: string[] = [];
+      for (const part of normalized.parts ?? []) {
+        steps.push(part.name);
+        if (part.restAfterSeconds > 0) steps.push(`rest ${formatSeconds(part.restAfterSeconds)}`);
+      }
+      return `${lead} · ${steps.join(', ')}`;
+    }
     default: {
       const exhaustive: never = normalized.mode;
       return exhaustive;
@@ -143,20 +160,50 @@ function configFromParts(
   return normalizeConfig({ mode, ...fields });
 }
 
+function configFields(value: Record<string, unknown>) {
+  return {
+    leadInSeconds: numberField(value.leadInSeconds) ?? 0,
+    workSeconds: numberField(value.workSeconds) ?? 0,
+    restSeconds: numberField(value.restSeconds) ?? 0,
+    rounds: numberField(value.rounds) ?? 1,
+    warningSeconds: numberField(value.warningSeconds) ?? 0,
+    warningMarksSeconds: numberArray(value.warningMarksSeconds),
+  };
+}
+
+/**
+ * Parts of a saved multi-part workout. A part must be a single-mode config;
+ * a broken list drops the preset rather than guessing at a workout.
+ */
+function savedParts(value: unknown): WorkoutPart[] | null {
+  if (!Array.isArray(value) || value.length === 0) return null;
+  const parts: WorkoutPart[] = [];
+  for (const item of value) {
+    if (!isRecord(item) || !isRecord(item.config)) return null;
+    const mode = canonicalMode(item.config.mode);
+    if (!mode || mode === 'multi') return null;
+    parts.push({
+      name: typeof item.name === 'string' ? item.name : '',
+      config: { mode, ...configFields(item.config) },
+      restAfterSeconds: numberField(item.restAfterSeconds) ?? 0,
+    });
+  }
+  return parts;
+}
+
 function sanitizeSaved(value: unknown, index: number): SavedPreset | null {
   if (!isRecord(value)) return null;
   const mode = canonicalMode(value.mode);
   if (!mode || typeof value.id !== 'string' || value.id.length === 0 || typeof value.name !== 'string') return null;
   const name = normalizePresetName(value.name);
   if (!name || !isRecord(value.config) || canonicalMode(value.config.mode) !== mode) return null;
-  const config = configFromParts(mode, {
-    leadInSeconds: numberField(value.config.leadInSeconds) ?? 0,
-    workSeconds: numberField(value.config.workSeconds) ?? 0,
-    restSeconds: numberField(value.config.restSeconds) ?? 0,
-    rounds: numberField(value.config.rounds) ?? 1,
-    warningSeconds: numberField(value.config.warningSeconds) ?? 0,
-    warningMarksSeconds: numberArray(value.config.warningMarksSeconds),
-  });
+  let parts: WorkoutPart[] | undefined;
+  if (mode === 'multi') {
+    const read = savedParts(value.config.parts);
+    if (!read) return null;
+    parts = read;
+  }
+  const config = normalizeConfig({ mode, ...configFields(value.config), ...(parts ? { parts } : {}) });
   const updatedAt =
     typeof value.updatedAt === 'number' && Number.isFinite(value.updatedAt) ? value.updatedAt : (index + 1) * 1000;
   return { id: value.id, name, mode: config.mode, config, updatedAt };

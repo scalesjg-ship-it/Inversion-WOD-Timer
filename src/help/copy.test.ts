@@ -111,7 +111,7 @@ describe('help copy', () => {
     const ids = [...helpSections('appletv').map((section) => section.id), 'help-version'];
     const links = helpNeighbors(ids);
     expect(links[0]).toEqual({ id: 'help-watch', up: null, down: 'help-remote' });
-    expect(links[links.length - 1]).toEqual({ id: 'help-version', up: 'help-mode-countdown', down: 'help-version' });
+    expect(links[links.length - 1]).toEqual({ id: 'help-version', up: 'help-mode-multi', down: 'help-version' });
     let cursor = links[0]?.id;
     const seen: string[] = [];
     while (cursor && !seen.includes(cursor)) {

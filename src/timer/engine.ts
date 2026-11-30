@@ -1,21 +1,35 @@
 import { COUNTDOWN_MAX_SECONDS, FINAL_BEEP_SECONDS, sanitizeWarningMarks } from './countdown';
+import { formatSeconds } from './format';
 import type {
   Cue,
   CueScheduleOptions,
   EngineState,
+  PartMode,
   Segment,
   SoundName,
   TimedCue,
   TimerConfig,
   TimerSnapshot,
   VoiceCount,
+  WorkoutPart,
 } from './types';
 
 export type { Cue, CueScheduleOptions, EngineState, Segment, SoundName, TimedCue, TimerConfig, TimerSnapshot };
-export type { Phase, TimerMode } from './types';
+export type { PartMode, Phase, TimerMode, WorkoutPart } from './types';
 
 const MAX_ROUNDS = 99;
 const MAX_LEAD_IN_SECONDS = 600;
+
+/** Parts in one workout. */
+export const MAX_PARTS = 10;
+/** Rest between two parts. */
+export const MAX_PART_REST_SECONDS = 60 * 60;
+/**
+ * A For Time part needs a cap unless it is the last part, or the parts after
+ * it could never start. Finish still ends it early.
+ */
+export const DEFAULT_PART_CAP_SECONDS = 20 * 60;
+export const PART_NAME_MAX = 40;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -26,9 +40,81 @@ function safeInt(value: number, fallback: number): number {
   return Math.round(value);
 }
 
+/** A plain name for a part when nobody typed one. */
+export function defaultPartName(config: TimerConfig): string {
+  const length = formatSeconds(config.workSeconds);
+  switch (config.mode) {
+    case 'forTime':
+      return config.workSeconds > 0 ? `For Time, cap ${length}` : 'For Time';
+    case 'amrap':
+      return `AMRAP ${length}`;
+    case 'emom':
+      return `EMOM ${config.rounds} × ${length}`;
+    case 'intervals':
+      return `${config.rounds} × ${length} on / ${formatSeconds(config.restSeconds)} off`;
+    case 'countdown':
+      return `Countdown ${length}`;
+    case 'multi':
+      return 'Workout';
+    default: {
+      const exhaustive: never = config.mode;
+      return exhaustive;
+    }
+  }
+}
+
+export function cleanPartName(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  return value.replace(/\s+/g, ' ').trim().slice(0, PART_NAME_MAX);
+}
+
+function isPartMode(mode: unknown): mode is PartMode {
+  return mode === 'forTime' || mode === 'amrap' || mode === 'emom' || mode === 'intervals' || mode === 'countdown';
+}
+
+/**
+ * Parts are single-mode configs with no lead-in of their own. The last part
+ * never has a rest after it, and a For Time part before the last gets a cap.
+ */
+function normalizeParts(input: readonly WorkoutPart[] | undefined): WorkoutPart[] {
+  const raw = (input ?? [])
+    .filter((part) => part && typeof part === 'object' && part.config && isPartMode(part.config.mode))
+    .slice(0, MAX_PARTS);
+  const parts = raw.map((part, index) => {
+    const last = index === raw.length - 1;
+    let config = normalizeConfig({ ...part.config, leadInSeconds: 0, parts: undefined });
+    if (config.mode === 'forTime' && config.workSeconds <= 0 && !last) {
+      config = { ...config, workSeconds: DEFAULT_PART_CAP_SECONDS };
+    }
+    return {
+      name: cleanPartName(part.name) || defaultPartName(config),
+      config,
+      restAfterSeconds: last ? 0 : clamp(safeInt(part.restAfterSeconds, 0), 0, MAX_PART_REST_SECONDS),
+    };
+  });
+  if (parts.length === 0) {
+    const config = normalizeConfig({ mode: 'amrap', leadInSeconds: 0, workSeconds: 12 * 60, restSeconds: 0, rounds: 1, warningSeconds: 0 });
+    parts.push({ name: defaultPartName(config), config, restAfterSeconds: 0 });
+  }
+  return parts;
+}
+
 export function normalizeConfig(input: TimerConfig): TimerConfig {
   const leadInSeconds = clamp(safeInt(input.leadInSeconds, 0), 0, MAX_LEAD_IN_SECONDS);
   const rounds = clamp(safeInt(input.rounds, 1), 1, MAX_ROUNDS);
+
+  if (input.mode === 'multi') {
+    return {
+      mode: 'multi',
+      leadInSeconds,
+      workSeconds: 0,
+      restSeconds: 0,
+      rounds: 1,
+      warningSeconds: 0,
+      warningMarksSeconds: [],
+      parts: normalizeParts(input.parts),
+    };
+  }
 
   if (input.mode === 'forTime') {
     return {
@@ -80,6 +166,21 @@ export function buildSegments(config: TimerConfig): Segment[] {
       durationMs: config.leadInSeconds * 1000,
       round: 0,
     });
+  }
+
+  if (config.mode === 'multi') {
+    // One lead-in for the whole workout, then each part's own segments, then
+    // the rest between parts. Nothing follows the last part.
+    const parts = config.parts ?? [];
+    parts.forEach((part, index) => {
+      for (const segment of buildSegments({ ...part.config, leadInSeconds: 0 })) {
+        segments.push({ ...segment, part: index });
+      }
+      if (index < parts.length - 1 && part.restAfterSeconds > 0) {
+        segments.push({ phase: 'rest', durationMs: part.restAfterSeconds * 1000, round: 0, part: index, between: true });
+      }
+    });
+    return segments;
   }
 
   if (config.mode === 'forTime' && config.workSeconds <= 0) {
@@ -172,11 +273,19 @@ export function cueTimeline(state: EngineState, options?: CueScheduleOptions): T
   const voice = options?.voiceCountdown === true;
   let cursor = 0;
 
+  let announcedPart = 0;
   for (const segment of state.segments) {
     cues.push({
       atElapsedMs: cursor,
       cue: { type: 'phase', phase: segment.phase, round: segment.round },
     });
+
+    // A new part (the second onward) is announced on its own, apart from a round change.
+    if (segment.part != null && !segment.between && segment.part > announcedPart) {
+      announcedPart = segment.part;
+      const name = state.config.parts?.[segment.part]?.name ?? `Part ${segment.part + 1}`;
+      cues.push({ atElapsedMs: cursor, cue: { type: 'part', part: segment.part, name } });
+    }
 
     if (segment.phase === 'leadIn' && !voice) {
       for (const remainingMs of [3000, 2000, 1000]) {
@@ -260,27 +369,54 @@ function warningIsActive(segment: Segment, elapsedInPhaseMs: number, remainingIn
   return remainingInPhaseMs <= windowMs && remainingInPhaseMs > 0;
 }
 
+/**
+ * The config that drives a segment. For a multi-part workout that is the
+ * segment's part; the workout lead-in belongs to the first part. A
+ * single-mode timer is its own config.
+ */
+export function configForPart(config: TimerConfig, part: number | undefined): TimerConfig {
+  if (config.mode !== 'multi') return config;
+  const parts = config.parts ?? [];
+  return parts[Math.min(Math.max(part ?? 0, 0), Math.max(parts.length - 1, 0))]?.config ?? config;
+}
+
+/** Multi-part fields for a snapshot. A single-mode snapshot gets none, so it keeps exactly today's shape. */
+function partFields(config: TimerConfig, part: number, betweenParts: boolean): Partial<TimerSnapshot> {
+  if (config.mode !== 'multi') return {};
+  const parts = config.parts ?? [];
+  const index = Math.min(Math.max(part, 0), Math.max(parts.length - 1, 0));
+  return {
+    part: index,
+    totalParts: parts.length,
+    partName: parts[index]?.name ?? '',
+    nextPartName: parts[index + 1]?.name ?? null,
+    betweenParts,
+  };
+}
+
+function lastPartIndex(config: TimerConfig): number {
+  return config.mode === 'multi' ? Math.max(0, (config.parts?.length ?? 1) - 1) : 0;
+}
+
 export function snapshotFromElapsed(state: EngineState, elapsed: number): TimerSnapshot {
   const total = totalDurationMs(state.segments);
-  const shell = {
-    totalRounds: state.config.rounds,
+  const finishedConfig = configForPart(state.config, lastPartIndex(state.config));
+  const finished = (): TimerSnapshot => ({
+    totalRounds: finishedConfig.rounds,
     running: false,
     paused: false,
-  };
+    phase: 'finished',
+    round: finishedConfig.rounds,
+    displayMs: finishedDisplayMs(finishedConfig),
+    remainingInPhaseMs: 0,
+    elapsedInPhaseMs: 0,
+    warningActive: false,
+    totalElapsedMs: Number.isFinite(total) ? total : elapsed,
+    segmentIndex: state.segments.length,
+    ...partFields(state.config, lastPartIndex(state.config), false),
+  });
 
-  if (elapsed >= total) {
-    return {
-      ...shell,
-      phase: 'finished',
-      round: state.config.rounds,
-      displayMs: finishedDisplayMs(state.config),
-      remainingInPhaseMs: 0,
-      elapsedInPhaseMs: 0,
-      warningActive: false,
-      totalElapsedMs: Number.isFinite(total) ? total : elapsed,
-      segmentIndex: state.segments.length,
-    };
-  }
+  if (elapsed >= total) return finished();
 
   let cursor = 0;
   for (let index = 0; index < state.segments.length; index += 1) {
@@ -288,14 +424,17 @@ export function snapshotFromElapsed(state: EngineState, elapsed: number): TimerS
     if (!segment) continue;
     const end = cursor + segment.durationMs;
     if (elapsed < end || !Number.isFinite(segment.durationMs)) {
+      const segmentConfig = configForPart(state.config, segment.part);
       const elapsedInPhaseMs = Math.max(0, elapsed - cursor);
       const remainingInPhaseMs = Number.isFinite(segment.durationMs)
         ? Math.max(0, segment.durationMs - elapsedInPhaseMs)
         : Number.POSITIVE_INFINITY;
-      const countUp = state.config.mode === 'forTime' && segment.phase === 'work';
+      const countUp = segmentConfig.mode === 'forTime' && segment.phase === 'work';
       const warningActive = warningIsActive(segment, elapsedInPhaseMs, remainingInPhaseMs);
       return {
-        ...shell,
+        totalRounds: segmentConfig.rounds,
+        running: false,
+        paused: false,
         phase: segment.phase,
         round: segment.round,
         displayMs: countUp ? elapsedInPhaseMs : remainingInPhaseMs,
@@ -304,30 +443,22 @@ export function snapshotFromElapsed(state: EngineState, elapsed: number): TimerS
         warningActive,
         totalElapsedMs: elapsed,
         segmentIndex: index,
+        ...partFields(state.config, segment.part ?? 0, segment.between === true),
       };
     }
     cursor = end;
   }
 
-  return {
-    ...shell,
-    phase: 'finished',
-    round: state.config.rounds,
-    displayMs: finishedDisplayMs(state.config),
-    remainingInPhaseMs: 0,
-    elapsedInPhaseMs: 0,
-    warningActive: false,
-    totalElapsedMs: Number.isFinite(total) ? total : elapsed,
-    segmentIndex: state.segments.length,
-  };
+  return finished();
 }
 
 function idleSnapshot(state: EngineState): TimerSnapshot {
-  const previewMs = state.config.mode === 'forTime' ? 0 : state.config.workSeconds * 1000;
+  const first = configForPart(state.config, 0);
+  const previewMs = first.mode === 'forTime' ? 0 : first.workSeconds * 1000;
   return {
     phase: 'idle',
     round: 0,
-    totalRounds: state.config.rounds,
+    totalRounds: first.rounds,
     displayMs: previewMs,
     remainingInPhaseMs: previewMs,
     elapsedInPhaseMs: 0,
@@ -336,6 +467,7 @@ function idleSnapshot(state: EngineState): TimerSnapshot {
     paused: false,
     totalElapsedMs: 0,
     segmentIndex: -1,
+    ...partFields(state.config, 0, false),
   };
 }
 
@@ -397,9 +529,38 @@ export function pause(state: EngineState, nowMs: number): EngineState {
   };
 }
 
+/**
+ * Multi-part: when the clock is in the work of a For Time part that is not
+ * the last part, the timer time where that part's work ends. Null otherwise.
+ */
+export function partFinishTarget(state: EngineState, elapsed: number): number | null {
+  if (state.config.mode !== 'multi') return null;
+  const last = lastPartIndex(state.config);
+  let cursor = 0;
+  for (const segment of state.segments) {
+    const end = cursor + segment.durationMs;
+    if (elapsed < end) {
+      if (segment.phase !== 'work' || segment.part == null || segment.part >= last) return null;
+      if (configForPart(state.config, segment.part).mode !== 'forTime') return null;
+      return Number.isFinite(end) ? end : null;
+    }
+    if (!Number.isFinite(segment.durationMs)) return null;
+    cursor = end;
+  }
+  return null;
+}
+
+/**
+ * Finish. On a single-mode timer (and the last part of a workout) it records
+ * the result and stops. In a For Time part before the last, the athlete is
+ * done early: the clock moves on to whatever follows that part and keeps the
+ * state it was in (running or paused).
+ */
 export function complete(state: EngineState, nowMs: number): EngineState {
   if (state.status !== 'running' && state.status !== 'paused') return state;
   const elapsed = state.status === 'paused' ? state.elapsedBeforeRunMs : elapsedMs(state, nowMs);
+  const next = partFinishTarget(state, elapsed);
+  if (next != null) return jumpToElapsed(state, next, nowMs);
   return markFinished(state, elapsed, true);
 }
 
@@ -488,9 +649,14 @@ function soundForVoice(count: VoiceCount): SoundName {
   }
 }
 
+/**
+ * The part chime replaces the start horn (or the bell) at a part change, so a
+ * new part never sounds like a new round. The final horn still wins.
+ */
 export function soundsForCues(cues: Cue[]): SoundName[] {
   if (cues.length === 0) return [];
   const hasFinished = cues.some((cue) => cue.type === 'finished');
+  const hasPart = cues.some((cue) => cue.type === 'part');
   const hasWarning = cues.some((cue) => cue.type === 'warning');
   const hasTick = cues.some((cue) => cue.type === 'tick');
   const hasLead = cues.some((cue) => cue.type === 'phase' && cue.phase === 'leadIn');
@@ -510,6 +676,10 @@ export function soundsForCues(cues: Cue[]): SoundName[] {
   if (hasWarning) sounds.push('warning');
   if (hasFinished) {
     sounds.push('bell');
+    return sounds;
+  }
+  if (hasPart) {
+    sounds.push('part');
     return sounds;
   }
   if (hasRoundEnd && hasWork && !hasRest) {

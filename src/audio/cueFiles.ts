@@ -8,6 +8,7 @@ export const CUE_SOUND_FILE: Record<SoundName, string> = {
   three: 'three.wav',
   two: 'two.wav',
   one: 'one.wav',
+  part: 'part.wav',
 };
 
 export function isVoiceSound(sound: SoundName): boolean {
@@ -20,6 +21,7 @@ export function isVoiceSound(sound: SoundName): boolean {
     case 'warning':
     case 'start':
     case 'bell':
+    case 'part':
       return false;
     default: {
       const unexpected: never = sound;

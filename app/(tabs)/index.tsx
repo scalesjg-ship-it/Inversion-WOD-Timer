@@ -45,6 +45,10 @@ const MODES: { mode: TimerMode; detail: string }[] = [
     mode: 'countdown',
     detail: 'Any length, with warning beeps. Save it with your other presets.',
   },
+  {
+    mode: 'multi',
+    detail: 'Parts back to back, like AMRAP 12, rest, EMOM, then Tabata.',
+  },
 ];
 
 export default function WodScreen() {
@@ -321,6 +325,9 @@ function openPreset(preset: SavedPreset) {
     case 'intervals':
       router.push({ pathname: '/setup', params: { mode: preset.mode, presetId: preset.id } });
       return;
+    case 'multi':
+      router.push({ pathname: '/workout', params: { presetId: preset.id } });
+      return;
     default: {
       const exhaustive: never = preset.mode;
       return exhaustive;
@@ -440,6 +447,10 @@ function ModeCard({
       onPress={() => {
         if (item.mode === 'countdown') {
           router.push('/countdown');
+          return;
+        }
+        if (item.mode === 'multi') {
+          router.push('/workout');
           return;
         }
         router.push({ pathname: '/setup', params: { mode: item.mode } });

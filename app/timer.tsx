@@ -16,7 +16,14 @@ import { usePreferences } from '@/src/preferences/PreferencesProvider';
 import { useTimerSession } from '@/src/session/TimerSession';
 import { chrome } from '@/src/theme/chrome';
 import { TRANSPORT_MAX_WIDTH, centeredInset } from '@/src/theme/layout';
-import { formatSnapshot, phaseLabel, roundLabel } from '@/src/timer/labels';
+import {
+  activeMode,
+  formatSnapshot,
+  nextPartLabel,
+  partLabel,
+  roundLabel,
+  snapshotPhaseLabel,
+} from '@/src/timer/labels';
 import { useTimer } from '@/src/timer/useTimer';
 import type { Phase } from '@/src/timer/types';
 import { clockStatusHint } from '@/src/tv/copy';
@@ -110,6 +117,12 @@ function TimerScreen() {
   const phaseColor = phaseInk(timer.snapshot.phase, branding, timer.snapshot.warningActive);
   const digits = palette.digits;
   const clockText = formatSnapshot(timer.snapshot, config);
+  // Multi-part: the clock follows the current part's mode, and the meta lines
+  // say which part this is and what comes next.
+  const clockMode = activeMode(timer.snapshot, config);
+  const phaseWord = snapshotPhaseLabel(timer.snapshot, config);
+  const partLine = partLabel(timer.snapshot);
+  const nextLine = nextPartLabel(timer.snapshot);
   const side = Math.max(safe.left, safe.right, 16);
   const clockChrome = tvClockChrome(height, Boolean(branding.logoUri));
   const brandHeight = tv ? clockChrome.logo + (clockChrome.logo > 0 ? 8 : 0) + clockChrome.name + 16 : 0;
@@ -315,7 +328,7 @@ function TimerScreen() {
 
   useRemoteCommands(
     {
-      mode: config.mode,
+      mode: clockMode,
       controlsVisible,
       confirmOpen: confirmKind !== null,
       stableControls: tv,
@@ -396,7 +409,8 @@ function TimerScreen() {
     phase: timer.snapshot.phase,
     running: timer.snapshot.running,
     paused: timer.snapshot.paused,
-    mode: config.mode,
+    mode: clockMode,
+    morePartsAfter: timer.snapshot.nextPartName != null,
   });
   const transportRoles = transport.map((button) => button.role);
   const appleFrame = appleTv
@@ -411,7 +425,9 @@ function TimerScreen() {
         paused: timer.snapshot.paused,
       })
     : null;
-  const metaReserve = appleFrame ? appleFrame.metaBlock : 150;
+  // Multi-part adds "Part 2 of 3" and "Next: …" under the clock.
+  const partReserve = partLine ? (tv ? Math.round((46 + 36) * typeScale) : 43) : 0;
+  const metaReserve = (appleFrame ? appleFrame.metaBlock : 150) + (tv ? partReserve : 0);
   const clock = fitClock({
     text: clockText,
     screenWidth: faceReady ? faceBox.width : width,
@@ -423,7 +439,7 @@ function TimerScreen() {
       ? faceReady
         ? clockChrome.phase + 16 + metaReserve
         : headerBlock + (appleFrame ? appleFrame.faceBottom : safe.bottom) + clockChrome.phase + (appleFrame ? metaReserve + 20 : 170)
-      : safe.top + safe.bottom + 58 + 36 + 96 + (landscape ? 16 : 80),
+      : safe.top + safe.bottom + 58 + 36 + 96 + (landscape ? 16 : 80) + partReserve,
   });
   const labelGap = tv ? 8 : 10 - Math.round(clock.fontSize * 0.22);
 
@@ -545,7 +561,7 @@ function TimerScreen() {
       <View pointerEvents="none" style={[styles.wash, { backgroundColor: phaseColor }]} />
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${phaseLabel(timer.snapshot.phase, config.mode)}, ${clockText}${timer.snapshot.paused ? ', Paused' : ''}`}
+        accessibilityLabel={`${phaseWord}, ${clockText}${partLine ? `, ${partLine}` : ''}${timer.snapshot.paused ? ', Paused' : ''}`}
         testID="timer-face"
         onPress={onClock}
         focusable={false}
@@ -579,7 +595,7 @@ function TimerScreen() {
             minimumFontScale={0.7}
             testID="timer-phase"
           >
-            {phaseLabel(timer.snapshot.phase, config.mode)}
+            {phaseWord}
           </Text>
           <Text
             style={[
@@ -604,6 +620,24 @@ function TimerScreen() {
               {roundLabel(timer.snapshot, config)}
             </Text>
             <Text style={[styles.label, tv && scaleTvStyle(labelTv, typeScale), { color: palette.muted }]}>{label}</Text>
+            {partLine ? (
+              <Text
+                style={[styles.part, tv && scaleTvStyle(partTv, typeScale), { color: palette.text }]}
+                numberOfLines={1}
+                testID="timer-part"
+              >
+                {partLine}
+              </Text>
+            ) : null}
+            {nextLine ? (
+              <Text
+                style={[styles.next, tv && scaleTvStyle(nextTv, typeScale), { color: palette.muted }]}
+                numberOfLines={1}
+                testID="timer-next-part"
+              >
+                {nextLine}
+              </Text>
+            ) : null}
             {timer.snapshot.warningActive ? (
               <Text style={[styles.warning, { color: attention }]} testID="timer-warning">
                 Last {config.warningSeconds} seconds
@@ -851,6 +885,8 @@ function phaseInk(phase: Phase, branding: Branding, warningActive: boolean): str
 const roundTv = { fontSize: 52, lineHeight: 64 };
 const labelTv = { fontSize: 32, lineHeight: 40 };
 const hintTv = { fontSize: 26, lineHeight: 34 };
+const partTv = { fontSize: 36, lineHeight: 46 };
+const nextTv = { fontSize: 28, lineHeight: 36 };
 const backTv = { fontSize: 40 };
 
 const styles = StyleSheet.create({
@@ -1029,6 +1065,23 @@ const styles = StyleSheet.create({
     fontSize: 26,
     lineHeight: 34,
     letterSpacing: 1,
+  },
+  part: {
+    marginTop: 4,
+    textAlign: 'center',
+    alignSelf: 'stretch',
+    fontFamily: 'OswaldMedium',
+    fontSize: 17,
+    lineHeight: 23,
+    letterSpacing: 0.4,
+  },
+  next: {
+    textAlign: 'center',
+    alignSelf: 'stretch',
+    fontFamily: 'OswaldMedium',
+    fontSize: 14,
+    lineHeight: 20,
+    letterSpacing: 0.6,
   },
   hint: {
     marginTop: 4,
