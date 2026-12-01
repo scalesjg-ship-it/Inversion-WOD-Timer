@@ -10,9 +10,11 @@ appId: com.garrettscales.americana
     timeout: 120000
 - tapOn:
     id: "mode-amrap"
+# screen-setup is only on the TV setup layout. The iPad title has no test id.
+# amrap-12 is the 12-minute chip on the phone layout, which is what this capture uses.
 - extendedWaitUntil:
     visible:
-      id: "screen-setup"
+      id: "amrap-12"
     timeout: 20000
 - tapOn:
     id: "amrap-12"
