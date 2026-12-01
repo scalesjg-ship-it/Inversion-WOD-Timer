@@ -755,6 +755,32 @@ class SecretHandlingTests(unittest.TestCase):
             self.assertNotIn("\\n", path.read_text())
 
 
+class ScanTimeoutTests(unittest.TestCase):
+    def test_raises_the_five_second_scan_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / signing.MODULE_SCANNER_RELATIVE
+            path.parent.mkdir(parents=True)
+            path.write_text("before\n" + signing.SCAN_TIMEOUT_CALL + "\nafter\n")
+            signing.raise_expo_module_scan_timeout(root)
+            text = path.read_text()
+            self.assertIn(f"timeout: {signing.SCAN_TIMEOUT_MS}", text)
+            self.assertNotIn("timeout: 5000", text)
+            self.assertIn("before", text)
+            self.assertIn("after", text)
+            signing.raise_expo_module_scan_timeout(root)
+            self.assertEqual(path.read_text(), text)
+
+    def test_refuses_to_archive_when_the_scan_timeout_moved(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / signing.MODULE_SCANNER_RELATIVE
+            path.parent.mkdir(parents=True)
+            path.write_text("timeout: 5000\n")
+            expect_fail(self, "5000 ms", lambda: signing.raise_expo_module_scan_timeout(root))
+            self.assertEqual(path.read_text(), "timeout: 5000\n")
+
+
 class WorkflowContractTests(unittest.TestCase):
     def test_workflow_is_manual_testflight_only(self):
         text = (ROOT / ".github" / "workflows" / "appletv-signed-testflight.yml").read_text()
@@ -796,6 +822,10 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn('"CURRENT_PROJECT_VERSION=$TVOS_BUILD_NUMBER"', text)
         self.assertIn('"MARKETING_VERSION=$MARKETING_VERSION"', text)
         self.assertIn("SOURCE_MARKETING_VERSION", text)
+        self.assertIn("python3 scripts/ci-tvos-signing.py raise-scan-timeout", text)
+        self.assertIn('grep -q "Scanning for @ExpoModule classes didn\'t complete"', text)
+        self.assertIn("Archiving once more so the configure script can scan again.", text)
+        self.assertEqual(text.count("xcodebuild archive"), 1)
         upload = text.split("uses: actions/upload-artifact@v4", 1)[1]
         self.assertIn("artifacts/public-logs/*.log", upload)
         self.assertNotIn(".ipa", upload)
