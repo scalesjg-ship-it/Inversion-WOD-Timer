@@ -38,6 +38,19 @@ BUILD_NUMBER_RE = re.compile(r"^[1-9]\d{0,8}$")
 TVOS_BUILD_ALREADY_UPLOADED = {"1.0.1": 23, "1.0.2": 30}
 FORBIDDEN_MARK = "pushpress"
 TVOS_PLATFORMS = {"tvos", "appletvos", "com.apple.platform.appletvos"}
+# expo-modules-autolinking 58.0.17 gives ExpoModulesMacros scan-modules 5 seconds.
+# A loaded macos-26 runner exceeds that. The configure script then exits, and
+# xcodebuild archive exits 65 with the module classes missing. This is the
+# installed build file, edited on the runner only.
+MODULE_SCANNER_RELATIVE = Path(
+    "node_modules/expo-modules-autolinking/build/platforms/apple/moduleScanner.js"
+)
+SCAN_TIMEOUT_CALL = (
+    "output = await scanner.scanModules(roots, {\n"
+    "            timeout: 5000\n"
+    "        });"
+)
+SCAN_TIMEOUT_MS = 120_000
 UUID_RE = re.compile(
     r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
 )
@@ -63,6 +76,31 @@ def repo_root() -> Path:
 
 def fail(message: str) -> None:
     raise SystemExit(f"::error::{message}")
+
+
+def raise_expo_module_scan_timeout(root: Path) -> Path:
+    """Give the installed Expo module scan longer than 5 seconds.
+
+    Does not change which classes are linked, the signing settings, or the app.
+    A second call is a no-op once the timeout is already raised.
+    """
+    path = root / MODULE_SCANNER_RELATIVE
+    if not path.is_file():
+        fail(f"Expo module scanner is not installed at {path}")
+    text = path.read_text()
+    raised = SCAN_TIMEOUT_CALL.replace("timeout: 5000", f"timeout: {SCAN_TIMEOUT_MS}")
+    if raised in text:
+        print(f"Expo module scan timeout is already {SCAN_TIMEOUT_MS} ms")
+        return path
+    count = text.count(SCAN_TIMEOUT_CALL)
+    if count != 1:
+        fail(
+            "expo-modules-autolinking no longer has one 5000 ms scanModules timeout "
+            f"in {path.name} (found {count}). Refusing to archive with the 5 second scan."
+        )
+    path.write_text(text.replace(SCAN_TIMEOUT_CALL, raised, 1))
+    print(f"Raised Expo module scan timeout from 5000 ms to {SCAN_TIMEOUT_MS} ms")
+    return path
 
 
 WATCH_SERVICE = "Americana-Timer"
@@ -905,6 +943,10 @@ def cmd_prepare_logs(args: argparse.Namespace) -> None:
     prepare_log_artifact(Path(args.source), Path(args.dest), tail_lines=args.tail)
 
 
+def cmd_raise_scan_timeout(args: argparse.Namespace) -> None:
+    raise_expo_module_scan_timeout(Path(args.repo).resolve())
+
+
 def cmd_verify_built_app(args: argparse.Namespace) -> None:
     verify_built_app(Path(args.app), Path(args.repo).resolve(), args.marketing_version)
 
@@ -969,6 +1011,10 @@ def build_parser() -> argparse.ArgumentParser:
     logs.add_argument("--dest", required=True)
     logs.add_argument("--tail", type=int, default=200)
     logs.set_defaults(func=cmd_prepare_logs)
+
+    scan = sub.add_parser("raise-scan-timeout")
+    scan.add_argument("--repo", default=str(repo_root()))
+    scan.set_defaults(func=cmd_raise_scan_timeout)
 
     built = sub.add_parser("verify-built-app")
     built.add_argument("--app", required=True)

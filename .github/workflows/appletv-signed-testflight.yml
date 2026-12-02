@@ -105,6 +105,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Give the Expo module scan time to finish
+        run: python3 scripts/ci-tvos-signing.py raise-scan-timeout
+
       - name: Prebuild the Apple TV app
         run: |
           set -euo pipefail
@@ -174,24 +177,39 @@ jobs:
           # splits a build setting on the first '=', and the sdk condition
           # contains one, so the identity becomes appletvos*]=...
           # The sdk-specific identity is already written in the Xcode project.
+          # raise-scan-timeout lengthens the 5 second ExpoModulesMacros scan.
+          # If that scan still does not finish, the configure script exits and
+          # this archive returns 65. Expo says to build again, which runs the
+          # scan once more. One retry, same signing settings.
           xcodebuild -workspace "$WORKSPACE" -list
-          xcodebuild archive \
-            -workspace "$WORKSPACE" \
-            -scheme "$SCHEME" \
-            -configuration Release \
-            -destination 'generic/platform=tvOS' \
-            -archivePath "$ARCHIVE_PATH" \
-            COMPILER_INDEX_STORE_ENABLE=NO \
-            FORCE_BUNDLING=1 \
-            RCT_NO_LAUNCH_PACKAGER=1 \
-            CODE_SIGN_STYLE=Manual \
-            DEVELOPMENT_TEAM=BNP9QFC679 \
-            "CODE_SIGN_IDENTITY=$CODE_SIGN_IDENTITY" \
-            "PROVISIONING_PROFILE_SPECIFIER=$PROFILE_NAME" \
-            PRODUCT_BUNDLE_IDENTIFIER=com.garrettscales.americana \
-            "CURRENT_PROJECT_VERSION=$TVOS_BUILD_NUMBER" \
-            "MARKETING_VERSION=$MARKETING_VERSION" \
-            | tee artifacts/xcodebuild.log
+          archive_tvos() {
+            rm -rf "$ARCHIVE_PATH"
+            xcodebuild archive \
+              -workspace "$WORKSPACE" \
+              -scheme "$SCHEME" \
+              -configuration Release \
+              -destination 'generic/platform=tvOS' \
+              -archivePath "$ARCHIVE_PATH" \
+              COMPILER_INDEX_STORE_ENABLE=NO \
+              FORCE_BUNDLING=1 \
+              RCT_NO_LAUNCH_PACKAGER=1 \
+              CODE_SIGN_STYLE=Manual \
+              DEVELOPMENT_TEAM=BNP9QFC679 \
+              "CODE_SIGN_IDENTITY=$CODE_SIGN_IDENTITY" \
+              "PROVISIONING_PROFILE_SPECIFIER=$PROFILE_NAME" \
+              PRODUCT_BUNDLE_IDENTIFIER=com.garrettscales.americana \
+              "CURRENT_PROJECT_VERSION=$TVOS_BUILD_NUMBER" \
+              "MARKETING_VERSION=$MARKETING_VERSION" \
+              | tee artifacts/xcodebuild.log
+          }
+          if ! archive_tvos; then
+            if grep -q "Scanning for @ExpoModule classes didn't complete" artifacts/xcodebuild.log; then
+              echo "Expo module scan did not finish. Archiving once more so the configure script can scan again."
+              archive_tvos
+            else
+              exit 1
+            fi
+          fi
 
       - name: Export the App Store IPA
         run: |
