@@ -14,7 +14,6 @@ on:
       - cursor/appletv-sim-uitest-8dd8
       - cursor/appletv-uitest-finish-sound-bfec
       - cursor/appletv-remote-nav-f898
-      - cursor/fix-beat-meter-pod-3d27
 
 concurrency:
   group: appletv-simulator-${{ github.ref }}
