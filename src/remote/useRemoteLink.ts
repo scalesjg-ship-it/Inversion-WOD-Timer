@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { SavedPreset } from '@/src/timer/presetStore';
 import type { TimerConfig, TimerSnapshot } from '@/src/timer/types';
+import { emitBeat } from '@/src/beat/bus';
 import {
   displayedWatchPhase,
   logWatchLink,
@@ -129,6 +130,12 @@ export function useRemoteLink(input: UseRemoteLinkInput) {
   const handleCommand = useCallback(
     (line: string, origin: Origin) => {
       const message = decodeMessage(line);
+      if (message?.type === 'beat') {
+        if (origin.kind === 'hub' && origin.from.device === 'phone') {
+          emitBeat({ origin: 'remote', t: message.t, bpm: message.bpm });
+        }
+        return;
+      }
       if (!message || message.type !== 'command') return;
       const reply = (ok: boolean, action: RemoteCommand['name'] | 'ignore') => {
         const ack = encodeMessage({ v: 1, type: 'ack', id: message.id, ok, action });

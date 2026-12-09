@@ -20,6 +20,7 @@ import { prepareLogo } from '@/src/branding/logo';
 import { TvLogoTransfer } from '@/src/branding/lan/TvLogoTransfer';
 import { clockFontFamily } from '@/src/branding/palettes';
 import { RESET_BRAND_LABEL, RESET_BRAND_MESSAGE, type LogoPlacement } from '@/src/branding/types';
+import { BeatRingControls } from '@/src/components/BeatRingControls';
 import { BrandChoices } from '@/src/components/BrandChoices';
 import { ColorPicker } from '@/src/components/ColorPicker';
 import { CornerLogo, LogoBackdrop } from '@/src/components/LogoBackdrop';
@@ -170,6 +171,9 @@ export default function BrandScreen() {
         <Text style={[styles.lede, tv && styles.ledeTv]}>
           Your gym name, colors, and logo stay on this device. The timer reads them on every screen.
         </Text>
+
+        <Text style={labelStyle}>Display</Text>
+        <BeatRingControls accent={accent} digits={digits} background={branding.backgroundColor} />
 
         <Text style={labelStyle}>Sound</Text>
         <View style={styles.switchRow}>

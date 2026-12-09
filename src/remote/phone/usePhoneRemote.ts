@@ -26,6 +26,7 @@ export function usePhoneRemote(enabled: boolean): {
   cancelPairing: () => void;
   send: (name: RemoteCommandName, presetId?: string) => boolean;
   setReps: (reps: number) => boolean;
+  sendBeat: (at: number, bpm: number) => boolean;
   unpair: () => void;
 } {
   const remoteRef = useRef<PhoneRemote | null>(null);
@@ -88,6 +89,7 @@ export function usePhoneRemote(enabled: boolean): {
   );
   const unpair = useCallback(() => remoteRef.current?.unpair(), []);
   const setReps = useCallback((reps: number) => remoteRef.current?.setReps(reps) ?? false, []);
+  const sendBeat = useCallback((at: number, bpm: number) => remoteRef.current?.sendBeat(at, bpm) ?? false, []);
 
-  return { snapshot, ready, pair, cancelPairing, send, setReps, unpair };
+  return { snapshot, ready, pair, cancelPairing, send, setReps, sendBeat, unpair };
 }

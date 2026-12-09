@@ -52,6 +52,10 @@ describe('shared remote protocol', () => {
     roundTrip({ v: 1, type: 'ack', id: 'c-p', ok: true, action: 'preset' });
     roundTrip({ v: 1, type: 'presets', seq: 3, items: [{ id: 'builtin:tabata', name: 'Tabata', detail: '20s on' }] });
     roundTrip({ v: 1, type: 'bye' });
+    roundTrip({ v: 1, type: 'beat', t: 1_700_000_000_000, bpm: 128 });
+    roundTrip({ v: 1, type: 'beat', t: 50, bpm: 0 });
+    expect(decodeMessage(JSON.stringify({ v: 1, type: 'beat', t: 0, bpm: 120 }))).toBeNull();
+    expect(decodeMessage(JSON.stringify({ v: 1, type: 'beat', t: 50, bpm: 400 }))).toBeNull();
   });
 
   it('rejects a preset command without a usable id and still rejects TV keys', () => {

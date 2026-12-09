@@ -7,8 +7,10 @@ import { Image, Platform, View } from 'react-native';
 import 'react-native-reanimated';
 
 import { BrandingProvider, useBranding } from '@/src/branding/BrandingProvider';
+import { BeatProvider } from '@/src/beat/BeatProvider';
 import { RouteErrorBoundary } from '@/src/components/RouteErrorBoundary';
 import { PreferencesProvider, usePreferences } from '@/src/preferences/PreferencesProvider';
+import { PhoneRemoteProvider } from '@/src/remote/phone/PhoneRemoteProvider';
 import { RemoteLinkProvider } from '@/src/remote/RemoteLinkProvider';
 import { TimerSessionProvider } from '@/src/session/TimerSession';
 import { chrome } from '@/src/theme/chrome';
@@ -34,7 +36,11 @@ export default function RootLayout() {
       <PreferencesProvider>
         <TimerSessionProvider>
           <RemoteLinkProvider>
-            <RootGate fontsLoaded={loaded} />
+            <PhoneRemoteProvider>
+              <BeatProvider>
+                <RootGate fontsLoaded={loaded} />
+              </BeatProvider>
+            </PhoneRemoteProvider>
           </RemoteLinkProvider>
         </TimerSessionProvider>
       </PreferencesProvider>

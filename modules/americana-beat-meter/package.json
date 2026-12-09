@@ -1,0 +1,13 @@
+{
+  "name": "americana-beat-meter",
+  "version": "1.0.0",
+  "private": true,
+  "description": "On-device loudness for the beat ring. Levels only. Audio is not recorded or stored.",
+  "license": "UNLICENSED",
+  "main": "index.ts",
+  "peerDependencies": {
+    "expo": "*",
+    "react": "*",
+    "react-native": "*"
+  }
+}

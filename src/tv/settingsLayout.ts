@@ -212,6 +212,13 @@ export function settingsDetailRows(
       ].filter(filled);
     case 'display':
       return [
+        { columns: 1, ids: ['beat-ring'] },
+        {
+          columns: 3,
+          ids: ['beat-style-pulse', 'beat-style-equalizer', 'beat-style-glow'],
+        },
+        { columns: 2, ids: ['beat-sensitivity-down', 'beat-sensitivity-up'] },
+        { columns: 3, ids: ['beat-bpm-down', 'beat-tap', 'beat-bpm-up'] },
         {
           columns: SETTINGS_BACKGROUND_COLUMNS,
           ids: ['background-solid', 'background-vignette', 'background-edge'],

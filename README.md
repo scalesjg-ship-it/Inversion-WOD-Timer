@@ -46,6 +46,14 @@ When a timer starts, upcoming cues are scheduled as local notifications (up to 6
 
 The on-screen digits are computed from a start timestamp, so leaving the app does not drift the clock. Coming back shows the right phase.
 
+## Beat ring
+
+Beat ring is off until you turn it on. On a phone it is on the Brand tab, under Display. On a TV it is Settings → Display. The microphone permission is asked only when the switch is turned on, never at launch.
+
+The ring draws outside the digits, so the clock does not get smaller. Pulse ring is a neon frame, Equalizer is a bar frame, and Glow is a soft light behind the numbers. Sensitivity changes how readily a beat shows. Tap tempo and the BPM buttons keep it moving when nothing is listening.
+
+An iPhone or iPad uses its own microphone. Apple TV (tvOS 17, Apple TV 4K 2nd generation or later) uses a Continuity Microphone from a nearby iPhone or iPad, or a paired Bluetooth headset. Fire TV cannot grant this app a microphone, and Android TV does not use the remote’s voice button. On those TVs, a paired phone with Beat ring on sends the beat time over the existing remote link, or you set a tempo on the TV. The link carries a timestamp and a tempo. Audio is not recorded, stored, or sent.
+
 Custom notification sounds and background audio are not fully available in Expo Go. Use an EAS development, preview, or production build to hear locked-screen bells. iOS and Android can still delay or silence notifications under Focus, battery savers, or a denied permission.
 
 ## Branding

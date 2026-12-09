@@ -1,0 +1,95 @@
+import { clampBpm } from './types';
+
+/** A live beat is trusted this long, then the ring falls back. */
+export const BEAT_HOLD_MS = 1800;
+
+export type BeatOrigin = 'mic' | 'remote' | 'manual';
+
+export interface BeatTick {
+  origin: BeatOrigin;
+  t: number;
+  bpm: number;
+}
+
+export interface BeatAnchor {
+  micAt: number;
+  micBpm: number;
+  remoteAt: number;
+  remoteBpm: number;
+  manualAt: number;
+  manualBpm: number;
+}
+
+export interface BeatProjection {
+  source: 'mic' | 'remote' | 'manual' | 'idle';
+  bpm: number;
+  /** 0 at the beat, rising toward 1 at the next one. */
+  phase: number;
+  /** 1 on the beat, falling off through the bar. */
+  energy: number;
+}
+
+export const IDLE_ANCHOR: BeatAnchor = {
+  micAt: 0,
+  micBpm: 0,
+  remoteAt: 0,
+  remoteBpm: 0,
+  manualAt: 0,
+  manualBpm: 0,
+};
+
+export function reduceBeat(anchor: BeatAnchor, tick: BeatTick, manualBpm: number): BeatAnchor {
+  const bpm = clampBpm(tick.bpm);
+  switch (tick.origin) {
+    case 'mic':
+      return { ...anchor, micAt: tick.t, micBpm: bpm || anchor.micBpm };
+    case 'remote':
+      return { ...anchor, remoteAt: tick.t, remoteBpm: bpm || anchor.remoteBpm };
+    case 'manual':
+      return { ...anchor, manualAt: tick.t, manualBpm: bpm || clampBpm(manualBpm) };
+    default: {
+      const unexpected: never = tick.origin;
+      return unexpected;
+    }
+  }
+}
+
+/** Fast attack, then a fall so the ring is bright on the beat and calm after it. */
+export function pulseEnvelope(phase: number): number {
+  if (!Number.isFinite(phase)) return 0;
+  const wrapped = ((phase % 1) + 1) % 1;
+  return Math.exp(-wrapped * 4.2);
+}
+
+function phaseOf(now: number, at: number, bpm: number): number {
+  if (at <= 0 || bpm < 40) return 0;
+  const period = 60000 / bpm;
+  const elapsed = now - at;
+  if (elapsed < 0) return 0;
+  return (elapsed % period) / period;
+}
+
+/**
+ * Microphone first, then a paired phone, then the saved tap tempo.
+ * The manual tempo is the standby, so a quiet room still pulses after a tap.
+ */
+export function projectBeat(anchor: BeatAnchor, now: number, savedBpm: number): BeatProjection {
+  const manualBpm = clampBpm(anchor.manualBpm || savedBpm);
+  if (anchor.micAt > 0 && now - anchor.micAt <= BEAT_HOLD_MS && now >= anchor.micAt) {
+    const bpm = anchor.micBpm || manualBpm || 120;
+    const phase = phaseOf(now, anchor.micAt, bpm);
+    return { source: 'mic', bpm, phase, energy: pulseEnvelope(phase) };
+  }
+  if (anchor.remoteAt > 0 && now - anchor.remoteAt <= BEAT_HOLD_MS && now >= anchor.remoteAt) {
+    const bpm = anchor.remoteBpm || manualBpm || 120;
+    const phase = phaseOf(now, anchor.remoteAt, bpm);
+    return { source: 'remote', bpm, phase, energy: pulseEnvelope(phase) };
+  }
+  if (manualBpm > 0) {
+    const at = anchor.manualAt > 0 ? anchor.manualAt : now;
+    const phase = phaseOf(now, at, manualBpm);
+    return { source: 'manual', bpm: manualBpm, phase, energy: pulseEnvelope(phase) };
+  }
+  const breathe = ((now % 2800) + 2800) % 2800 / 2800;
+  return { source: 'idle', bpm: 0, phase: breathe, energy: 0.18 };
+}

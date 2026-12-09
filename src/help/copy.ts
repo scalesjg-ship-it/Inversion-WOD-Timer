@@ -114,6 +114,21 @@ function soundBlock(platform: HelpPlatform): HelpBlock {
   };
 }
 
+function beatBlock(platform: HelpPlatform): HelpBlock {
+  const where = platform === 'phone' ? 'On the Brand tab, Beat ring' : 'On the Settings tab, open Display. Beat ring';
+  const listen =
+    platform === 'appletv'
+      ? 'Apple TV listens through a Continuity Microphone on a nearby iPhone or iPad, or a paired Bluetooth headset. It has no microphone of its own.'
+      : platform === 'androidtv'
+        ? 'Fire TV and Android TV do not listen. A paired phone with Beat ring on sends the beat, or use Tap tempo.'
+        : 'The phone uses its microphone only after you turn Beat ring on. Audio is not recorded. A paired phone sends the beat time to the TV.';
+  return {
+    id: 'help-beat',
+    title: 'Beat ring',
+    body: `${where} draws a pulse around the clock in time with music in the gym. It stays off until you turn it on. ${listen} Style is Pulse ring, Equalizer, or Glow. Tap tempo, or the BPM buttons, keep it moving with no microphone.`,
+  };
+}
+
 function presetBlock(): HelpBlock {
   return {
     id: 'help-presets',
@@ -157,6 +172,7 @@ export function helpSections(platform: HelpPlatform): HelpBlock[] {
     logoBlock(platform),
     presetBlock(),
     soundBlock(platform),
+    beatBlock(platform),
     ...modes,
   ];
 }

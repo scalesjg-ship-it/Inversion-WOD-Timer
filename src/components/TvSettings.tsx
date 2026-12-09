@@ -18,6 +18,7 @@ import { RESET_BRAND_LABEL, type BackgroundStyle, type Branding, type ClockWeigh
 import { QrMark } from '@/src/branding/lan/QrMark';
 import { TvLogoTransfer } from '@/src/branding/lan/TvLogoTransfer';
 import { ColorPicker } from '@/src/components/ColorPicker';
+import { TvBeatSection } from '@/src/components/TvBeatSection';
 import { TvFocusPressable, TvTextField } from '@/src/components/TvFocus';
 import { requestTvFocus, useTvTabFocus, type TvFocusTag } from '@/src/components/TvTabFocus';
 import { TvLogoUrl } from '@/src/components/TvLogoUrl';
@@ -700,13 +701,29 @@ function DetailBody({
     case 'display':
       return (
         <View style={{ gap }}>
-          {lines('Background', groups[0], (id, itemWidth) => {
+          <TvBeatSection
+            accent={accent}
+            digits={branding.digitColor}
+            background={branding.backgroundColor}
+            metricsBody={metricsBody}
+            gap={gap}
+            styleGroup={groups[1]}
+            tempoGroup={groups[3]}
+            lineWidth={lineWidth}
+            lineGap={lineGap}
+            rememberPlace={rememberPlace}
+            choice={choice}
+            optionLinks={optionLinks}
+            bind={bind}
+            onDetail={onDetail}
+          />
+          {lines('Background', groups[4], (id, itemWidth) => {
             const style = BACKGROUNDS.find((item) => `background-${item.id}` === id);
             return choice(id, style?.label ?? id, branding.backgroundStyle === style?.id, () => {
               if (style) void update({ backgroundStyle: style.id });
             }, itemWidth);
           })}
-          {lines('Clock', groups[1], (id, itemWidth) => {
+          {lines('Clock', groups[5], (id, itemWidth) => {
             const weight = CLOCKS.find((item) => `clock-${item.id}` === id);
             return choice(id, weight?.label ?? id, branding.clockWeight === weight?.id, () => {
               if (weight) void update({ clockWeight: weight.id });

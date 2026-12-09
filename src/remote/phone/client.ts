@@ -122,6 +122,7 @@ export class PhoneRemote {
   private seen = new Map<string, number>();
   private seq = 0;
   private stopped = false;
+  private lastBeatSent = 0;
 
   constructor(
     private readonly deps: PhoneRemoteDeps,
@@ -172,6 +173,20 @@ export class PhoneRemote {
     if (!this.pairing || !Number.isInteger(reps) || reps < 0 || reps > REMOTE_MAX_REPS) return false;
     const id = hexEncode(this.deps.randomBytes(6));
     return this.sendLine(encodeMessage({ v: 1, type: 'command', id, name: 'setReps', reps }));
+  }
+
+  /**
+   * Tell the TV a beat happened. Timing only: a timestamp and a tempo.
+   * Beats closer than 250ms are dropped so a noisy detector cannot flood the link.
+   */
+  sendBeat(at: number, bpm: number): boolean {
+    if (!this.pairing || !Number.isInteger(at) || at <= 0 || at > 10_000_000_000_000) return false;
+    if (!Number.isInteger(bpm) || bpm < 0 || bpm > 220) return false;
+    const now = this.deps.now();
+    if (now - this.lastBeatSent < 250) return false;
+    const sent = this.sendLine(encodeMessage({ v: 1, type: 'beat', t: at, bpm }));
+    if (sent) this.lastBeatSent = now;
+    return sent;
   }
 
   /** Forget the TV here and tell it to forget this phone. */
@@ -534,8 +549,14 @@ export class PhoneRemote {
         this.deps.clear();
         this.update({ ...EMPTY, message: PHONE_UNPAIRED_MESSAGE });
         return;
-      default:
+      case 'beat':
+      case 'event':
+      case 'command':
         return;
+      default: {
+        const unexpected: never = message;
+        return unexpected;
+      }
     }
   }
 

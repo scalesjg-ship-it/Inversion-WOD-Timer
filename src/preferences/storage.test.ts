@@ -28,15 +28,35 @@ describe('voice countdown preference', () => {
 
   it('stays off when nothing is stored', async () => {
     expect(sanitizePreferences(undefined)).toEqual(DEFAULT_PREFERENCES);
-    expect(sanitizePreferences({ voiceCountdown: 'yes' })).toEqual({ voiceCountdown: false });
-    expect(await loadPreferences()).toEqual({ voiceCountdown: false });
+    expect(sanitizePreferences({ voiceCountdown: 'yes' })).toEqual(DEFAULT_PREFERENCES);
+    expect(await loadPreferences()).toEqual(DEFAULT_PREFERENCES);
   });
 
   it('saves an explicit on and reads it back', async () => {
-    await savePreferences({ voiceCountdown: true });
+    await savePreferences({ ...DEFAULT_PREFERENCES, voiceCountdown: true });
     expect(await AsyncStorage.getItem(PREFERENCES_STORAGE_KEY)).toContain('"voiceCountdown":true');
-    expect(await loadPreferences()).toEqual({ voiceCountdown: true });
-    await savePreferences({ voiceCountdown: false });
-    expect(await loadPreferences()).toEqual({ voiceCountdown: false });
+    expect(await loadPreferences()).toEqual({ ...DEFAULT_PREFERENCES, voiceCountdown: true });
+    await savePreferences({ ...DEFAULT_PREFERENCES, voiceCountdown: false });
+    expect(await loadPreferences()).toEqual(DEFAULT_PREFERENCES);
+  });
+
+  it('keeps beat ring off until it is stored, and drops a bad style', async () => {
+    expect(sanitizePreferences({ voiceCountdown: true }).beatRing).toBe(false);
+    expect(sanitizePreferences({ beatRingStyle: 'neon', beatRingSensitivity: 1000, beatRingBpm: 4 }).beatRingStyle).toBe('pulse');
+    expect(sanitizePreferences({ beatRingSensitivity: 1000 }).beatRingSensitivity).toBe(100);
+    expect(sanitizePreferences({ beatRingBpm: 4 }).beatRingBpm).toBe(40);
+    await savePreferences({
+      ...DEFAULT_PREFERENCES,
+      beatRing: true,
+      beatRingStyle: 'equalizer',
+      beatRingSensitivity: 70,
+      beatRingBpm: 128,
+    });
+    expect(await loadPreferences()).toMatchObject({
+      beatRing: true,
+      beatRingStyle: 'equalizer',
+      beatRingSensitivity: 70,
+      beatRingBpm: 128,
+    });
   });
 });
