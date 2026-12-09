@@ -34,6 +34,8 @@ private final class BeatMeter: @unchecked Sendable {
   private var wanted = false
   private var latest: Double = 0
   private var observers: [NSObjectProtocol] = []
+  /// Starts currently in flight. Route changes those starts cause must not start again.
+  private var sessionMute = 0
 
   var level: Double {
     lock.lock()
@@ -141,6 +143,12 @@ private final class BeatMeter: @unchecked Sendable {
   }
 
   private func startEngine() -> Bool {
+    muteSessionEvents()
+    defer {
+      DispatchQueue.main.async { [weak self] in
+        self?.unmuteSessionEvents()
+      }
+    }
     tearDownEngine()
     let session = AVAudioSession.sharedInstance()
     guard session.isInputAvailable else { return false }
@@ -172,6 +180,7 @@ private final class BeatMeter: @unchecked Sendable {
     let format = input.outputFormat(forBus: 0)
     guard format.sampleRate > 0, format.channelCount > 0 else { return false }
     input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
+      // Audio render thread. Keep it to one loudness number. Do not hop to main.
       self?.consume(buffer)
     }
     next.prepare()
@@ -215,8 +224,8 @@ private final class BeatMeter: @unchecked Sendable {
   private func installObservers() {
     if !observers.isEmpty { return }
     let center = NotificationCenter.default
-    let restart: (Notification) -> Void = { [weak self] _ in
-      self?.restartIfWanted()
+    let restart: (Notification) -> Void = { [weak self] note in
+      self?.restartIfWanted(note)
     }
     observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main, using: restart))
     observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main, using: restart))
@@ -230,12 +239,48 @@ private final class BeatMeter: @unchecked Sendable {
     observers.removeAll()
   }
 
-  private func restartIfWanted() {
+  private func restartIfWanted(_ note: Notification) {
+    if sessionEventsMuted() { return }
+    if !shouldRestartSession(note) { return }
     lock.lock()
     let keep = wanted
     lock.unlock()
     if !keep { return }
     _ = startEngine()
+  }
+
+  /// Our own `setCategory` posts a route change on the main queue. Restarting
+  /// for that change starts the engine again, which posts another change, and
+  /// the main thread never gets back to touches.
+  private func shouldRestartSession(_ note: Notification) -> Bool {
+    if note.name == AVAudioSession.routeChangeNotification {
+      let reason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt ?? UInt.max
+      return reason == AVAudioSession.RouteChangeReason.newDeviceAvailable.rawValue
+        || reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue
+    }
+    if note.name == AVAudioSession.interruptionNotification {
+      let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt ?? UInt.max
+      return type == AVAudioSession.InterruptionType.ended.rawValue
+    }
+    return false
+  }
+
+  private func muteSessionEvents() {
+    lock.lock()
+    sessionMute += 1
+    lock.unlock()
+  }
+
+  private func unmuteSessionEvents() {
+    lock.lock()
+    sessionMute = max(0, sessionMute - 1)
+    lock.unlock()
+  }
+
+  private func sessionEventsMuted() -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return sessionMute > 0
   }
 
   private func statusJson(listening: Bool, permission: String? = nil, detail: String? = nil) -> String {

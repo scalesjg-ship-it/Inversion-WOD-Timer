@@ -1,5 +1,6 @@
 import { PermissionsAndroid, Platform } from 'react-native';
 
+import { METER_POLL_MS } from './clock';
 import type { BeatPermission } from './source';
 
 export interface MeterReading {
@@ -70,7 +71,7 @@ function startPoll() {
     const current = loadNative();
     const level = current ? current.level() : webLevel;
     publish(level);
-  }, 32);
+  }, METER_POLL_MS);
 }
 
 function stopPoll() {
@@ -139,7 +140,7 @@ async function beginWeb(ask: boolean): Promise<MeterReading> {
       let sum = 0;
       for (const sample of samples) sum += sample * sample;
       webLevel = Math.min(1, Math.sqrt(sum / samples.length) * 4);
-    }, 32);
+    }, METER_POLL_MS);
     startPoll();
     return { listening: true, permission: 'granted', detail: 'listening' };
   } catch {

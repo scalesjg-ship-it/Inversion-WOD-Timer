@@ -6,7 +6,7 @@ import { usePreferences } from '@/src/preferences/PreferencesProvider';
 import { useOptionalPhoneSendBeat } from '@/src/remote/phone/PhoneRemoteProvider';
 
 import { emitBeat, subscribeBeats } from './bus';
-import { IDLE_ANCHOR, projectBeat, reduceBeat, type BeatAnchor, type BeatProjection, type BeatTick } from './clock';
+import { createFrameClock, IDLE_ANCHOR, projectBeat, reduceBeat, type BeatAnchor, type BeatProjection, type BeatTick } from './clock';
 import { createOnsetDetector } from './detect';
 import { beginMeter, describeMeter, stopMeter, subscribeLevels, type MeterReading } from './meter';
 import { beatListenPlan, type BeatListenPlan, type BeatPlatform } from './source';
@@ -96,11 +96,17 @@ export function BeatProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!enabled) return undefined;
+    const clock = createFrameClock();
     let timer = 0;
     const tick = () => {
-      const next = projectBeat(anchor.current, Date.now(), savedBpm);
-      for (const listener of frameListeners.current) listener(next);
-      setStatus((current) => (current.source === next.source && current.bpm === next.bpm ? current : { source: next.source, bpm: next.bpm }));
+      const now = Date.now();
+      // Audio samples are faster than a paint. Skip the ones between paints
+      // so a listener cannot set React state on every sample.
+      if (clock.due(now)) {
+        const next = projectBeat(anchor.current, now, savedBpm);
+        for (const listener of frameListeners.current) listener(next);
+        setStatus((current) => (current.source === next.source && current.bpm === next.bpm ? current : { source: next.source, bpm: next.bpm }));
+      }
       timer = requestAnimationFrame(tick);
     };
     timer = requestAnimationFrame(tick);
