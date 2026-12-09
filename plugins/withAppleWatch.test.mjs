@@ -12,7 +12,7 @@ const app = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'ut
 
 describe('withAppleWatch', () => {
   it('keeps the phone version and the tvOS bundle id alone', () => {
-    expect(app.expo.version).toBe('1.0.2');
+    expect(app.expo.version).toBe('1.0.3');
     expect(app.expo.ios.buildNumber).toBe('24');
     expect(app.expo.android.versionCode).toBe(20);
     expect(plugin.isTvBuild({ EXPO_TV: '1' })).toBe(true);
@@ -38,7 +38,7 @@ describe('withAppleWatch', () => {
     expect(plugin.resolveIosArchiveBuild({ EXPO_TV: '1', IOS_BUILD_NUMBER: '19' })).toBeNull();
     expect(() => plugin.resolveIosArchiveBuild({ IOS_BUILD_NUMBER: '0' })).toThrow(/IOS_BUILD_NUMBER/);
     expect(() => plugin.resolveIosArchiveBuild({ IOS_BUILD_NUMBER: '018' })).toThrow(/IOS_BUILD_NUMBER/);
-    expect(app.expo.version).toBe('1.0.2');
+    expect(app.expo.version).toBe('1.0.3');
     expect(app.expo.ios.buildNumber).toBe('24');
   });
 

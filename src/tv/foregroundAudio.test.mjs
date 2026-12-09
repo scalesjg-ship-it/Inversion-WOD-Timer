@@ -44,7 +44,7 @@ describe('tvOS foreground audio', () => {
 
   it('sets the tvOS build and the Android version code for the next artifacts', () => {
     expect(app.expo.ios.buildNumber).toBe('24');
-    expect(app.expo.version).toBe('1.0.2');
+    expect(app.expo.version).toBe('1.0.3');
     expect(app.expo.android.versionCode).toBe(20);
     expect(app.expo.ios.infoPlist.UIBackgroundModes).toBeUndefined();
     const audioPlugin = app.expo.plugins.find((plugin) => Array.isArray(plugin) && plugin[0] === 'expo-audio');

@@ -3,7 +3,9 @@ require 'json'
 package = JSON.parse(File.read(File.join(__dir__, '..', 'package.json')))
 
 Pod::Spec.new do |s|
-  s.name           = 'BeatMeter'
+  # Expo autolinking uses this filename as the CocoaPods pod name.
+  # s.name has to match or `pod install` rejects the spec.
+  s.name           = 'AmericanaBeatMeter'
   s.version        = package['version']
   s.summary        = package['description']
   s.description    = package['description']

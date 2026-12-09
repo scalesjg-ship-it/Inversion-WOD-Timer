@@ -3,7 +3,7 @@
 
 The upload is internal TestFlight processing only. It does not submit the app
 for App Review and it does not select a build on the App Store version that is
-already in review. app.json marketing version is 1.0.2. The workflow_dispatch
+already in review. app.json marketing version is 1.0.3. The workflow_dispatch
 build_number becomes CFBundleVersion on the iPhone app and the embedded watch app.
 """
 
@@ -30,9 +30,9 @@ TEAM_ID = tvos.TEAM_ID
 PHONE_BUNDLE = "com.garrettscales.americana"
 WATCH_BUNDLE = "com.garrettscales.americana.watchkitapp"
 ASC_APP_ID = tvos.ASC_APP_ID
-IOS_MARKETING = "1.0.2"
+IOS_MARKETING = "1.0.3"
 # The last iPhone + watch TestFlight upload is build 23. The next CFBundleVersion
-# must be higher, including on the 1.0.2 train.
+# must be higher. iOS 1.0.2 is on sale, so this train is 1.0.3.
 LAST_TESTFLIGHT_BUILD = 23
 BUILD_NUMBER_RE = tvos.BUILD_NUMBER_RE
 FORBIDDEN_MARK = tvos.FORBIDDEN_MARK
