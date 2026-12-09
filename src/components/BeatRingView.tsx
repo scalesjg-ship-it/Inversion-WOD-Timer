@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import Svg, { Defs, Ellipse, G, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { useBeatFrame } from '@/src/beat/BeatProvider';
-import { pulseEnvelope, type BeatProjection } from '@/src/beat/clock';
+import { createFrameClock, pulseEnvelope, type BeatProjection } from '@/src/beat/clock';
 import { equalizerBars, ringOutset, visualGain, wavyFramePath } from '@/src/beat/geometry';
 import type { BeatRingStyle } from '@/src/beat/types';
 
@@ -126,15 +126,51 @@ export function LiveBeatRing(props: {
   return <BeatRingView {...props} phase={frame.phase} energy={frame.energy} testID="beat-ring-live" />;
 }
 
+/**
+ * Settings preview. Its phase state stays in this component so the surrounding
+ * buttons do not render on every paint.
+ */
+export function BeatPreviewRing({
+  active,
+  width,
+  height,
+  variant,
+  sensitivity,
+  color,
+}: {
+  active: boolean;
+  width: number;
+  height: number;
+  variant: BeatRingStyle;
+  sensitivity: number;
+  color: string;
+}) {
+  const live = useBeatFrame(active);
+  const preview = usePreviewBeat(live, active && live.source !== 'idle');
+  return (
+    <BeatRingView
+      width={width}
+      height={height}
+      variant={variant}
+      sensitivity={sensitivity}
+      phase={preview.phase}
+      energy={preview.energy}
+      color={color}
+    />
+  );
+}
+
 /** A steady preview pulse so a style can be judged before the microphone is on. */
 export function usePreviewBeat(live: BeatProjection, followLive: boolean): { phase: number; energy: number } {
   const [now, setNow] = useState(0);
   useEffect(() => {
     if (followLive) return undefined;
     const started = Date.now();
+    const clock = createFrameClock();
     let timer = 0;
     const tick = () => {
-      setNow(Date.now() - started);
+      const elapsed = Date.now() - started;
+      if (clock.due(elapsed)) setNow(elapsed);
       timer = requestAnimationFrame(tick);
     };
     timer = requestAnimationFrame(tick);

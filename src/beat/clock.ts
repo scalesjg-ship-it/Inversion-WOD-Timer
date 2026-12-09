@@ -3,6 +3,27 @@ import { clampBpm } from './types';
 /** A live beat is trusted this long, then the ring falls back. */
 export const BEAT_HOLD_MS = 1800;
 
+/**
+ * How often the ring may paint. Audio arrives faster than this.
+ * Callers must not set React state for samples that `due` rejects.
+ */
+export const BEAT_FRAME_MS = 34;
+
+/** Loudness poll. Native code keeps the sample. This interval must not render React. */
+export const METER_POLL_MS = 32;
+
+/** At most one visual update per `intervalMs`, no matter how fast samples arrive. */
+export function createFrameClock(intervalMs = BEAT_FRAME_MS): { due(now: number): boolean } {
+  let last = Number.NEGATIVE_INFINITY;
+  return {
+    due(now: number): boolean {
+      if (!Number.isFinite(now) || now - last < intervalMs) return false;
+      last = now;
+      return true;
+    },
+  };
+}
+
 export type BeatOrigin = 'mic' | 'remote' | 'manual';
 
 export interface BeatTick {

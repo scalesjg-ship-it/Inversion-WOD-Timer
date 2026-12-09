@@ -1,21 +1,18 @@
 import { useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { useBeat, useBeatFrame } from '@/src/beat/BeatProvider';
+import { useBeat } from '@/src/beat/BeatProvider';
 import { beatStatusLine } from '@/src/beat/source';
 import { BEAT_RING_HELP, BEAT_RING_STYLES, BEAT_RING_STYLE_LABELS } from '@/src/beat/types';
 import { usePreferences } from '@/src/preferences/PreferencesProvider';
 import { chrome } from '@/src/theme/chrome';
 
-import { BeatRingView, usePreviewBeat } from './BeatRingView';
+import { BeatPreviewRing } from './BeatRingView';
 
 /** Phone and tablet controls. The TV uses the same preferences with focusable rows. */
 export function BeatRingControls({ accent, digits, background }: { accent: string; digits: string; background: string }) {
   const { preferences } = usePreferences();
   const beat = useBeat();
-  const live = useBeatFrame(preferences.beatRing);
-  const follow = preferences.beatRing && live.source !== 'idle';
-  const preview = usePreviewBeat(live, follow);
   const track = useRef(1);
   const status = beatStatusLine({
     enabled: preferences.beatRing,
@@ -109,13 +106,12 @@ export function BeatRingControls({ accent, digits, background }: { accent: strin
       <View style={[styles.preview, { backgroundColor: background }]} testID="beat-preview">
         <Text style={[styles.previewKicker, { color: accent }]}>COUNTDOWN</Text>
         <View style={styles.previewClock}>
-          <BeatRingView
+          <BeatPreviewRing
+            active={preferences.beatRing}
             width={210}
             height={72}
             variant={preferences.beatRingStyle}
             sensitivity={preferences.beatRingSensitivity}
-            phase={preview.phase}
-            energy={preview.energy}
             color={accent}
           />
           <Text style={[styles.previewDigits, { color: digits }]}>12:34</Text>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { BEAT_FRAME_MS, BEAT_HOLD_MS, createFrameClock, IDLE_ANCHOR, METER_POLL_MS, projectBeat, pulseEnvelope, reduceBeat } from './clock';
 import { createOnsetDetector } from './detect';
-import { BEAT_HOLD_MS, IDLE_ANCHOR, projectBeat, pulseEnvelope, reduceBeat } from './clock';
 import { barOutsideDigits, equalizerBars, ringOutset, wavyFramePath } from './geometry';
 import { beatListenPlan, beatStatusLine } from './source';
 import { tempoFromTaps } from './tempo';
@@ -59,6 +59,26 @@ describe('beat clock', () => {
     expect(pulseEnvelope(0)).toBeGreaterThan(pulseEnvelope(0.4));
     const anchor = reduceBeat(IDLE_ANCHOR, { origin: 'manual', t: 1_000, bpm: 120 }, 120);
     expect(projectBeat(anchor, 1_000, 120).energy).toBeGreaterThan(projectBeat(anchor, 1_250, 120).energy);
+  });
+
+  it('paints about 30 times a second when levels arrive at audio rate', () => {
+    expect(BEAT_FRAME_MS).toBeGreaterThanOrEqual(33);
+    expect(BEAT_FRAME_MS).toBeLessThanOrEqual(40);
+    expect(METER_POLL_MS).toBeGreaterThanOrEqual(32);
+    const clock = createFrameClock();
+    let paints = 0;
+    // A fake meter: one level every 5ms, much faster than a display frame.
+    for (let time = 0; time < 1000; time += 5) {
+      if (clock.due(time)) paints += 1;
+    }
+    expect(paints).toBeGreaterThanOrEqual(28);
+    expect(paints).toBeLessThanOrEqual(31);
+    const burst = createFrameClock();
+    let burstPaints = 0;
+    for (let index = 0; index < 40; index += 1) {
+      if (burst.due(100)) burstPaints += 1;
+    }
+    expect(burstPaints).toBe(1);
   });
 });
 

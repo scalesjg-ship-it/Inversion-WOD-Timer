@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import { Text, View } from 'react-native';
 
-import { useBeat, useBeatFrame } from '@/src/beat/BeatProvider';
+import { useBeat } from '@/src/beat/BeatProvider';
 import { beatStatusLine } from '@/src/beat/source';
 import { BEAT_RING_HELP, BEAT_RING_STYLES, BEAT_RING_STYLE_LABELS } from '@/src/beat/types';
 import { usePreferences } from '@/src/preferences/PreferencesProvider';
@@ -9,7 +9,7 @@ import { chrome } from '@/src/theme/chrome';
 import type { SettingsRow } from '@/src/tv/settingsLayout';
 import type { TvFocusTag } from '@/src/components/TvTabFocus';
 
-import { BeatRingView, usePreviewBeat } from './BeatRingView';
+import { BeatPreviewRing } from './BeatRingView';
 import { TvFocusPressable } from './TvFocus';
 import { TvToggle } from './ui';
 
@@ -56,8 +56,6 @@ export function TvBeatSection({
 }) {
   const { preferences } = usePreferences();
   const beat = useBeat();
-  const live = useBeatFrame(preferences.beatRing);
-  const preview = usePreviewBeat(live, preferences.beatRing && live.source !== 'idle');
   const status = beatStatusLine({
     enabled: preferences.beatRing,
     plan: beat.plan,
@@ -199,13 +197,12 @@ export function TvBeatSection({
       >
         <Text style={{ color: accent, fontFamily: 'OswaldMedium', letterSpacing: 3, fontSize: 14, marginBottom: 8 }}>COUNTDOWN</Text>
         <View style={{ width: 280, height: 84, alignItems: 'center', justifyContent: 'center' }}>
-          <BeatRingView
+          <BeatPreviewRing
+            active={preferences.beatRing}
             width={280}
             height={84}
             variant={preferences.beatRingStyle}
             sensitivity={preferences.beatRingSensitivity}
-            phase={preview.phase}
-            energy={preview.energy}
             color={accent}
           />
           <Text style={{ color: digits, fontFamily: 'Oswald', fontSize: 72, lineHeight: 84, fontVariant: ['tabular-nums'] }}>12:34</Text>
