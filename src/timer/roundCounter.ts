@@ -11,12 +11,13 @@ import { formatCountUp } from './format';
 import type { Phase, TimerConfig, TimerMode, TimerSnapshot } from './types';
 
 /**
- * Two taps closer than this are one round (a double tap).
- * The gap is wall-clock time when the caller supplies it, so a paused or
- * finished clock — whose workout time does not move — can still count another
- * round a second later. The mark itself stays on the workout clock, so a pause
- * never stretches a split.
+ * Two taps closer than this are one finger bounce, not two rounds.
+ * It is wall-clock time when the caller supplies it, so a paused or finished
+ * clock — whose workout time does not move — can still count another round
+ * once the bounce has passed. The mark itself stays on the workout clock.
  */
+export const ROUND_TAP_GAP_MS = 280;
+/** A finish tail shorter than this is not shown as time after the last round. */
 export const MIN_ROUND_GAP_MS = 1000;
 /** Reps entered for the last, unfinished round. */
 export const MAX_REPS = 999;
@@ -95,12 +96,12 @@ export function countRound(
   const wall = wallMs != null && Number.isFinite(wallMs) ? Math.round(wallMs) : null;
   if (wall != null) {
     const lastWall = counter.tapWallMs?.at(-1);
-    if (lastWall != null && wall - lastWall < MIN_ROUND_GAP_MS) {
+    if (lastWall != null && wall - lastWall < ROUND_TAP_GAP_MS) {
       return { counter, counted: false, reason: 'too-soon' };
     }
   } else {
     const lastMark = counter.marks.at(-1);
-    if (lastMark !== undefined && at - lastMark < MIN_ROUND_GAP_MS) {
+    if (lastMark !== undefined && at - lastMark < ROUND_TAP_GAP_MS) {
       return { counter, counted: false, reason: 'too-soon' };
     }
   }

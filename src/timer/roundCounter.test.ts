@@ -12,7 +12,7 @@ import { defaultConfig } from './presets';
 import {
   EMPTY_COUNTER,
   MAX_REPS,
-  MIN_ROUND_GAP_MS,
+  ROUND_TAP_GAP_MS,
   canCount,
   countRound,
   countsRounds,
@@ -50,12 +50,13 @@ describe('counting rounds', () => {
     expect(countRound(EMPTY_COUNTER, 5000, 'work', 'intervals').counted).toBe(false);
   });
 
-  it('adds one round per tap and treats a double tap as one', () => {
-    let counter = countRound(EMPTY_COUNTER, 60_000, 'work', 'amrap').counter;
-    const double = countRound(counter, 60_000 + MIN_ROUND_GAP_MS - 1, 'work', 'amrap');
-    expect(double).toMatchObject({ counted: false, reason: 'too-soon' });
-    counter = countRound(counter, 60_000 + MIN_ROUND_GAP_MS, 'work', 'amrap').counter;
-    expect(counter.marks).toEqual([60_000, 61_000]);
+  it('counts every tap and folds only a finger bounce into the previous round', () => {
+    let counter = countRound(EMPTY_COUNTER, 60_000, 'work', 'amrap', 10_000).counter;
+    const bounce = countRound(counter, 60_000 + ROUND_TAP_GAP_MS - 1, 'work', 'amrap', 10_000 + ROUND_TAP_GAP_MS - 1);
+    expect(bounce).toMatchObject({ counted: false, reason: 'too-soon' });
+    const next = countRound(counter, 60_000 + 400, 'work', 'amrap', 10_400);
+    expect(next.counted).toBe(true);
+    expect(next.counter.marks).toEqual([60_000, 60_400]);
   });
 
   it('undoes the last round, and does nothing with none', () => {
@@ -165,12 +166,12 @@ describe('pause behavior on the real clock', () => {
     expect(again.counted).toBe(false);
   });
 
-  it('counts another paused or finished round once a second of wall time has passed', () => {
+  it('counts another paused or finished round once the bounce window has passed', () => {
     const wall = 5_000_000;
     const first = countRound(EMPTY_COUNTER, 75_000, 'work', 'forTime', wall);
-    const bumped = countRound(first.counter, 75_000, 'work', 'forTime', wall + MIN_ROUND_GAP_MS - 1);
+    const bumped = countRound(first.counter, 75_000, 'work', 'forTime', wall + ROUND_TAP_GAP_MS - 1);
     expect(bumped).toMatchObject({ counted: false, reason: 'too-soon' });
-    const second = countRound(first.counter, 75_000, 'finished', 'amrap', wall + MIN_ROUND_GAP_MS);
+    const second = countRound(first.counter, 75_000, 'finished', 'amrap', wall + ROUND_TAP_GAP_MS);
     expect(second.counted).toBe(true);
     expect(second.counter.marks).toEqual([75_000, 75_000]);
     expect(undoRound(second.counter).tapWallMs).toEqual([wall]);

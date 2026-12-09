@@ -36,7 +36,7 @@ export function RoundTapBar({
         accessibilityLabel={`Add one round. ${count} counted.`}
         accessibilityState={{ disabled: !enabled }}
         disabled={!enabled}
-        onPress={onCount}
+        onPressIn={onCount}
         testID="round-count"
         style={({ pressed }) => [
           styles.count,

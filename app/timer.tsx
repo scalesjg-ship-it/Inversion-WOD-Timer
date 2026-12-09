@@ -214,7 +214,7 @@ function TimerScreen() {
     setPreferReset(focusAfterResetPrompt() === 'reset');
   };
 
-  /** Count one round on the workout clock. Lead-in and idle do not count; a double tap is one round. */
+  /** Count one round. The first contact counts; a bounce inside the gap does not. */
   const tapRound = () => {
     const snap = timer.readSnapshot();
     const counted = rounds.countRound(
@@ -668,10 +668,8 @@ function TimerScreen() {
       ) : null}
       {branding.backgroundStyle === 'vignette' ? <View pointerEvents="none" style={styles.vignette} /> : null}
       <View pointerEvents="none" style={[styles.wash, { backgroundColor: phaseColor }]} />
-      <Pressable
-        accessible={false}
-        onPress={onClock}
-        focusable={false}
+      <View
+        pointerEvents="box-none"
         onLayout={
           tv
             ? (event) => {
@@ -688,7 +686,12 @@ function TimerScreen() {
           faceBottom > 0 && { bottom: faceBottom },
         ]}
       >
-        <View style={styles.clockBlock}>
+        <Pressable
+          accessible={false}
+          onPress={onClock}
+          focusable={false}
+          style={styles.clockBlock}
+        >
           {/*
             The face is its own accessibility element. The live round line sits
             outside it, so tvOS exposes timer-count and timer-splits instead of
@@ -830,8 +833,8 @@ function TimerScreen() {
               </Text>
             ) : null}
           </View>
-        </View>
-      </Pressable>
+        </Pressable>
+      </View>
       <Overlay
         pointerEvents="box-none"
         style={[styles.overlay, { paddingTop: safe.top }]}
@@ -1382,6 +1385,7 @@ const styles = StyleSheet.create({
     right: 18,
     bottom: 8,
     gap: 10,
+    zIndex: 3,
   },
   controlsTv: {
     position: 'absolute',
@@ -1395,5 +1399,6 @@ const styles = StyleSheet.create({
     bottom: 12,
     width: 248,
     gap: 10,
+    zIndex: 3,
   },
 });

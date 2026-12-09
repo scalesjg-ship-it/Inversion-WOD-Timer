@@ -61,6 +61,23 @@ describe('beat clock', () => {
     expect(projectBeat(anchor, 1_000, 120).energy).toBeGreaterThan(projectBeat(anchor, 1_250, 120).energy);
   });
 
+  it('still hears a 120 BPM kick when paints are throttled', () => {
+    const detector = createOnsetDetector(50);
+    const clock = createFrameClock();
+    let beats = 0;
+    let paints = 0;
+    for (let time = 0; time <= 4000; time += 5) {
+      const kick = time % 500 < 30;
+      const sample = detector.push(kick ? 0.55 : 0.03, time);
+      if (sample.beat) beats += 1;
+      if (clock.due(time)) paints += 1;
+    }
+    expect(beats).toBeGreaterThanOrEqual(6);
+    expect(beats).toBeLessThanOrEqual(9);
+    expect(paints).toBeGreaterThan(beats);
+    expect(paints).toBeLessThanOrEqual(Math.ceil(4000 / BEAT_FRAME_MS) + 1);
+  });
+
   it('paints about 30 times a second when levels arrive at audio rate', () => {
     expect(BEAT_FRAME_MS).toBeGreaterThanOrEqual(33);
     expect(BEAT_FRAME_MS).toBeLessThanOrEqual(40);
