@@ -59,9 +59,7 @@ private final class BeatMeter: @unchecked Sendable {
         return statusJson(listening: false, permission: "denied", detail: "denied")
       }
     }
-    lock.lock()
-    wanted = true
-    lock.unlock()
+    setWanted(true)
     installObservers()
     let started = startEngine()
     if started {
@@ -71,12 +69,16 @@ private final class BeatMeter: @unchecked Sendable {
   }
 
   func stop() {
-    lock.lock()
-    wanted = false
-    latest = 0
-    lock.unlock()
+    setWanted(false)
     removeObservers()
     tearDownEngine()
+  }
+
+  private func setWanted(_ value: Bool) {
+    lock.lock()
+    wanted = value
+    if !value { latest = 0 }
+    lock.unlock()
   }
 
   private func meterAvailable() -> Bool {
@@ -142,7 +144,12 @@ private final class BeatMeter: @unchecked Sendable {
     tearDownEngine()
     let session = AVAudioSession.sharedInstance()
     guard session.isInputAvailable else { return false }
-    var options: AVAudioSession.CategoryOptions = [.mixWithOthers, .allowBluetoothHFP]
+    var options: AVAudioSession.CategoryOptions = [.mixWithOthers]
+    // The pod deploys to tvOS 15. This option exists only on tvOS 17, which is
+    // also the first tvOS that can use a microphone.
+    if #available(iOS 17.0, tvOS 17.0, *) {
+      options.insert(.allowBluetoothHFP)
+    }
     #if !os(tvOS)
     options.insert(.defaultToSpeaker)
     #endif
