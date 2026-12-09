@@ -36,6 +36,9 @@ private final class BeatMeter: @unchecked Sendable {
   private var observers: [NSObjectProtocol] = []
   /// Starts currently in flight. Route changes those starts cause must not start again.
   private var sessionMute = 0
+  /// One follow-up start after our own category change, if the engine never ran.
+  private var categoryRetries = 0
+  private var engineRunning = false
 
   var level: Double {
     lock.lock()
@@ -74,6 +77,9 @@ private final class BeatMeter: @unchecked Sendable {
     setWanted(false)
     removeObservers()
     tearDownEngine()
+    lock.lock()
+    categoryRetries = 0
+    lock.unlock()
   }
 
   private func setWanted(_ value: Bool) {
@@ -162,13 +168,9 @@ private final class BeatMeter: @unchecked Sendable {
     options.insert(.defaultToSpeaker)
     #endif
     do {
-      try session.setCategory(.playAndRecord, mode: .measurement, options: options)
+      try session.setCategory(.playAndRecord, mode: .default, options: options)
     } catch {
-      do {
-        try session.setCategory(.playAndRecord, mode: .default, options: options)
-      } catch {
-        return false
-      }
+      return false
     }
     do {
       try session.setActive(true)
@@ -192,9 +194,16 @@ private final class BeatMeter: @unchecked Sendable {
     }
     lock.lock()
     engine = next
+    engineRunning = true
+    categoryRetries = 0
     lock.unlock()
+    #if DEBUG
+    print("BeatMeter listening \(format.sampleRate) Hz")
+    #endif
     return true
   }
+
+  private var loggedLevel = false
 
   private func consume(_ buffer: AVAudioPCMBuffer) {
     guard let channel = buffer.floatChannelData?[0] else { return }
@@ -205,7 +214,13 @@ private final class BeatMeter: @unchecked Sendable {
       let sample = Double(channel[index])
       sum += sample * sample
     }
-    let rms = min(1, (sum / Double(count)).squareRoot() * 4)
+    let rms = min(1, (sum / Double(count)).squareRoot() * 8)
+    #if DEBUG
+    if !loggedLevel && rms > 0.05 {
+      loggedLevel = true
+      print("BeatMeter level \(String(format: "%.3f", rms))")
+    }
+    #endif
     lock.lock()
     latest = rms
     lock.unlock()
@@ -215,6 +230,7 @@ private final class BeatMeter: @unchecked Sendable {
     lock.lock()
     let current = engine
     engine = nil
+    engineRunning = false
     latest = 0
     lock.unlock()
     current?.inputNode.removeTap(onBus: 0)
@@ -242,6 +258,11 @@ private final class BeatMeter: @unchecked Sendable {
   private func restartIfWanted(_ note: Notification) {
     if sessionEventsMuted() { return }
     if !shouldRestartSession(note) { return }
+    if isCategoryChange(note) {
+      lock.lock()
+      categoryRetries += 1
+      lock.unlock()
+    }
     lock.lock()
     let keep = wanted
     lock.unlock()
@@ -250,19 +271,36 @@ private final class BeatMeter: @unchecked Sendable {
   }
 
   /// Our own `setCategory` posts a route change on the main queue. Restarting
-  /// for that change starts the engine again, which posts another change, and
-  /// the main thread never gets back to touches.
+  /// while the engine is already running loops forever and freezes touches.
+  /// If that change arrives before the input exists, start once so the tap
+  /// is installed on the settled route.
   private func shouldRestartSession(_ note: Notification) -> Bool {
     if note.name == AVAudioSession.routeChangeNotification {
       let reason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt ?? UInt.max
-      return reason == AVAudioSession.RouteChangeReason.newDeviceAvailable.rawValue
-        || reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue
+      if reason == AVAudioSession.RouteChangeReason.newDeviceAvailable.rawValue
+        || reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
+        return true
+      }
+      if reason == AVAudioSession.RouteChangeReason.categoryChange.rawValue {
+        lock.lock()
+        let running = engineRunning
+        let retries = categoryRetries
+        lock.unlock()
+        return !running && retries < 1
+      }
+      return false
     }
     if note.name == AVAudioSession.interruptionNotification {
       let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt ?? UInt.max
       return type == AVAudioSession.InterruptionType.ended.rawValue
     }
     return false
+  }
+
+  private func isCategoryChange(_ note: Notification) -> Bool {
+    guard note.name == AVAudioSession.routeChangeNotification else { return false }
+    let reason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt ?? UInt.max
+    return reason == AVAudioSession.RouteChangeReason.categoryChange.rawValue
   }
 
   private func muteSessionEvents() {

@@ -146,7 +146,7 @@ private class BeatMeter {
           val sample = buffer[index] / 32768.0
           sum += sample * sample
         }
-        latest = sqrt(sum / read).coerceAtMost(1.0) * 4.0
+        latest = sqrt(sum / read).coerceAtMost(1.0) * 8.0
         if (latest > 1.0) latest = 1.0
       }
     }
