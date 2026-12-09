@@ -3,7 +3,7 @@
     "name": "Anthem Gym Timer",
     "slug": "americana",
     "owner": "scalesgym",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "americana",

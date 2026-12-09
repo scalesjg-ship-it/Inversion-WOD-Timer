@@ -858,6 +858,11 @@ final class AmericanaRemoteUITests: XCTestCase {
   private func openPartEditor(part: Int, titleParts: [String]) -> String {
     let edit = "workout-part-\(part)-edit"
     XCTAssertTrue(any(edit).waitForExistence(timeout: 6), "\(edit) was not on the builder. \(snapshot())")
+    // Up from Start lands on the rightmost lead-in chip. That chip's Up can
+    // miss the add-part row, so slide to the left edge before climbing.
+    if !focused(edit) {
+      _ = walk(.left, until: { focused(edit) }, limit: 8)
+    }
     if !focused(edit) {
       _ = walk(.up, until: { focused(edit) }, limit: 28)
     }
