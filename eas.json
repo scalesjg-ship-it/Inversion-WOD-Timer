@@ -62,7 +62,8 @@
       "autoIncrement": true,
       "distribution": "internal",
       "env": {
-        "EXPO_TV": "1"
+        "EXPO_TV": "1",
+        "EXPO_FIRE_TV": "1"
       },
       "android": {
         "buildType": "apk"

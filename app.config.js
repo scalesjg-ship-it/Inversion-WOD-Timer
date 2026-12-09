@@ -37,6 +37,7 @@ module.exports = {
       ...app.expo.extra,
       supabaseUrl,
       supabaseAnonKey,
+      fireTv: process.env.EXPO_FIRE_TV === '1',
     },
   },
 };

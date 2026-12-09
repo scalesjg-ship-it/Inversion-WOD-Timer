@@ -1,0 +1,248 @@
+import AVFoundation
+import ExpoModulesCore
+
+/// Loudness only. The tap reads a buffer, keeps one number, and drops the buffer.
+/// Nothing is written to a file and nothing is sent off the device.
+@ExpoModule("BeatMeter")
+public class BeatMeterModule: Module {
+  private let meter = BeatMeter()
+
+  @JS
+  func describe() -> String {
+    meter.describe()
+  }
+
+  @JS
+  func begin(_ ask: Bool) async -> String {
+    await meter.begin(ask: ask)
+  }
+
+  @JS
+  func stop() {
+    meter.stop()
+  }
+
+  @JS
+  func level() -> Double {
+    meter.level
+  }
+}
+
+private final class BeatMeter: @unchecked Sendable {
+  private let lock = NSLock()
+  private var engine: AVAudioEngine?
+  private var wanted = false
+  private var latest: Double = 0
+  private var observers: [NSObjectProtocol] = []
+
+  var level: Double {
+    lock.lock()
+    defer { lock.unlock() }
+    return latest
+  }
+
+  func describe() -> String {
+    statusJson(listening: engine != nil)
+  }
+
+  func begin(ask: Bool) async -> String {
+    if !meterAvailable() {
+      return statusJson(listening: false, permission: "unavailable", detail: unavailableDetail())
+    }
+    let current = permissionName()
+    if current != "granted" {
+      if !ask || current == "denied" {
+        return statusJson(listening: false, permission: current, detail: current == "denied" ? "denied" : "needs-permission")
+      }
+      let allowed = await askPermission()
+      if !allowed {
+        return statusJson(listening: false, permission: "denied", detail: "denied")
+      }
+    }
+    lock.lock()
+    wanted = true
+    lock.unlock()
+    installObservers()
+    let started = startEngine()
+    if started {
+      return statusJson(listening: true, permission: "granted", detail: "listening")
+    }
+    return statusJson(listening: false, permission: "granted", detail: "no-input")
+  }
+
+  func stop() {
+    lock.lock()
+    wanted = false
+    latest = 0
+    lock.unlock()
+    removeObservers()
+    tearDownEngine()
+  }
+
+  private func meterAvailable() -> Bool {
+    #if os(tvOS)
+    if #available(tvOS 17.0, *) {
+      return true
+    }
+    return false
+    #else
+    return true
+    #endif
+  }
+
+  private func unavailableDetail() -> String {
+    #if os(tvOS)
+    return "tvos-version"
+    #else
+    return "unavailable"
+    #endif
+  }
+
+  private func permissionName() -> String {
+    if #available(iOS 17.0, tvOS 17.0, *) {
+      switch AVAudioApplication.shared.recordPermission {
+      case .granted:
+        return "granted"
+      case .denied:
+        return "denied"
+      default:
+        return "unknown"
+      }
+    }
+    #if os(tvOS)
+    return "unavailable"
+    #else
+    switch AVAudioSession.sharedInstance().recordPermission {
+    case .granted:
+      return "granted"
+    case .denied:
+      return "denied"
+    default:
+      return "unknown"
+    }
+    #endif
+  }
+
+  private func askPermission() async -> Bool {
+    if #available(iOS 17.0, tvOS 17.0, *) {
+      return await AVAudioApplication.requestRecordPermission()
+    }
+    #if os(tvOS)
+    return false
+    #else
+    return await withCheckedContinuation { continuation in
+      AVAudioSession.sharedInstance().requestRecordPermission { allowed in
+        continuation.resume(returning: allowed)
+      }
+    }
+    #endif
+  }
+
+  private func startEngine() -> Bool {
+    tearDownEngine()
+    let session = AVAudioSession.sharedInstance()
+    guard session.isInputAvailable else { return false }
+    var options: AVAudioSession.CategoryOptions = [.mixWithOthers, .allowBluetoothHFP]
+    #if !os(tvOS)
+    options.insert(.defaultToSpeaker)
+    #endif
+    do {
+      try session.setCategory(.playAndRecord, mode: .measurement, options: options)
+    } catch {
+      do {
+        try session.setCategory(.playAndRecord, mode: .default, options: options)
+      } catch {
+        return false
+      }
+    }
+    do {
+      try session.setActive(true)
+    } catch {
+      return false
+    }
+    let next = AVAudioEngine()
+    let input = next.inputNode
+    let format = input.outputFormat(forBus: 0)
+    guard format.sampleRate > 0, format.channelCount > 0 else { return false }
+    input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
+      self?.consume(buffer)
+    }
+    next.prepare()
+    do {
+      try next.start()
+    } catch {
+      input.removeTap(onBus: 0)
+      return false
+    }
+    lock.lock()
+    engine = next
+    lock.unlock()
+    return true
+  }
+
+  private func consume(_ buffer: AVAudioPCMBuffer) {
+    guard let channel = buffer.floatChannelData?[0] else { return }
+    let count = Int(buffer.frameLength)
+    if count <= 0 { return }
+    var sum = 0.0
+    for index in 0..<count {
+      let sample = Double(channel[index])
+      sum += sample * sample
+    }
+    let rms = min(1, (sum / Double(count)).squareRoot() * 4)
+    lock.lock()
+    latest = rms
+    lock.unlock()
+  }
+
+  private func tearDownEngine() {
+    lock.lock()
+    let current = engine
+    engine = nil
+    latest = 0
+    lock.unlock()
+    current?.inputNode.removeTap(onBus: 0)
+    current?.stop()
+  }
+
+  private func installObservers() {
+    if !observers.isEmpty { return }
+    let center = NotificationCenter.default
+    let restart: (Notification) -> Void = { [weak self] _ in
+      self?.restartIfWanted()
+    }
+    observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main, using: restart))
+    observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main, using: restart))
+  }
+
+  private func removeObservers() {
+    let center = NotificationCenter.default
+    for observer in observers {
+      center.removeObserver(observer)
+    }
+    observers.removeAll()
+  }
+
+  private func restartIfWanted() {
+    lock.lock()
+    let keep = wanted
+    lock.unlock()
+    if !keep { return }
+    _ = startEngine()
+  }
+
+  private func statusJson(listening: Bool, permission: String? = nil, detail: String? = nil) -> String {
+    let name = permission ?? permissionName()
+    let why = detail ?? (listening ? "listening" : "idle")
+    let payload: [String: Any] = [
+      "listening": listening,
+      "permission": name,
+      "detail": why,
+    ]
+    guard let data = try? JSONSerialization.data(withJSONObject: payload),
+          let text = String(data: data, encoding: .utf8) else {
+      return "{\"listening\":false,\"permission\":\"unavailable\",\"detail\":\"encode\"}"
+    }
+    return text
+  }
+}

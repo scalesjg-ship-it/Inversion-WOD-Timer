@@ -1,14 +1,26 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { BEAT_SENSITIVITY_DEFAULT, clampBpm, clampSensitivity, isBeatRingStyle, type BeatRingStyle } from '../beat/types';
+
 /** Device preferences. Missing fields stay off so an older install is unchanged. */
 export interface AppPreferences {
   voiceCountdown: boolean;
+  /** Off until someone turns it on. The microphone is not used while this is off. */
+  beatRing: boolean;
+  beatRingStyle: BeatRingStyle;
+  beatRingSensitivity: number;
+  /** 0 until tap tempo or the BPM buttons set one. */
+  beatRingBpm: number;
 }
 
 export const PREFERENCES_STORAGE_KEY = 'americana.preferences.v1';
 
 export const DEFAULT_PREFERENCES: AppPreferences = {
   voiceCountdown: false,
+  beatRing: false,
+  beatRingStyle: 'pulse',
+  beatRingSensitivity: BEAT_SENSITIVITY_DEFAULT,
+  beatRingBpm: 0,
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -17,8 +29,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function sanitizePreferences(value: unknown): AppPreferences {
   const raw = isRecord(value) ? value : {};
+  const sensitivity = typeof raw.beatRingSensitivity === 'number' ? clampSensitivity(raw.beatRingSensitivity) : BEAT_SENSITIVITY_DEFAULT;
+  const bpm = typeof raw.beatRingBpm === 'number' ? clampBpm(raw.beatRingBpm) : 0;
   return {
     voiceCountdown: raw.voiceCountdown === true,
+    beatRing: raw.beatRing === true,
+    beatRingStyle: isBeatRingStyle(raw.beatRingStyle) ? raw.beatRingStyle : 'pulse',
+    beatRingSensitivity: sensitivity,
+    beatRingBpm: bpm,
   };
 }
 

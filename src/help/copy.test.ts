@@ -82,6 +82,19 @@ describe('help copy', () => {
     expect(helpSections('androidtv').find((section) => section.id === 'help-sound')?.body).toBe(tv?.body);
   });
 
+  it('tells the phone and the TV where the beat ring lives', () => {
+    const phone = helpSections('phone').find((section) => section.id === 'help-beat');
+    const apple = helpSections('appletv').find((section) => section.id === 'help-beat');
+    const android = helpSections('androidtv').find((section) => section.id === 'help-beat');
+    expect(phone?.body).toContain('Brand tab');
+    expect(phone?.body).toContain('stays off');
+    expect(phone?.body).toContain('not recorded');
+    expect(apple?.body).toContain('Display');
+    expect(apple?.body).toContain('Continuity Microphone');
+    expect(android?.body).toContain('Fire TV');
+    expect(android?.body).toContain('Tap tempo');
+  });
+
   it('describes save, load, update, rename, and delete', () => {
     const presets = helpSections('appletv').find((section) => section.id === 'help-presets');
     expect(presets?.body).toContain('Save preset');

@@ -387,4 +387,18 @@ describe('phone remote session', () => {
     w.advance(SILENT_TV_MS);
     expect(w.phoneSnapshot.message).toBe(PHONE_SILENT_MESSAGE);
   });
+
+  it('sends beat timing and drops a second tick inside the same quarter second', () => {
+    const { w } = paired();
+    w.tvCommands.length = 0;
+    expect(w.phone.sendBeat(1_700_000_000_000, 126)).toBe(true);
+    expect(w.phone.sendBeat(1_700_000_000_100, 126)).toBe(false);
+    w.flush();
+    expect(w.tvCommands.map((item) => decodeMessage(item.line))).toEqual([
+      { v: 1, type: 'beat', t: 1_700_000_000_000, bpm: 126 },
+    ]);
+    w.advance(250);
+    expect(w.phone.sendBeat(1_700_000_000_400, 126)).toBe(true);
+    expect(w.phone.sendBeat(10, 400)).toBe(false);
+  });
 });

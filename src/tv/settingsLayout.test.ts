@@ -135,6 +135,43 @@ describe('TV settings layout', () => {
       id: 'color-rest-toggle',
     });
 
+    const display = TV_SETTINGS_CATEGORIES.findIndex((category) => category.id === 'display');
+    expect(settingsNeighbor({ zone: 'sidebar', index: display }, 'right', categories)).toEqual({
+      zone: 'detail',
+      id: 'beat-ring',
+    });
+    expect(settingsNeighbor({ zone: 'detail', index: display, id: 'beat-ring' }, 'left', categories)).toEqual({
+      zone: 'sidebar',
+      index: display,
+    });
+    expect(settingsNeighbor({ zone: 'detail', index: display, id: 'beat-ring' }, 'down', categories)).toEqual({
+      zone: 'detail',
+      id: 'beat-style-pulse',
+    });
+    expect(settingsNeighbor({ zone: 'detail', index: display, id: 'beat-style-pulse' }, 'right', categories)).toEqual({
+      zone: 'detail',
+      id: 'beat-style-equalizer',
+    });
+    expect(settingsNeighbor({ zone: 'detail', index: display, id: 'beat-style-glow' }, 'right', categories)).toEqual({
+      zone: 'self',
+    });
+    expect(settingsNeighbor({ zone: 'detail', index: display, id: 'beat-sensitivity-down' }, 'right', categories)).toEqual({
+      zone: 'detail',
+      id: 'beat-sensitivity-up',
+    });
+    expect(settingsNeighbor({ zone: 'detail', index: display, id: 'beat-sensitivity-up' }, 'down', categories)).toEqual({
+      zone: 'detail',
+      id: 'beat-tap',
+    });
+    expect(settingsNeighbor({ zone: 'detail', index: display, id: 'beat-bpm-up' }, 'down', categories)).toEqual({
+      zone: 'detail',
+      id: 'background-edge',
+    });
+    expect(settingsAction({ zone: 'detail', index: display, id: 'beat-tap' }, 'back', categories)).toEqual({
+      zone: 'sidebar',
+      index: display,
+    });
+
     const sound = TV_SETTINGS_CATEGORIES.findIndex((category) => category.id === 'sound');
     const watch = TV_SETTINGS_CATEGORIES.findIndex((category) => category.id === 'remote');
     const logo = TV_SETTINGS_CATEGORIES.findIndex((category) => category.id === 'logo');

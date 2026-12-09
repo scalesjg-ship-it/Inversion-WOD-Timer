@@ -142,7 +142,19 @@ export interface RemoteBye {
   type: 'bye';
 }
 
-export type RemoteMessage = RemoteState | RemoteEvent | RemoteCommand | RemoteAck | RemotePresets | RemoteBye;
+/**
+ * A phone telling the TV that a beat happened.
+ * `t` is the phone's clock in milliseconds. `bpm` is the tempo it estimated.
+ * This is timing only. Audio is never put on the link. The watch ignores it.
+ */
+export interface RemoteBeat {
+  v: 1;
+  type: 'beat';
+  t: number;
+  bpm: number;
+}
+
+export type RemoteMessage = RemoteState | RemoteEvent | RemoteCommand | RemoteAck | RemotePresets | RemoteBye | RemoteBeat;
 
 const PHASES = new Set<string>(REMOTE_PHASES);
 const COMMANDS = new Set<string>(REMOTE_COMMANDS);
@@ -221,6 +233,8 @@ export function decodeMessage(line: string): RemoteMessage | null {
       return decodePresets(parsed);
     case 'bye':
       return { v: 1, type: 'bye' };
+    case 'beat':
+      return decodeBeat(parsed);
     default:
       return null;
   }
@@ -294,6 +308,16 @@ function decodeAck(value: Record<string, unknown>): RemoteAck | null {
   const action = value.action === 'ignore' ? 'ignore' : isCommandName(value.action) ? value.action : null;
   if (!isCommandId(value.id) || typeof value.ok !== 'boolean' || action === null) return null;
   return { v: 1, type: 'ack', id: value.id, ok: value.ok, action };
+}
+
+function isBeatTime(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 10_000_000_000_000;
+}
+
+function decodeBeat(value: Record<string, unknown>): RemoteBeat | null {
+  if (!isBeatTime(value.t)) return null;
+  if (!isCount(value.bpm) || value.bpm > 220) return null;
+  return { v: 1, type: 'beat', t: value.t, bpm: value.bpm };
 }
 
 function decodePresets(value: Record<string, unknown>): RemotePresets | null {

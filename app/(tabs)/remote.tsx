@@ -10,7 +10,7 @@ import { RouteErrorBoundary } from '@/src/components/RouteErrorBoundary';
 import { RoundTapBar } from '@/src/components/RoundCounter';
 import { BigButton } from '@/src/components/ui';
 import { parseRemotePairParams } from '@/src/remote/pairLink';
-import { usePhoneRemote } from '@/src/remote/phone/usePhoneRemote';
+import { usePhoneRemoteContext } from '@/src/remote/phone/PhoneRemoteProvider';
 import { connectionLabel, needsConfirm, remoteControls, remoteRoundControls } from '@/src/remote/phone/view';
 import type { RemoteCommandName, RemotePresetItem } from '@/src/remote/protocol';
 import { normalizePairingCode } from '@/src/remote/relay/pairing';
@@ -41,7 +41,7 @@ export default function RemoteScreen() {
 function PhoneRemoteScreen() {
   const { branding } = useBranding();
   const accent = readableDigitColor(branding.uiColor, chrome.bg);
-  const remote = usePhoneRemote(true);
+  const remote = usePhoneRemoteContext();
   const params = useLocalSearchParams<{ code?: string; t?: string; lan?: string }>();
   const handledLink = useRef<string | null>(null);
   const [typed, setTyped] = useState('');

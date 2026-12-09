@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest';
+
+import { createOnsetDetector } from './detect';
+import { BEAT_HOLD_MS, IDLE_ANCHOR, projectBeat, pulseEnvelope, reduceBeat } from './clock';
+import { barOutsideDigits, equalizerBars, ringOutset, wavyFramePath } from './geometry';
+import { beatListenPlan, beatStatusLine } from './source';
+import { tempoFromTaps } from './tempo';
+import { clampBpm, stepBpm, stepSensitivity } from './types';
+
+describe('beat onset detector', () => {
+  it('marks a steady 120 BPM pulse and ignores a quiet room', () => {
+    const detector = createOnsetDetector(50);
+    const beats: number[] = [];
+    for (let time = 0; time <= 4000; time += 32) {
+      const onBeat = time % 500 < 48 && time > 0;
+      const sample = detector.push(onBeat ? 0.85 : 0.03, time);
+      if (sample.beat) beats.push(time);
+    }
+    expect(beats.length).toBeGreaterThanOrEqual(6);
+    expect(beats.length).toBeLessThanOrEqual(9);
+    const gaps = beats.slice(1).map((time, index) => time - beats[index]);
+    expect(gaps.every((gap) => gap >= 450 && gap <= 560)).toBe(true);
+
+    const quiet = createOnsetDetector(100);
+    let falseBeats = 0;
+    for (let time = 0; time <= 3000; time += 32) {
+      if (quiet.push(0.01, time).beat) falseBeats += 1;
+    }
+    expect(falseBeats).toBe(0);
+  });
+
+  it('asks for a clearer rise when sensitivity is low', () => {
+    const soft = (sensitivity: number) => {
+      const detector = createOnsetDetector(sensitivity);
+      let beats = 0;
+      for (let time = 0; time <= 2500; time += 32) {
+        const bump = time % 600 < 40;
+        if (detector.push(bump ? 0.16 : 0.05, time).beat) beats += 1;
+      }
+      return beats;
+    };
+    expect(soft(0)).toBe(0);
+    expect(soft(100)).toBeGreaterThan(0);
+  });
+});
+
+describe('beat clock', () => {
+  it('prefers the microphone, then a phone, then tap tempo', () => {
+    let anchor = reduceBeat(IDLE_ANCHOR, { origin: 'manual', t: 1_000, bpm: 100 }, 100);
+    anchor = reduceBeat(anchor, { origin: 'mic', t: 5_000, bpm: 140 }, 100);
+    anchor = reduceBeat(anchor, { origin: 'remote', t: 5_200, bpm: 128 }, 100);
+    expect(projectBeat(anchor, 5_400, 100).source).toBe('mic');
+    expect(projectBeat(anchor, 5_000 + BEAT_HOLD_MS + 1, 100).source).toBe('remote');
+    expect(projectBeat(anchor, 5_200 + BEAT_HOLD_MS + 50, 100).source).toBe('manual');
+    expect(projectBeat(IDLE_ANCHOR, 10_000, 0).source).toBe('idle');
+  });
+
+  it('is brightest at the beat and calmer later in the bar', () => {
+    expect(pulseEnvelope(0)).toBeGreaterThan(pulseEnvelope(0.4));
+    const anchor = reduceBeat(IDLE_ANCHOR, { origin: 'manual', t: 1_000, bpm: 120 }, 120);
+    expect(projectBeat(anchor, 1_000, 120).energy).toBeGreaterThan(projectBeat(anchor, 1_250, 120).energy);
+  });
+});
+
+describe('tap tempo', () => {
+  it('turns even taps into a BPM and starts over after a gap', () => {
+    const first = tempoFromTaps([], 0);
+    expect(first.bpm).toBe(0);
+    const second = tempoFromTaps(first.stamps, 500);
+    expect(second.bpm).toBe(120);
+    const drifted = tempoFromTaps(second.stamps, 500 + 4000);
+    expect(drifted.bpm).toBe(0);
+    expect(stepBpm(0, 1)).toBe(125);
+    expect(stepBpm(220, 1)).toBe(220);
+    expect(clampBpm(10)).toBe(40);
+    expect(stepSensitivity(50, -1)).toBe(40);
+    expect(stepSensitivity(0, -1)).toBe(0);
+  });
+});
+
+describe('beat ring geometry', () => {
+  it('keeps every equalizer bar outside the digit box', () => {
+    for (const size of [
+      { width: 900, height: 220 },
+      { width: 280, height: 84 },
+      { width: 210, height: 72 },
+    ]) {
+      const bars = equalizerBars({ ...size, phase: 0.1, energy: 1, sensitivity: 80 });
+      expect(bars.length).toBeGreaterThan(20);
+      expect(bars.every((bar) => barOutsideDigits(bar, size.width, size.height))).toBe(true);
+      const outset = ringOutset(size.width, size.height);
+      expect(outset.y).toBeLessThan(outset.x);
+    }
+  });
+
+  it('draws the pulse as a closed frame', () => {
+    const path = wavyFramePath(400, 120, 8, 0.2);
+    expect(path.startsWith('M')).toBe(true);
+    expect(path.endsWith('Z')).toBe(true);
+  });
+});
+
+describe('which device listens', () => {
+  it('uses the phone mic, an external mic on Apple TV, and nothing on Fire TV or Android TV', () => {
+    expect(beatListenPlan({ os: 'ios', tv: false, fireTv: false }).kind).toBe('device-mic');
+    expect(beatListenPlan({ os: 'android', tv: false, fireTv: false }).listen).toBe(true);
+    expect(beatListenPlan({ os: 'ios', tv: true, fireTv: false })).toMatchObject({ listen: true, kind: 'tvos-external-mic' });
+    expect(beatListenPlan({ os: 'android', tv: true, fireTv: false }).listen).toBe(false);
+    expect(beatListenPlan({ os: 'android', tv: true, fireTv: true }).listen).toBe(false);
+    expect(beatListenPlan({ os: 'android', tv: true, fireTv: true }).fallback).toContain('Fire TV');
+    const off = beatStatusLine({
+      enabled: false,
+      plan: beatListenPlan({ os: 'ios', tv: false, fireTv: false }),
+      permission: 'unknown',
+      listening: false,
+      source: 'idle',
+      bpm: 0,
+    });
+    expect(off).toContain('Off');
+  });
+});

@@ -10,6 +10,7 @@ import { useBranding } from '@/src/branding/BrandingProvider';
 import { phaseLabelInk, readableDigitColor, screenColors } from '@/src/branding/color';
 import { clockEdgeHeight, clockFontFamily } from '@/src/branding/palettes';
 import type { Branding } from '@/src/branding/types';
+import { LiveBeatRing } from '@/src/components/BeatRingView';
 import { CornerLogo, LogoBackdrop } from '@/src/components/LogoBackdrop';
 import { TvFocusPressable } from '@/src/components/TvFocus';
 import { RoundSummaryCard, RoundTapBar } from '@/src/components/RoundCounter';
@@ -712,7 +713,7 @@ function TimerScreen() {
                     width: clock.width,
                   }
                 : null,
-              { color: phaseText, marginBottom: labelGap },
+              { color: phaseText, marginBottom: labelGap, zIndex: 2 },
             ]}
             numberOfLines={1}
             adjustsFontSizeToFit={!tv}
@@ -721,24 +722,36 @@ function TimerScreen() {
           >
             {phaseWord}
           </Text>
-          <Text
-            style={[
-              styles.clock,
-              {
-                color: digits,
-                fontFamily: clockFontFamily(branding.clockWeight),
-                fontSize: clock.fontSize,
-                lineHeight: clock.lineHeight,
-                width: clock.width,
-              },
-            ]}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.35}
-            testID="timer-clock"
-          >
-            {clockText}
-          </Text>
+          <View style={[styles.digitSlot, { width: clock.width, height: clock.lineHeight }]} collapsable={false}>
+            {preferences.beatRing ? (
+              <LiveBeatRing
+                width={clock.width}
+                height={clock.lineHeight}
+                variant={preferences.beatRingStyle}
+                sensitivity={preferences.beatRingSensitivity}
+                color={branding.uiColor}
+              />
+            ) : null}
+            <Text
+              style={[
+                styles.clock,
+                {
+                  color: digits,
+                  fontFamily: clockFontFamily(branding.clockWeight),
+                  fontSize: clock.fontSize,
+                  lineHeight: clock.lineHeight,
+                  width: clock.width,
+                  zIndex: 1,
+                },
+              ]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.35}
+              testID="timer-clock"
+            >
+              {clockText}
+            </Text>
+          </View>
           </View>
           <View pointerEvents={tv ? 'box-none' : 'none'} style={[tv ? styles.metaFlow : styles.meta, { marginTop: labelGap }]}>
             <Text style={[styles.round, tv && scaleTvStyle(roundTv, typeScale), { color: palette.text }]} testID="timer-round">
@@ -1129,6 +1142,13 @@ const styles = StyleSheet.create({
     width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'visible',
+  },
+  digitSlot: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'visible',
+    zIndex: 0,
   },
   overlay: {
     ...StyleSheet.absoluteFill,

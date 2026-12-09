@@ -15,6 +15,7 @@
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSPhotoLibraryUsageDescription": "Anthem Gym Timer uses your photo library so your gym logo can appear on the timer.",
+        "NSMicrophoneUsageDescription": "Anthem Gym Timer uses the microphone to hear the beat of music playing in the gym so the clock can pulse in time. Audio is not recorded or saved.",
         "NSLocalNetworkUsageDescription": "Anthem Gym Timer connects to a TV running Anthem Gym Timer on your Wi-Fi so this phone can start, pause, and adjust the TV timer. That connection stays on your local network."
       }
     },
@@ -33,7 +34,8 @@
         "WAKE_LOCK",
         "POST_NOTIFICATIONS",
         "RECEIVE_BOOT_COMPLETED",
-        "SCHEDULE_EXACT_ALARM"
+        "SCHEDULE_EXACT_ALARM",
+        "RECORD_AUDIO"
       ],
       "blockedPermissions": [
         "android.permission.CHANGE_NETWORK_STATE"
@@ -45,6 +47,7 @@
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
+      "./plugins/withBeatMicrophone",
       "./plugins/withPlayAdaptiveIcon",
       "./plugins/withOptionalWifi",
       "expo-router",
