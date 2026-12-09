@@ -295,6 +295,10 @@ export default function WorkoutScreen() {
               links={links}
               tags={tags}
               onTag={setTag}
+              // The 1px Up guide on the rightmost chip sits over the gap between
+              // add-part chips and swallows Up. The add row is on screen above
+              // these chips, so the focus engine can reach it on its own.
+              releaseUp
               label={seconds === 0 ? 'Off' : `${seconds}s`}
               selected={config.leadInSeconds === seconds}
               onPress={() => update(setWorkoutLeadIn(config, seconds))}
@@ -423,6 +427,7 @@ function FocusChip({
   onTag,
   focusable = true,
   releaseDown = false,
+  releaseUp = false,
   ...chip
 }: {
   id: string;
@@ -432,6 +437,8 @@ function FocusChip({
   focusable?: boolean;
   /** Let Down fall into the focus guide under this chip instead of a direct link. */
   releaseDown?: boolean;
+  /** Let Up use the focus engine instead of a direct link. */
+  releaseUp?: boolean;
   label: string;
   selected: boolean;
   onPress: () => void;
@@ -444,7 +451,7 @@ function FocusChip({
       {...chip}
       focusable={focusable}
       onHost={focus.onHost}
-      focusUp={focus.up}
+      focusUp={releaseUp ? null : focus.up}
       focusDown={releaseDown ? null : focus.down}
       focusLeft={focus.left}
       focusRight={focus.right}
