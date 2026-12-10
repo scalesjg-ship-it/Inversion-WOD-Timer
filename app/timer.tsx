@@ -730,6 +730,8 @@ function TimerScreen() {
               <LiveBeatRing
                 width={clock.width}
                 height={clock.lineHeight}
+                maxWidth={width}
+                maxHeight={height}
                 variant={preferences.beatRingStyle}
                 sensitivity={preferences.beatRingSensitivity}
                 color={branding.uiColor}

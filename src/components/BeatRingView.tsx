@@ -4,7 +4,7 @@ import Svg, { Defs, Ellipse, G, Path, RadialGradient, Rect, Stop } from 'react-n
 
 import { useBeatFrame } from '@/src/beat/BeatProvider';
 import { createFrameClock, pulseEnvelope, type BeatProjection } from '@/src/beat/clock';
-import { equalizerBars, ringOutset, visualGain, wavyFramePath } from '@/src/beat/geometry';
+import { equalizerBars, ringOutset, visualGain, waveReach, wavyFramePath } from '@/src/beat/geometry';
 import type { BeatRingStyle } from '@/src/beat/types';
 
 function mixHex(from: string, to: string, amount: number): string {
@@ -34,6 +34,8 @@ export function BeatRingView({
   phase,
   energy,
   color,
+  maxWidth,
+  maxHeight,
   testID = 'beat-ring-visual',
 }: {
   width: number;
@@ -43,10 +45,13 @@ export function BeatRingView({
   phase: number;
   energy: number;
   color: string;
+  /** Screen box the ring must stay inside. Defaults to the digit box plus its own margin. */
+  maxWidth?: number;
+  maxHeight?: number;
   testID?: string;
 }) {
   if (width < 8 || height < 8) return null;
-  const outset = ringOutset(width, height);
+  const outset = ringOutset(width, height, maxWidth ?? width + 80, maxHeight ?? height + 72);
   const outerW = width + outset.x * 2;
   const outerH = height + outset.y * 2;
   const gain = visualGain(sensitivity);
@@ -57,7 +62,7 @@ export function BeatRingView({
     const alpha = 0.22 + swell * 0.2;
     return (
       <View pointerEvents="none" style={styles.glow} testID={testID} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Svg width={width} height={height}>
+        <Svg pointerEvents="none" width={width} height={height}>
           <Defs>
             <RadialGradient id="beatGlow" cx="50%" cy="50%" r="55%">
               <Stop offset="0" stopColor={color} stopOpacity={alpha} />
@@ -72,10 +77,10 @@ export function BeatRingView({
   }
 
   if (variant === 'equalizer') {
-    const bars = equalizerBars({ width, height, phase, energy: Math.max(energy, 0.35 + swell * 0.65), sensitivity });
+    const bars = equalizerBars({ width, height, phase, energy: Math.max(energy, 0.35 + swell * 0.65), sensitivity, maxWidth: maxWidth ?? width + outset.x * 2, maxHeight: maxHeight ?? height + outset.y * 2 });
     return (
-      <View pointerEvents="none" style={[styles.frame, { left: -outset.x, top: -outset.y, width: outerW, height: outerH }]} testID={testID}>
-        <Svg width={outerW} height={outerH}>
+      <View pointerEvents="none" style={[styles.frame, { left: -outset.x, top: -outset.y, width: outerW, height: outerH, overflow: 'hidden' }]} testID={testID}>
+        <Svg pointerEvents="none" width={outerW} height={outerH}>
           {bars.map((bar, index) => (
             <Rect
               key={index}
@@ -93,20 +98,19 @@ export function BeatRingView({
     );
   }
 
-  const amplitude = Math.min(outset.x, outset.y) * (0.28 + swell * 0.7);
-  const rings = [1, 0.55, 0.28];
+  const rings = [0, 1, 2];
   return (
-    <View pointerEvents="none" style={[styles.frame, { left: -outset.x, top: -outset.y, width: outerW, height: outerH }]} testID={testID}>
-      <Svg width={outerW} height={outerH}>
+    <View pointerEvents="none" style={[styles.frame, { left: -outset.x, top: -outset.y, width: outerW, height: outerH, overflow: 'hidden' }]} testID={testID}>
+      <Svg pointerEvents="none" width={outerW} height={outerH}>
         <G x={outset.x} y={outset.y}>
-          {rings.map((opacity, index) => (
+          {rings.map((index) => (
             <Path
               key={index}
-              d={wavyFramePath(width, height, amplitude + index * 8, phase + index * 0.08)}
+              d={wavyFramePath(width, height, waveReach(outset, swell, index, rings.length), phase + index * 0.08)}
               stroke={color}
-              strokeWidth={index === 0 ? 3 + swell * 4 : 2}
+              strokeWidth={index === 0 ? 3 : 2}
               fill="none"
-              opacity={opacity * (0.7 + swell * 0.3)}
+              opacity={(1 - index * 0.35) * (0.7 + swell * 0.3)}
             />
           ))}
         </G>
@@ -121,6 +125,8 @@ export function LiveBeatRing(props: {
   variant: BeatRingStyle;
   sensitivity: number;
   color: string;
+  maxWidth: number;
+  maxHeight: number;
 }) {
   const frame = useBeatFrame(true);
   return <BeatRingView {...props} phase={frame.phase} energy={frame.energy} testID="beat-ring-live" />;

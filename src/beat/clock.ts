@@ -3,6 +3,9 @@ import { clampBpm } from './types';
 /** A live beat is trusted this long, then the ring falls back. */
 export const BEAT_HOLD_MS = 1800;
 
+/** With no new beat for this long, the ring eases to a resting circle. */
+export const BEAT_REST_MS = 1000;
+
 /**
  * How often the ring may paint. Audio arrives faster than this.
  * Callers must not set React state for samples that `due` rejects.
@@ -113,4 +116,27 @@ export function projectBeat(anchor: BeatAnchor, now: number, savedBpm: number): 
   }
   const breathe = ((now % 2800) + 2800) % 2800 / 2800;
   return { source: 'idle', bpm: 0, phase: breathe, energy: 0.18 };
+}
+
+/**
+ * What the ring should draw. A live beat keeps its pulse. After a second
+ * without one, the wave eases shut so a stopped paint cannot sit on a
+ * deformed frame. A saved tap tempo keeps pulsing.
+ */
+export function frameForPaint(anchor: BeatAnchor, now: number, savedBpm: number): BeatProjection {
+  const live = projectBeat(anchor, now, savedBpm);
+  if (live.source === 'manual') return live;
+  const last = Math.max(anchor.micAt, anchor.remoteAt);
+  const silent = last > 0 ? now - last : Number.POSITIVE_INFINITY;
+  if ((live.source === 'mic' || live.source === 'remote') && silent < BEAT_REST_MS) return live;
+  if (Number.isFinite(silent) && silent < BEAT_REST_MS) {
+    const t = Math.max(0, silent) / BEAT_REST_MS;
+    return {
+      source: 'idle',
+      bpm: 0,
+      phase: live.phase * (1 - t),
+      energy: live.energy * (1 - t) + 0.08 * t,
+    };
+  }
+  return { source: 'idle', bpm: 0, phase: 0, energy: 0.08 };
 }

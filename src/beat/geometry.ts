@@ -10,10 +10,24 @@ export interface RingOutset {
  * Vertical room stays small so the phase word above the clock is not crowded.
  * The digits themselves are not resized.
  */
-export function ringOutset(width: number, height: number): RingOutset {
-  const x = Math.min(120, Math.max(24, Math.round(width * 0.055)));
-  const y = Math.min(72, Math.max(18, Math.round(height * 0.2)));
-  return { x, y };
+export function ringOutset(width: number, height: number, maxWidth = Number.POSITIVE_INFINITY, maxHeight = Number.POSITIVE_INFINITY): RingOutset {
+  const desiredX = Math.min(40, Math.max(10, Math.round(height * 0.16)));
+  const desiredY = Math.min(28, Math.max(8, Math.round(height * 0.1)));
+  const roomX = Number.isFinite(maxWidth) ? Math.max(0, (maxWidth - width) / 2) : desiredX;
+  const roomY = Number.isFinite(maxHeight) ? Math.max(0, (maxHeight - height) / 2) : desiredY;
+  return {
+    x: Math.min(desiredX, roomX),
+    y: Math.min(desiredY, roomY),
+  };
+}
+
+/** How far the wave, including its echo strokes, may reach. Never past the outset. */
+export function waveReach(outset: RingOutset, swell: number, echoIndex: number, echoCount: number): number {
+  const room = Math.max(0, Math.min(outset.x, outset.y));
+  const clamped = Math.max(0, Math.min(1, swell));
+  const base = room * (0.2 + clamped * 0.5);
+  const share = echoCount <= 1 ? 0 : (echoIndex / (echoCount - 1)) * room * 0.22;
+  return Math.min(room, base + share);
 }
 
 export function visualGain(sensitivity: number): number {
@@ -116,8 +130,10 @@ export function equalizerBars(input: {
   phase: number;
   energy: number;
   sensitivity: number;
+  maxWidth?: number;
+  maxHeight?: number;
 }): EqualizerBar[] {
-  const outset = ringOutset(input.width, input.height);
+  const outset = ringOutset(input.width, input.height, input.maxWidth, input.maxHeight);
   const gain = visualGain(input.sensitivity);
   const energy = Math.max(0.2, Math.min(1, input.energy)) * gain;
   const bars: EqualizerBar[] = [];
@@ -127,7 +143,7 @@ export function equalizerBars(input: {
   const place = (index: number, total: number, along: number, thickness: number, maxReach: number, edge: 'top' | 'bottom' | 'left' | 'right') => {
     const mix = total <= 1 ? 0 : index / (total - 1);
     const wobble = 0.35 + 0.65 * Math.abs(Math.sin(index * 1.7 + input.phase * Math.PI * 6));
-    const reach = Math.max(6, maxReach * (0.28 + 0.72 * energy * wobble));
+    const reach = maxReach <= 0 ? 0 : Math.min(maxReach, Math.max(2, maxReach * (0.28 + 0.72 * energy * wobble)));
     const slot = (along - gap * (total - 1)) / total;
     const size = Math.max(2, slot);
     const offset = index * (size + gap);

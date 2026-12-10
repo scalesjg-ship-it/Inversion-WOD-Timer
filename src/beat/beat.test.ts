@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { BEAT_FRAME_MS, BEAT_HOLD_MS, createFrameClock, IDLE_ANCHOR, METER_POLL_MS, projectBeat, pulseEnvelope, reduceBeat } from './clock';
+import { BEAT_FRAME_MS, BEAT_HOLD_MS, BEAT_REST_MS, createFrameClock, frameForPaint, IDLE_ANCHOR, METER_POLL_MS, projectBeat, pulseEnvelope, reduceBeat } from './clock';
 import { createOnsetDetector } from './detect';
-import { barOutsideDigits, equalizerBars, ringOutset, wavyFramePath } from './geometry';
+import { barOutsideDigits, equalizerBars, ringOutset, waveReach, wavyFramePath } from './geometry';
 import { beatListenPlan, beatStatusLine } from './source';
 import { tempoFromTaps } from './tempo';
 import { clampBpm, stepBpm, stepSensitivity } from './types';
+import { engineRestartDecision } from './watchdog';
 
 describe('beat onset detector', () => {
   it('marks a steady 120 BPM pulse and ignores a quiet room', () => {
@@ -97,6 +98,40 @@ describe('beat clock', () => {
     }
     expect(burstPaints).toBe(1);
   });
+
+  it('eases back to a resting circle a second after the last beat', () => {
+    const anchor = reduceBeat(IDLE_ANCHOR, { origin: 'mic', t: 5_000, bpm: 120 }, 0);
+    const live = frameForPaint(anchor, 5_040, 0);
+    expect(live.source).toBe('mic');
+    expect(live.energy).toBeGreaterThan(0.2);
+    const rested = frameForPaint(anchor, 5_000 + BEAT_REST_MS, 0);
+    expect(rested.phase).toBe(0);
+    expect(rested.energy).toBeLessThan(0.15);
+    expect(rested.source).toBe('idle');
+  });
+
+  it('restarts a stopped engine once, then waits until it has run again', () => {
+    const first = engineRestartDecision({
+      enabled: true,
+      appActive: true,
+      listening: false,
+      restarts: 0,
+      now: 10_000,
+      lastRestartAt: 0,
+    });
+    expect(first.restart).toBe(true);
+    expect(first.restarts).toBe(1);
+    const again = engineRestartDecision({ ...first, now: 20_000, listening: false });
+    expect(again.restart).toBe(false);
+    expect(again.restarts).toBe(1);
+    const heard = engineRestartDecision({ ...again, listening: true, now: 21_000 });
+    expect(heard.restart).toBe(false);
+    expect(heard.restarts).toBe(0);
+    const dropped = engineRestartDecision({ ...heard, listening: false, now: 21_000 + 100 });
+    expect(dropped.restart).toBe(false);
+    const later = engineRestartDecision({ ...dropped, now: 21_000 + 100 + 2_000 });
+    expect(later.restart).toBe(true);
+  });
 });
 
 describe('tap tempo', () => {
@@ -134,6 +169,23 @@ describe('beat ring geometry', () => {
     const path = wavyFramePath(400, 120, 8, 0.2);
     expect(path.startsWith('M')).toBe(true);
     expect(path.endsWith('Z')).toBe(true);
+  });
+
+  it('keeps the wave inside the screen around the clock', () => {
+    const digit = { width: 360, height: 220 };
+    const screen = { width: 390, height: 844 };
+    const outset = ringOutset(digit.width, digit.height, screen.width, screen.height);
+    const outerW = digit.width + outset.x * 2;
+    const outerH = digit.height + outset.y * 2;
+    expect(outerW).toBeLessThanOrEqual(screen.width);
+    expect(outerH).toBeLessThanOrEqual(screen.height);
+    expect(outset.x).toBeLessThanOrEqual((screen.width - digit.width) / 2);
+    for (const echo of [0, 1, 2]) {
+      expect(waveReach(outset, 1, echo, 3)).toBeLessThanOrEqual(Math.min(outset.x, outset.y));
+    }
+    const tight = ringOutset(390, 220, 390, 844);
+    expect(tight.x).toBe(0);
+    expect(waveReach(tight, 1, 2, 3)).toBe(0);
   });
 });
 

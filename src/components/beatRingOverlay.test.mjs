@@ -31,9 +31,10 @@ describe('beat ring touch and paint rate', () => {
     expect(levels?.[0]).toBeTruthy();
     expect(levels[0]).not.toMatch(/set[A-Z]/);
     expect(levels[0]).not.toContain('sendBeat');
-    const tick = provider.slice(provider.indexOf('const tick = () => {'), provider.indexOf('timer = requestAnimationFrame(tick);'));
-    expect(tick).toContain('clock.due(now)');
+    const tick = provider.slice(provider.indexOf('const tick = () => {'), provider.indexOf('const timer = setInterval'));
+    expect(tick).toContain('frameForPaint');
     expect(tick).not.toContain('sendBeat');
+    expect(tick).not.toContain('requestAnimationFrame');
     const phone = source('src/remote/phone/client.ts');
     expect(phone).toContain('now - this.lastBeatSent < 250');
   });
