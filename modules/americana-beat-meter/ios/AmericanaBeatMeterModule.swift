@@ -47,7 +47,23 @@ private final class BeatMeter: @unchecked Sendable {
   }
 
   func describe() -> String {
-    statusJson(listening: engine != nil)
+    let running = engineIsLive()
+    return statusJson(listening: running)
+  }
+
+  /// iOS can stop the engine when another sound changes the session. The
+  /// object is still here, so a stale "running" flag would never restart it.
+  private func engineIsLive() -> Bool {
+    lock.lock()
+    let current = engine
+    lock.unlock()
+    let live = current?.isRunning == true
+    if !live {
+      lock.lock()
+      engineRunning = false
+      lock.unlock()
+    }
+    return live
   }
 
   func begin(ask: Bool) async -> String {

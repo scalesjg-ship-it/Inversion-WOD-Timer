@@ -1,17 +1,18 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Constants from 'expo-constants';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { usePreferences } from '@/src/preferences/PreferencesProvider';
 import { useOptionalPhoneSendBeat } from '@/src/remote/phone/PhoneRemoteProvider';
 
 import { emitBeat, subscribeBeats } from './bus';
-import { createFrameClock, IDLE_ANCHOR, projectBeat, reduceBeat, type BeatAnchor, type BeatProjection, type BeatTick } from './clock';
+import { frameForPaint, IDLE_ANCHOR, projectBeat, reduceBeat, BEAT_FRAME_MS, type BeatAnchor, type BeatProjection, type BeatTick } from './clock';
 import { createOnsetDetector } from './detect';
 import { beginMeter, describeMeter, stopMeter, subscribeLevels, type MeterReading } from './meter';
 import { beatListenPlan, type BeatListenPlan, type BeatPlatform } from './source';
 import { tempoFromTaps } from './tempo';
 import { clampBpm, clampSensitivity, isBeatRingStyle, stepBpm, stepSensitivity, type BeatRingStyle } from './types';
+import { engineRestartDecision } from './watchdog';
 
 const IDLE_FRAME: BeatProjection = { source: 'idle', bpm: 0, phase: 0, energy: 0.18 };
 
@@ -56,6 +57,9 @@ export function BeatProvider({ children }: { children: ReactNode }) {
   const enabled = preferences.beatRing;
   const sendBeat = useOptionalPhoneSendBeat();
   const lastBeatLog = useRef(0);
+  const restarts = useRef(0);
+  const lastRestartAt = useRef(0);
+  const appActive = useRef(AppState.currentState === 'active');
 
   useEffect(() => {
     anchor.current = { ...anchor.current, manualBpm: clampBpm(savedBpm) };
@@ -103,36 +107,56 @@ export function BeatProvider({ children }: { children: ReactNode }) {
   }, [enabled, savedBpm, sendBeat]);
 
   useEffect(() => {
+    const sub = AppState.addEventListener('change', (next) => {
+      appActive.current = next === 'active';
+    });
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
     if (!enabled) return undefined;
-    const clock = createFrameClock();
-    let timer = 0;
     const tick = () => {
-      const now = Date.now();
-      // Audio samples are faster than a paint. Skip the ones between paints
-      // so a listener cannot set React state on every sample.
-      if (clock.due(now)) {
-        const next = projectBeat(anchor.current, now, savedBpm);
+      try {
+        const now = Date.now();
+        const next = frameForPaint(anchor.current, now, savedBpm);
         for (const listener of frameListeners.current) listener(next);
         setStatus((current) => (current.source === next.source && current.bpm === next.bpm ? current : { source: next.source, bpm: next.bpm }));
+      } catch {
+        // A bad frame must not stop the clock. The next tick still paints.
       }
-      timer = requestAnimationFrame(tick);
     };
-    timer = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(timer);
+    const timer = setInterval(tick, BEAT_FRAME_MS);
+    tick();
+    return () => clearInterval(timer);
   }, [enabled, savedBpm]);
 
   useEffect(() => {
     if (!enabled || !plan.listen) return undefined;
     const timer = setInterval(() => {
+      if (!appActive.current) return;
       void describeMeter().then((next) => {
         setReading((current) =>
           current.listening === next.listening && current.permission === next.permission && current.detail === next.detail
             ? current
             : next,
         );
-        if (next.permission === 'granted' && !next.listening) void beginMeter(false).then(setReading);
+        const decision = engineRestartDecision({
+          enabled: true,
+          appActive: appActive.current,
+          listening: next.listening,
+          restarts: restarts.current,
+          now: Date.now(),
+          lastRestartAt: lastRestartAt.current,
+        });
+        restarts.current = decision.restarts;
+        lastRestartAt.current = decision.lastRestartAt;
+        if (!decision.restart) return;
+        void beginMeter(false).then((started) => {
+          if (!started.listening) return;
+          setReading(started);
+        });
       });
-    }, 2000);
+    }, 1000);
     return () => clearInterval(timer);
   }, [enabled, plan.listen]);
 
