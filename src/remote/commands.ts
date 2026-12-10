@@ -7,8 +7,9 @@ import type { RemoteCommandName } from './protocol';
  * Every action calls the same timer function as the TV remote, so a phone,
  * a watch, and the Siri Remote cannot disagree about what Pause means.
  *
- * `preset` and `sync` are not clock actions. The hub handles them before the
- * timer screen sees anything.
+ * `preset`, `sync`, and `adopt` are not clock actions. The hub handles them
+ * before the timer screen sees anything. `adopt` moves the clock to a shared
+ * elapsed time; the phone sends it when a TV reconnects.
  */
 export type RemoteClockAction =
   | 'start'
@@ -64,6 +65,7 @@ export function mapRemoteCommand(name: RemoteCommandName, clock: RemoteClock): R
     case 'preset':
     case 'sync':
     case 'setReps':
+    case 'adopt':
       return 'ignore';
     default: {
       const unexpected: never = name;

@@ -16,6 +16,7 @@ import {
 } from '@/src/watch/linkStatus';
 import { eventJson, watchNative } from '@/src/watch/native';
 
+import { adoptElapsed, commandInstant } from './clock';
 import { mapRemoteCommand, type RemoteClockAction } from './commands';
 import { relaySnapshotFor } from './deviceStatus';
 import { buildRemoteState, watchEvents, type RemoteStateExtras } from './face';
@@ -31,8 +32,16 @@ export interface RemoteTimerBinding {
   readConfig: () => TimerConfig;
   /** Phase ink, the timer's name, and the round count, for the phone mirror. */
   readExtras?: () => { color?: string; label?: string; rounds?: RemoteStateExtras['rounds'] };
-  /** False when the screen did not act (for example a round tapped during the lead-in). */
-  onAction: (action: RemoteClockAction) => boolean | void;
+  /**
+   * False when the screen did not act (for example a round tapped during the lead-in).
+   * `at` is the TV clock the phone asked this action to use. Absent means now.
+   */
+  onAction: (action: RemoteClockAction, at?: number) => boolean | void;
+  /**
+   * Move the open clock onto the phone's shared session.
+   * `elapsedMs` is the workout time at `at` (this TV's clock, already corrected).
+   */
+  onAdopt?: (elapsedMs: number, running: boolean, at: number) => boolean;
   /** Reps past the last full round, from a phone. */
   onReps?: (reps: number) => boolean;
 }
@@ -50,6 +59,8 @@ interface UseRemoteLinkInput {
   /** Start a preset on the TV. Resolves false when the preset is gone. */
   onPreset: (presetId: string) => Promise<boolean>;
   loadPresets: () => Promise<SavedPreset[]>;
+  /** Gym name for the phone's TV row. Omitted on a phone build. */
+  tvName?: () => string;
 }
 
 const WATCH_COMMANDS = new Set<string>(WATCH_COMMAND_NAMES);
@@ -71,6 +82,8 @@ export function useRemoteLink(input: UseRemoteLinkInput) {
   const devicesRef = useRef<RemoteDeviceStatus[]>([]);
   const directReadyRef = useRef(false);
   const lanRef = useRef<string | null>(null);
+  const echoRef = useRef<string | null>(null);
+  const tvNameRef = useRef(input.tvName);
   const hubRef = useRef<ReturnType<typeof useRemoteHub> | null>(null);
   const codeLiveRef = useRef(false);
   const [directConnected, setDirectConnected] = useState(false);
@@ -80,7 +93,8 @@ export function useRemoteLink(input: UseRemoteLinkInput) {
   useEffect(() => {
     onPresetRef.current = input.onPreset;
     loadPresetsRef.current = input.loadPresets;
-  }, [input.onPreset, input.loadPresets]);
+    tvNameRef.current = input.tvName;
+  }, [input.onPreset, input.loadPresets, input.tvName]);
 
   const nextSeq = useCallback(() => {
     seqRef.current += 1;
@@ -93,12 +107,18 @@ export function useRemoteLink(input: UseRemoteLinkInput) {
     const snapshot = live ? live.readSnapshot() : idleRef.current.snapshot;
     const config = live ? live.readConfig() : idleRef.current.config;
     const extras = live?.readExtras?.() ?? {};
+    const elapsed = snapshot.totalElapsedMs;
     const state = buildRemoteState(snapshot, config, 0, {
       active: live !== null,
       color: extras.color,
       label: extras.label,
       lan: lanRef.current,
       rounds: extras.rounds,
+      elapsedMs: Number.isFinite(elapsed) ? elapsed : undefined,
+      wall: Date.now(),
+      echo: echoRef.current ?? undefined,
+      sync: true,
+      tvName: tvNameRef.current?.(),
     });
     return { snapshot, state };
   }, []);
@@ -136,6 +156,18 @@ export function useRemoteLink(input: UseRemoteLinkInput) {
         }
         return;
       }
+      // Clock samples. An older phone never sends these. A watch never does either.
+      if (message?.type === 'ping') {
+        if (origin.kind === 'hub') {
+          const recv = Date.now();
+          hubRef.current?.sendTo(
+            origin.from.pairingId,
+            encodeMessage({ v: 1, type: 'pong', id: message.id, echo: message.t, recv, t: Date.now() }),
+          );
+        }
+        return;
+      }
+      if (message?.type === 'pong') return;
       if (!message || message.type !== 'command') return;
       const reply = (ok: boolean, action: RemoteCommand['name'] | 'ignore') => {
         const ack = encodeMessage({ v: 1, type: 'ack', id: message.id, ok, action });
@@ -164,6 +196,22 @@ export function useRemoteLink(input: UseRemoteLinkInput) {
         );
         return;
       }
+      if (message.name === 'adopt') {
+        const now = Date.now();
+        const anchor = message.at ?? now;
+        const running = message.running === true && message.paused !== true;
+        const elapsed = adoptElapsed(message.elapsedMs ?? 0, anchor, now, running);
+        const adopter = liveRef.current;
+        if (!adopter?.onAdopt) {
+          reply(false, 'ignore');
+          return;
+        }
+        const adopted = adopter.onAdopt(elapsed, running, now) !== false;
+        if (adopted) echoRef.current = message.id;
+        reply(adopted, adopted ? 'adopt' : 'ignore');
+        publishRef.current(true);
+        return;
+      }
       const live = liveRef.current;
       if (!live) {
         reply(false, 'ignore');
@@ -177,7 +225,11 @@ export function useRemoteLink(input: UseRemoteLinkInput) {
       }
       const snapshot = live.readSnapshot();
       const action = mapRemoteCommand(message.name, snapshot);
-      const acted = action === 'ignore' ? false : live.onAction(action) !== false;
+      // `at` is optional. The watch and an older phone omit it, and the clock
+      // then moves at the moment this TV reads the line, as it always has.
+      const wall = commandInstant(message.at, Date.now());
+      const acted = action === 'ignore' ? false : live.onAction(action, wall) !== false;
+      if (acted) echoRef.current = message.id;
       reply(acted, acted ? action : 'ignore');
       publishRef.current(true);
     },

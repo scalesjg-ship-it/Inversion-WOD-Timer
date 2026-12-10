@@ -5,9 +5,12 @@
  * One JSON object per line. The same lines travel over the Apple TV 4K watch
  * link, the local-network socket, and inside signed relay envelopes.
  *
- * The watch only knows `state`, `event`, `ack`, and the four watch commands.
- * It ignores message types and fields it does not know, so everything the
- * phone adds here is optional and additive. Swift mirrors the watch subset in
+ * The version stays 1. A phone that drives several TVs adds optional fields
+ * (`at` on a command, `elapsedMs` / `wall` / `sync` on state, and the `ping`,
+ * `pong`, and `adopt` messages). An older TV ignores fields and message types
+ * it does not know and still runs start, pause, resume, and reset when it is
+ * the only TV. The watch only knows `state`, `event`, `ack`, and the four
+ * watch commands. Swift mirrors that subset in
  * modules/americana-watch-link/ios/WatchWire.swift.
  */
 
@@ -37,6 +40,7 @@ export const REMOTE_COMMANDS = [
   'countRound',
   'undoRound',
   'setReps',
+  'adopt',
 ] as const;
 export type RemoteCommandName = (typeof REMOTE_COMMANDS)[number];
 
@@ -89,6 +93,16 @@ export interface RemoteState {
   reps?: number;
   /** Phone only. "Round 4 · 1:12", or the finish line "5 rounds + 12 reps". */
   countText?: string;
+  /** Phone only. Workout elapsed milliseconds when `wall` was sampled. */
+  elapsedMs?: number;
+  /** Phone only. This TV's clock when the snapshot was taken. */
+  wall?: number;
+  /** Phone only. Id of the command this snapshot is answering. */
+  echo?: string;
+  /** Phone only. This TV applies absolute timestamps and `adopt`. */
+  sync?: boolean;
+  /** Phone only. Gym name, so the phone can label the row. */
+  tvName?: string;
 }
 
 export interface RemoteEvent {
@@ -110,6 +124,18 @@ export interface RemoteCommand {
   presetId?: string;
   /** Only with `setReps`. 0 clears. */
   reps?: number;
+  /**
+   * TV clock milliseconds when the action should apply. Optional.
+   * An older TV ignores it and runs the command when the line arrives.
+   * On `adopt`, this is the session anchor, which may be seconds ago.
+   */
+  at?: number;
+  /** Only with `adopt`. Workout elapsed at `at`. */
+  elapsedMs?: number;
+  /** Only with `adopt`. */
+  running?: boolean;
+  /** Only with `adopt`. */
+  paused?: boolean;
 }
 
 export type RemoteAckAction = RemoteCommandName | 'ignore';
@@ -154,7 +180,34 @@ export interface RemoteBeat {
   bpm: number;
 }
 
-export type RemoteMessage = RemoteState | RemoteEvent | RemoteCommand | RemoteAck | RemotePresets | RemoteBye | RemoteBeat;
+/** Phone → TV. `t` is the phone clock. The TV answers with `pong`. An older TV ignores this. */
+export interface RemotePing {
+  v: 1;
+  type: 'ping';
+  id: string;
+  t: number;
+}
+
+/** TV → phone. `echo` is the ping's `t`. `recv` and `t` are the TV clock. */
+export interface RemotePong {
+  v: 1;
+  type: 'pong';
+  id: string;
+  echo: number;
+  recv: number;
+  t: number;
+}
+
+export type RemoteMessage =
+  | RemoteState
+  | RemoteEvent
+  | RemoteCommand
+  | RemoteAck
+  | RemotePresets
+  | RemoteBye
+  | RemoteBeat
+  | RemotePing
+  | RemotePong;
 
 const PHASES = new Set<string>(REMOTE_PHASES);
 const COMMANDS = new Set<string>(REMOTE_COMMANDS);
@@ -235,6 +288,10 @@ export function decodeMessage(line: string): RemoteMessage | null {
       return { v: 1, type: 'bye' };
     case 'beat':
       return decodeBeat(parsed);
+    case 'ping':
+      return decodePing(parsed);
+    case 'pong':
+      return decodePong(parsed);
     default:
       return null;
   }
@@ -274,6 +331,11 @@ function decodeState(value: Record<string, unknown>): RemoteState | null {
   if (isCount(value.counted)) state.counted = value.counted;
   if (isCount(value.reps) && value.reps <= REMOTE_MAX_REPS) state.reps = value.reps;
   if (isShortText(value.countText)) state.countText = value.countText;
+  if (isElapsed(value.elapsedMs)) state.elapsedMs = value.elapsedMs;
+  if (isBeatTime(value.wall)) state.wall = value.wall;
+  if (isCommandId(value.echo)) state.echo = value.echo;
+  if (value.sync === true) state.sync = true;
+  if (isShortText(value.tvName, 40)) state.tvName = value.tvName;
   return state;
 }
 
@@ -291,17 +353,36 @@ function decodeEvent(value: Record<string, unknown>): RemoteEvent | null {
   };
 }
 
+function attachAt(command: RemoteCommand, value: Record<string, unknown>): RemoteCommand {
+  if (isBeatTime(value.at)) command.at = value.at;
+  return command;
+}
+
 function decodeCommand(value: Record<string, unknown>): RemoteCommand | null {
   if (!isCommandId(value.id) || !isCommandName(value.name)) return null;
   if (value.name === 'preset') {
     if (!isPresetId(value.presetId)) return null;
-    return { v: 1, type: 'command', id: value.id, name: 'preset', presetId: value.presetId };
+    return attachAt({ v: 1, type: 'command', id: value.id, name: 'preset', presetId: value.presetId }, value);
   }
   if (value.name === 'setReps') {
     if (!isCount(value.reps) || value.reps > REMOTE_MAX_REPS) return null;
-    return { v: 1, type: 'command', id: value.id, name: 'setReps', reps: value.reps };
+    return attachAt({ v: 1, type: 'command', id: value.id, name: 'setReps', reps: value.reps }, value);
   }
-  return { v: 1, type: 'command', id: value.id, name: value.name };
+  if (value.name === 'adopt') {
+    if (!isElapsed(value.elapsedMs) || typeof value.running !== 'boolean' || typeof value.paused !== 'boolean') return null;
+    if (!isBeatTime(value.at)) return null;
+    return {
+      v: 1,
+      type: 'command',
+      id: value.id,
+      name: 'adopt',
+      elapsedMs: value.elapsedMs,
+      running: value.running,
+      paused: value.paused,
+      at: value.at,
+    };
+  }
+  return attachAt({ v: 1, type: 'command', id: value.id, name: value.name }, value);
 }
 
 function decodeAck(value: Record<string, unknown>): RemoteAck | null {
@@ -312,6 +393,21 @@ function decodeAck(value: Record<string, unknown>): RemoteAck | null {
 
 function isBeatTime(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 10_000_000_000_000;
+}
+
+/** Workout time, not a wall clock. A day is enough for one gym session. */
+function isElapsed(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 24 * 60 * 60 * 1000;
+}
+
+function decodePing(value: Record<string, unknown>): RemotePing | null {
+  if (!isCommandId(value.id) || !isBeatTime(value.t)) return null;
+  return { v: 1, type: 'ping', id: value.id, t: value.t };
+}
+
+function decodePong(value: Record<string, unknown>): RemotePong | null {
+  if (!isCommandId(value.id) || !isBeatTime(value.echo) || !isBeatTime(value.recv) || !isBeatTime(value.t)) return null;
+  return { v: 1, type: 'pong', id: value.id, echo: value.echo, recv: value.recv, t: value.t };
 }
 
 function decodeBeat(value: Record<string, unknown>): RemoteBeat | null {

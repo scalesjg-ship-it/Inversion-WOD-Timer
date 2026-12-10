@@ -1,25 +1,36 @@
 /**
- * Phone side of remote control. One phone pairs with one TV.
+ * Phone side of remote control. One phone pairs with up to 6 TVs and runs
+ * them together.
  *
- * Pairing: a QR scan carries the code, a one-time token, and the TV's local
- * address. The phone tries the local network first and falls back to the
- * Realtime relay. A typed code uses the relay only.
+ * Source of truth: the phone session in src/remote/clock.ts. Start, pause,
+ * seek, presets, and the other coach commands update that session first, then
+ * fan out to every TV that is connected right now. An offline TV is skipped
+ * in the same turn — it does not delay the others — and when it reconnects
+ * it receives the session (elapsed time and running or paused) and jumps to
+ * it. Each command carries an absolute timestamp on the TV's own clock, after
+ * the offset measured from round-trip pings, so the screens share one instant
+ * instead of starting whenever the packet arrived.
  *
- * After pairing the phone keeps the relay session open and also connects to
- * the TV's local port when it knows it. Commands go over the local network
- * when that socket is up, otherwise over the relay. Every line is signed with
- * the pairing secret, exactly as the Apple Watch signs its lines.
+ * The digits on the Remote tab are copied from the lead TV: the earliest
+ * paired TV that is currently connected. That TV is held to the session, so
+ * its snapshot is the session the coach is looking at. State from the other
+ * TVs is not copied onto the session and is not forwarded. The only state
+ * that changes the session, besides the coach's own commands, is a real
+ * change on a TV this phone did not just command — the Apple Watch, or the
+ * buttons on that TV. That one adoption is sent to the other TVs once.
+ * Echoes of the phone's own command ids are display-only, which is what
+ * stops the TVs from driving each other in a loop.
+ *
+ * The watch still speaks to the Apple TV it is paired with. The four watch
+ * commands are unchanged. This phone sees the result on that TV and catches
+ * the other TVs up, so the watch runs every TV this phone runs.
+ *
+ * An older TV that never answers a ping still receives the plain commands
+ * (start, pause, resume, reset, and the rest) with no timestamp. That is the
+ * single-TV behavior it already had. It does not receive `adopt`.
  */
 
-import {
-  decodeMessage,
-  encodeMessage,
-  REMOTE_MAX_REPS,
-  type RemoteCommandName,
-  type RemotePresetItem,
-  type RemoteState,
-} from '../protocol';
-import { openRelay, sealRelay } from '../relay/envelope';
+import { encodeMessage, REMOTE_MAX_REPS, type RemoteCommandName, type RemotePresetItem, type RemoteState } from '../protocol';
 import { hexEncode } from '../relay/crypto';
 import {
   acceptMessage,
@@ -28,68 +39,101 @@ import {
   parseHandshake,
   PAIRING_CODE_MESSAGE,
   PAIRING_NETWORK_MESSAGE,
-  relayBackoffMs,
   secretFromOffer,
-  sessionChannel,
 } from '../relay/pairing';
-import type { RealtimeListener, RelayConfig } from '../relay/realtime';
+import type { RelayConfig } from '../relay/realtime';
 import type { RelayLink } from '../relay/session';
-import { parseLanEndpoint } from '../lan/framing';
 import type { RemotePairTarget } from '../pairLink';
+import {
+  applyClockCommand,
+  emptySession,
+  foreignClockChange,
+  sessionElapsed,
+  sessionFromLead,
+  toTvClock,
+  type ClockSession,
+} from '../clock';
 
-import type { PhonePairing } from './storage';
+import {
+  ADOPT_AFTER_PRESET_MS,
+  CATCHUP_HOLD_MS,
+  LAN_CONNECT_MS,
+  OFFER_WAIT_MS,
+  PHONE_NO_ROUTE_MESSAGE,
+  PHONE_SCAN_INSTEAD_MESSAGE,
+  PHONE_TV_LIMIT_MESSAGE,
+  PHONE_UNPAIRED_MESSAGE,
+} from './constants';
+import { TvLink, type LanSocket, type TvLinkDeps } from './link';
+import { MAX_PHONE_TVS, type PhonePairing } from './storage';
+import { tvDisplayName } from './view';
+
+export type { LanSocket, LanSocketListener } from './link';
+export {
+  ADOPT_AFTER_PRESET_MS,
+  CATCHUP_HOLD_MS,
+  LAN_CONNECT_MS,
+  LAN_PING_MS,
+  OFFER_WAIT_MS,
+  PHONE_NO_ROUTE_MESSAGE,
+  PHONE_SCAN_INSTEAD_MESSAGE,
+  PHONE_SILENT_MESSAGE,
+  PHONE_TV_LIMIT_MESSAGE,
+  PHONE_UNPAIRED_MESSAGE,
+  SILENT_TV_MS,
+} from './constants';
 
 export type PhoneStatus = 'unpaired' | 'pairing' | 'connecting' | 'connected' | 'offline';
+
+export interface PhoneTvStatus {
+  pairingId: string;
+  name: string;
+  status: 'connected' | 'connecting' | 'offline';
+  via: 'lan' | 'relay' | null;
+}
 
 export interface PhoneRemoteSnapshot {
   status: PhoneStatus;
   via: 'lan' | 'relay' | null;
   /** Shown under the controls. Null when there is nothing to say. */
   message: string | null;
+  /** True while a new TV is being paired. The TVs already paired stay up. */
+  pairing: boolean;
   state: RemoteState | null;
   presets: RemotePresetItem[];
-  /** Last answer from the TV, so a refused command can say "Not now". */
+  /** Last answer from the lead TV, so a refused command can say "Not now". */
   lastAck: { id: string; ok: boolean } | null;
+  tvs: PhoneTvStatus[];
 }
 
-export interface LanSocketListener {
-  connected: () => void;
-  message: (payload: unknown) => void;
-  closed: () => void;
-}
-
-export interface LanSocket {
-  send: (payload: unknown) => void;
-  close: () => void;
-}
-
-export interface PhoneRemoteDeps {
-  now: () => number;
-  randomBytes: (count: number) => Uint8Array;
+export interface PhoneRemoteDeps extends TvLinkDeps {
   config: RelayConfig | null;
   deviceName: string;
-  open: (channel: string, listener: RealtimeListener) => RelayLink;
-  connectLan: (host: string, port: number, listener: LanSocketListener) => LanSocket;
-  schedule: (ms: number, fn: () => void) => { cancel: () => void };
-  save: (pairing: PhonePairing) => void;
+  save: (tvs: PhonePairing[]) => void;
   clear: () => void;
 }
 
-export const PHONE_UNPAIRED_MESSAGE = 'The TV unpaired this phone. Pair again from Settings → Remote on the TV.';
-export const PHONE_NO_ROUTE_MESSAGE = 'This TV is not on this Wi-Fi, and internet pairing is not set up in this build.';
-/** A typed code only works over the internet relay. */
-export const PHONE_SCAN_INSTEAD_MESSAGE = 'A typed code needs internet pairing, which is not set up in this build. Scan the QR code on the TV instead.';
-/** A LAN connect that does not open in this long falls back to the relay. */
-export const LAN_CONNECT_MS = 3000;
-/** How long the phone waits for the TV's offer before calling the code wrong. */
-export const OFFER_WAIT_MS = 12_000;
-export const LAN_PING_MS = 20_000;
-/** Connected but no clock this long after asking: the TV may have unpaired this phone while it was away. */
-export const SILENT_TV_MS = 10_000;
-export const PHONE_SILENT_MESSAGE = 'The TV is not answering. If it was unpaired, unpair here and pair again.';
-const LAN_RETRY_MAX_MS = 30_000;
+const EMPTY: PhoneRemoteSnapshot = {
+  status: 'unpaired',
+  via: null,
+  message: null,
+  pairing: false,
+  state: null,
+  presets: [],
+  lastAck: null,
+  tvs: [],
+};
 
-const EMPTY: PhoneRemoteSnapshot = { status: 'unpaired', via: null, message: null, state: null, presets: [], lastAck: null };
+const CLOCK_AT = new Set<RemoteCommandName>([
+  'start',
+  'pause',
+  'resume',
+  'reset',
+  'seekBack',
+  'seekForward',
+  'previousRound',
+  'nextRound',
+]);
 
 interface Handshake {
   target: RemotePairTarget;
@@ -99,54 +143,54 @@ interface Handshake {
   link: RelayLink | null;
   timers: { cancel: () => void }[];
   done: boolean;
+  owner: TvLink | null;
 }
 
 export class PhoneRemote {
-  snapshot: PhoneRemoteSnapshot = { ...EMPTY };
+  snapshot: PhoneRemoteSnapshot = { ...EMPTY, tvs: [] };
 
-  private pairing: PhonePairing | null = null;
+  private readonly links = new Map<string, TvLink>();
   private handshake: Handshake | null = null;
-  private relay: RelayLink | null = null;
-  private relayJoined = false;
-  private relayGen = 0;
-  private relayAttempt = 0;
-  private relayRetry: { cancel: () => void } | null = null;
-  private lan: LanSocket | null = null;
-  private lanUp = false;
-  private lanGen = 0;
-  private lanAttempt = 0;
-  private lanRetry: { cancel: () => void } | null = null;
-  private ping: { cancel: () => void } | null = null;
-  private silence: { cancel: () => void } | null = null;
-  private heardAt = 0;
-  private seen = new Map<string, number>();
-  private seq = 0;
+  private pairing = false;
+  private banner: string | null = null;
+  private session: ClockSession = emptySession(0);
+  /** A lead snapshot has been copied in, or the coach has sent a command. */
+  private seeded = false;
+  /** The coach or the watch has changed the clock, so a late TV should catch up. */
+  private commanded = false;
+  private sentIds: string[] = [];
+  private expectEcho: string | null = null;
+  private holdUntil = 0;
   private stopped = false;
   private lastBeatSent = 0;
 
   constructor(
     private readonly deps: PhoneRemoteDeps,
     private readonly onChange: (snapshot: PhoneRemoteSnapshot) => void,
-  ) {}
+  ) {
+    this.session = emptySession(deps.now());
+  }
 
-  /** Resume a saved pairing after the app starts. */
-  start(stored: PhonePairing | null): void {
-    if (this.stopped || !stored) {
+  /** Resume saved TVs after the app starts. A single record is the old install. */
+  start(stored: PhonePairing[] | PhonePairing | null): void {
+    if (this.stopped) return;
+    const list = !stored ? [] : Array.isArray(stored) ? stored : [stored];
+    for (const record of list) this.openLink(record, null);
+    this.emit();
+  }
+
+  /** Pair another TV. The TVs already paired stay paired. */
+  pair(target: RemotePairTarget): void {
+    if (this.stopped) return;
+    if (this.links.size >= MAX_PHONE_TVS) {
+      this.banner = PHONE_TV_LIMIT_MESSAGE;
       this.emit();
       return;
     }
-    this.pairing = stored;
-    this.update({ status: 'connecting', message: null });
-    this.openSession();
-  }
-
-  /** Pair from a scanned QR link or a typed code. Replaces any current pairing. */
-  pair(target: RemotePairTarget): void {
-    if (this.stopped) return;
-    this.closeSession();
     this.cancelHandshake();
-    this.pairing = null;
-    this.update({ status: 'pairing', via: null, message: null, state: null, presets: [], lastAck: null });
+    this.banner = null;
+    this.pairing = true;
+    this.emit();
     const nonce = hexEncode(this.deps.randomBytes(16));
     if (target.lan && target.token) {
       this.lanHandshake(target, nonce);
@@ -155,81 +199,100 @@ export class PhoneRemote {
     this.relayHandshake(target, nonce);
   }
 
-  /** Send one command. Returns false when the TV is not reachable right now. */
+  /**
+   * Send one command to every connected TV. Returns false only when none of
+   * them can take it. An offline TV is skipped and catches up later.
+   */
   command(name: RemoteCommandName, presetId?: string): boolean {
-    if (!this.pairing) return false;
-    if (name === 'sync') this.watchForSilence();
-    const id = hexEncode(this.deps.randomBytes(6));
-    const line = encodeMessage(
-      name === 'preset' && presetId
-        ? { v: 1, type: 'command', id, name, presetId }
-        : { v: 1, type: 'command', id, name },
-    );
-    return this.sendLine(line);
+    if (this.stopped || this.links.size === 0) return false;
+    const now = this.deps.now();
+    if (name !== 'sync') {
+      this.seeded = true;
+      this.commanded = true;
+      this.session = applyClockCommand(this.session, name, now, presetId);
+    }
+    const id = this.mint();
+    if (name !== 'sync') this.armHold(id);
+    let any = false;
+    for (const link of this.links.values()) {
+      if (name === 'sync') link.armSilence();
+      const sent = link.sendLine(this.commandLine(link, name, id, presetId, now));
+      if (!sent) {
+        if (name !== 'sync') link.needsCatchUp = true;
+        continue;
+      }
+      any = true;
+      if (name === 'preset' && presetId) link.presetAt = presetId;
+      if (CLOCK_AT.has(name) && link.offsetMs == null) link.needsClock = true;
+    }
+    return any;
   }
 
-  /** Reps past the last full round, for the TV's finish summary. 0 clears them. */
+  /** Reps past the last full round, for each connected TV's finish summary. 0 clears them. */
   setReps(reps: number): boolean {
-    if (!this.pairing || !Number.isInteger(reps) || reps < 0 || reps > REMOTE_MAX_REPS) return false;
-    const id = hexEncode(this.deps.randomBytes(6));
-    return this.sendLine(encodeMessage({ v: 1, type: 'command', id, name: 'setReps', reps }));
+    if (this.stopped || this.links.size === 0 || !Number.isInteger(reps) || reps < 0 || reps > REMOTE_MAX_REPS) return false;
+    const id = this.mint();
+    const line = encodeMessage({ v: 1, type: 'command', id, name: 'setReps', reps });
+    let any = false;
+    for (const link of this.links.values()) {
+      if (link.sendLine(line)) any = true;
+    }
+    return any;
   }
 
   /**
-   * Tell the TV a beat happened. Timing only: a timestamp and a tempo.
+   * Tell every connected TV a beat happened. Timing only: a timestamp and a tempo.
    * Beats closer than 250ms are dropped so a noisy detector cannot flood the link.
    */
   sendBeat(at: number, bpm: number): boolean {
-    if (!this.pairing || !Number.isInteger(at) || at <= 0 || at > 10_000_000_000_000) return false;
+    if (this.links.size === 0 || !Number.isInteger(at) || at <= 0 || at > 10_000_000_000_000) return false;
     if (!Number.isInteger(bpm) || bpm < 0 || bpm > 220) return false;
     const now = this.deps.now();
     if (now - this.lastBeatSent < 250) return false;
-    const sent = this.sendLine(encodeMessage({ v: 1, type: 'beat', t: at, bpm }));
-    if (sent) this.lastBeatSent = now;
-    return sent;
+    const line = encodeMessage({ v: 1, type: 'beat', t: at, bpm });
+    let any = false;
+    for (const link of this.links.values()) {
+      if (link.sendLine(line)) any = true;
+    }
+    if (any) this.lastBeatSent = now;
+    return any;
   }
 
-  /** Forget the TV here and tell it to forget this phone. */
-  unpair(): void {
+  /**
+   * Forget one TV, or every TV when no id is given. That TV is told to forget
+   * this phone. The others stay paired.
+   */
+  unpair(pairingId?: string): void {
     if (this.stopped) return;
-    const told = this.pairing ? this.sendLine(encodeMessage({ v: 1, type: 'bye' })) : false;
-    this.cancelHandshake();
-    // Let the bye leave before the sockets close.
-    this.closeSession(told ? 300 : 0);
-    this.pairing = null;
-    this.deps.clear();
-    this.update({ ...EMPTY });
+    const targets = [...this.links.values()].filter((link) => !pairingId || link.pairing.pairingId === pairingId);
+    for (const link of targets) {
+      this.links.delete(link.pairing.pairingId);
+      link.unpair();
+    }
+    if (this.links.size === 0) this.forgetSession();
+    this.persist();
+    this.emit();
   }
 
-  /** Cancel a pairing attempt that has not finished. */
+  /** Cancel a pairing attempt that has not finished. Paired TVs stay paired. */
   cancelPairing(): void {
-    if (!this.handshake) return;
+    if (!this.handshake && !this.pairing) return;
     this.cancelHandshake();
-    this.update({ ...EMPTY });
+    this.pairing = false;
+    this.emit();
   }
 
   /** The app came back to the foreground: reconnect now instead of waiting for a backoff. */
   wake(): void {
-    if (this.stopped || !this.pairing) return;
-    if (!this.lanUp && this.pairing.lan) {
-      this.lanRetry?.cancel();
-      this.lanRetry = null;
-      this.lanAttempt = 0;
-      this.openLan();
-    }
-    if (!this.relayJoined && this.deps.config) {
-      this.relayRetry?.cancel();
-      this.relayRetry = null;
-      this.relayAttempt = 0;
-      this.openRelay();
-    }
-    this.command('sync');
+    if (this.stopped) return;
+    for (const link of this.links.values()) link.wake();
   }
 
   stop(): void {
     this.stopped = true;
     this.cancelHandshake();
-    this.closeSession();
+    for (const link of this.links.values()) link.stop();
+    this.links.clear();
   }
 
   // Pairing
@@ -237,7 +300,7 @@ export class PhoneRemote {
   private lanHandshake(target: RemotePairTarget, nonce: string): void {
     const lan = target.lan;
     if (!lan) return;
-    const hs: Handshake = { target, nonce, via: 'lan', lan: null, link: null, timers: [], done: false };
+    const hs: Handshake = { target, nonce, via: 'lan', lan: null, link: null, timers: [], done: false, owner: null };
     this.handshake = hs;
     const fallback = () => {
       if (this.handshake !== hs || hs.done) return;
@@ -259,8 +322,7 @@ export class PhoneRemote {
       },
       message: (payload) => {
         if (hs.done) {
-          // Paired over this socket. It now carries the session.
-          if (this.lan === socket && this.lanUp) this.onEnvelope(payload);
+          hs.owner?.receive(payload);
           return;
         }
         if (this.handshake !== hs) return;
@@ -268,7 +330,7 @@ export class PhoneRemote {
       },
       closed: () => {
         if (hs.done) {
-          if (this.lan === socket) this.onLanClosed(true);
+          hs.owner?.socketClosed();
           return;
         }
         if (this.handshake !== hs) return;
@@ -281,10 +343,12 @@ export class PhoneRemote {
   private relayHandshake(target: RemotePairTarget, nonce: string): void {
     if (!this.deps.config) {
       this.handshake = null;
-      this.update({ status: 'unpaired', message: target.lan ? PHONE_NO_ROUTE_MESSAGE : PHONE_SCAN_INSTEAD_MESSAGE });
+      this.pairing = false;
+      this.banner = target.lan ? PHONE_NO_ROUTE_MESSAGE : PHONE_SCAN_INSTEAD_MESSAGE;
+      this.emit();
       return;
     }
-    const hs: Handshake = this.handshake ?? { target, nonce, via: 'relay', lan: null, link: null, timers: [], done: false };
+    const hs: Handshake = this.handshake ?? { target, nonce, via: 'relay', lan: null, link: null, timers: [], done: false, owner: null };
     hs.via = 'relay';
     this.handshake = hs;
     const hello = () => hs.link?.send(helloMessage(nonce, { name: this.deps.deviceName, token: target.token ?? undefined }));
@@ -292,14 +356,15 @@ export class PhoneRemote {
       joined: () => {
         if (this.handshake !== hs || hs.done) return;
         hello();
-        // Broadcast is not stored. A TV still joining misses the first hello.
         hs.timers.push(this.deps.schedule(2000, () => this.handshake === hs && !hs.done && hello()));
         hs.timers.push(this.deps.schedule(5000, () => this.handshake === hs && !hs.done && hello()));
         hs.timers.push(
           this.deps.schedule(OFFER_WAIT_MS, () => {
             if (this.handshake !== hs || hs.done) return;
             this.cancelHandshake();
-            this.update({ status: 'unpaired', message: PAIRING_CODE_MESSAGE });
+            this.pairing = false;
+            this.banner = PAIRING_CODE_MESSAGE;
+            this.emit();
           }),
         );
       },
@@ -310,7 +375,9 @@ export class PhoneRemote {
       closed: () => {
         if (this.handshake !== hs || hs.done) return;
         this.cancelHandshake();
-        this.update({ status: 'unpaired', message: PAIRING_NETWORK_MESSAGE });
+        this.pairing = false;
+        this.banner = PAIRING_NETWORK_MESSAGE;
+        this.emit();
       },
     });
   }
@@ -320,25 +387,33 @@ export class PhoneRemote {
     if (!message || message.kind !== 'offer') return;
     const secret = secretFromOffer(message, hs.nonce, hs.target.token);
     if (!secret) return;
+    if (this.links.has(message.pairingId) || this.links.size >= MAX_PHONE_TVS) {
+      hs.done = true;
+      this.cancelHandshake();
+      this.pairing = false;
+      this.banner = this.links.size >= MAX_PHONE_TVS ? PHONE_TV_LIMIT_MESSAGE : null;
+      this.emit();
+      return;
+    }
     hs.done = true;
     reply(acceptMessage(message.pairingId, hs.nonce));
     for (const timer of hs.timers) timer.cancel();
     hs.timers = [];
     const lan = hs.target.lan ? `${hs.target.lan.host}:${hs.target.lan.port}` : undefined;
     const record: PhonePairing = { pairingId: message.pairingId, secret, pairedAt: this.deps.now(), ...(lan ? { lan } : {}) };
-    this.pairing = record;
-    this.deps.save(record);
-    this.handshake = null;
-    if (hs.via === 'lan' && hs.lan) {
-      // The TV bound this socket to the new pairing when it read the accept.
-      this.adoptLan(hs.lan);
-    } else {
-      // Let the accept leave before the channel closes.
-      const link = hs.link;
-      this.deps.schedule(250, () => link?.close());
+    const adopted = hs.via === 'lan' ? hs.lan : null;
+    if (!adopted && hs.link) {
+      const relay = hs.link;
+      this.deps.schedule(250, () => relay.close());
     }
-    this.update({ status: hs.via === 'lan' ? 'connected' : 'connecting', via: hs.via === 'lan' ? 'lan' : null, message: null });
-    this.openSession();
+    this.handshake = null;
+    this.pairing = false;
+    this.banner = null;
+    const link = this.createLink(record);
+    hs.owner = link;
+    link.start(adopted);
+    this.persist();
+    this.emit();
   }
 
   private cancelHandshake(): void {
@@ -348,242 +423,328 @@ export class PhoneRemote {
     hs.done = true;
     for (const timer of hs.timers) timer.cancel();
     hs.timers = [];
-    try {
-      hs.lan?.close();
-    } catch {
-      // Already gone.
+    if (!hs.owner) {
+      try {
+        hs.lan?.close();
+      } catch {
+        // Already gone.
+      }
     }
-    hs.link?.close();
+    if (!hs.owner) hs.link?.close();
+  }
+
+  private openLink(record: PhonePairing, adopted: LanSocket | null): TvLink {
+    const link = this.createLink(record);
+    link.start(adopted);
+    return link;
+  }
+
+  private createLink(record: PhonePairing): TvLink {
+    const link = new TvLink(this.linkDeps(), record, {
+      onChange: () => this.emit(),
+      onConnected: (current) => this.onConnected(current),
+      onLan: (current) => this.wantSync(current),
+      onState: (current) => this.onState(current),
+      onAck: (current) => this.onAck(current),
+      onBye: (current) => this.onBye(current),
+      onClock: (current) => this.onClock(current),
+      onPersist: () => this.persist(),
+    });
+    this.links.set(record.pairingId, link);
+    return link;
+  }
+
+  private linkDeps(): TvLinkDeps {
+    return {
+      now: this.deps.now,
+      randomBytes: this.deps.randomBytes,
+      config: this.deps.config,
+      open: this.deps.open,
+      connectLan: this.deps.connectLan,
+      schedule: this.deps.schedule,
+    };
   }
 
   // Session
 
-  private openSession(): void {
-    if (!this.pairing) return;
-    if (!this.lanUp && this.pairing.lan) this.openLan();
-    if (this.deps.config) this.openRelay();
-    else if (!this.pairing.lan) this.update({ status: 'offline', message: PHONE_NO_ROUTE_MESSAGE });
-    if (this.lanUp) this.command('sync');
+  private onConnected(link: TvLink): void {
+    if (this.sessionNeedsCatchUp()) link.needsCatchUp = true;
+    this.pushCatchUp(link);
+    this.wantSync(link);
   }
 
-  private openRelay(): void {
-    const pairing = this.pairing;
-    if (!pairing || !this.deps.config) return;
-    const gen = ++this.relayGen;
-    this.relayJoined = false;
-    this.relay = this.deps.open(sessionChannel(pairing.pairingId), {
-      joined: () => {
-        if (gen !== this.relayGen || this.stopped) return;
-        this.relayJoined = true;
-        this.relayAttempt = 0;
-        this.refreshStatus();
-        if (!this.lanUp) this.command('sync');
-      },
-      message: (payload) => {
-        if (gen !== this.relayGen || this.stopped) return;
-        this.onEnvelope(payload);
-      },
-      closed: () => {
-        if (gen !== this.relayGen || this.stopped) return;
-        this.relay = null;
-        this.relayJoined = false;
-        this.relayAttempt += 1;
-        this.relayRetry?.cancel();
-        this.relayRetry = this.deps.schedule(relayBackoffMs(this.relayAttempt), () => {
-          this.relayRetry = null;
-          if (gen === this.relayGen && this.pairing) this.openRelay();
-        });
-        this.refreshStatus();
-      },
-    });
-  }
-
-  private openLan(): void {
-    const target = parseLanEndpoint(this.pairing?.lan);
-    if (!target) return;
-    const gen = ++this.lanGen;
-    let opened = false;
-    const socket = this.deps.connectLan(target.host, target.port, {
-      connected: () => {
-        if (gen !== this.lanGen || this.stopped) return;
-        opened = true;
-        this.lanAttempt = 0;
-        this.adoptLan(socket);
-        this.command('sync');
-      },
-      message: (payload) => {
-        if (gen !== this.lanGen || this.stopped) return;
-        this.onEnvelope(payload);
-      },
-      closed: () => {
-        if (gen !== this.lanGen || this.stopped) return;
-        this.onLanClosed(opened);
-      },
-    });
-    this.lan = socket;
-  }
-
-  /** The local socket dropped. The relay carries commands until it comes back. */
-  private onLanClosed(wasOpen: boolean): void {
-    if (this.stopped) return;
-    this.dropLan();
-    this.lanAttempt += 1;
-    const wait = wasOpen ? 1000 : Math.min(LAN_RETRY_MAX_MS, 2500 * 2 ** Math.min(this.lanAttempt - 1, 4));
-    const gen = ++this.lanGen;
-    this.lanRetry?.cancel();
-    this.lanRetry = this.deps.schedule(wait, () => {
-      this.lanRetry = null;
-      if (gen === this.lanGen && this.pairing && !this.stopped) this.openLan();
-    });
-    this.refreshStatus();
-  }
-
-  /** Use a connected socket for this pairing: commands go there and a ping keeps it alive. */
-  private adoptLan(socket: LanSocket): void {
-    const gen = this.lanGen;
-    this.lan = socket;
-    this.lanUp = true;
-    this.ping?.cancel();
-    const tick = () => {
-      this.ping = this.deps.schedule(LAN_PING_MS, () => {
-        if (gen !== this.lanGen || !this.lanUp) return;
-        this.lan?.send({ kind: 'ping' });
-        tick();
-      });
-    };
-    tick();
-    this.refreshStatus();
-  }
-
-  private dropLan(): void {
-    this.lanUp = false;
-    this.lan = null;
-    this.ping?.cancel();
-    this.ping = null;
-  }
-
-  private closeSession(lingerMs = 0): void {
-    this.silence?.cancel();
-    this.silence = null;
-    this.relayGen += 1;
-    this.lanGen += 1;
-    this.relayRetry?.cancel();
-    this.relayRetry = null;
-    this.lanRetry?.cancel();
-    this.lanRetry = null;
-    const relay = this.relay;
-    const lan = this.lan;
-    this.relay = null;
-    this.relayJoined = false;
-    this.dropLan();
-    const close = () => {
-      relay?.close();
-      try {
-        lan?.close();
-      } catch {
-        // Already gone.
-      }
-    };
-    if (lingerMs > 0) this.deps.schedule(lingerMs, close);
-    else close();
-  }
-
-  private sendLine(line: string): boolean {
-    const pairing = this.pairing;
-    if (!pairing) return false;
-    const body = line.endsWith('\n') ? line.slice(0, -1) : line;
-    this.seq += 1;
-    const sealed = sealRelay(pairing.secret, body, this.seq, this.deps.now());
-    if (!sealed) return false;
-    if (this.lanUp && this.lan) {
-      this.lan.send({ ...sealed, pid: pairing.pairingId });
-      return true;
+  private onClock(link: TvLink): void {
+    if (!this.commanded && link === this.lead() && link.state) {
+      this.session = sessionFromLead(link.state, link.offsetMs ?? 0, this.deps.now(), this.session.presetId);
+      this.seeded = true;
     }
-    if (this.relayJoined && this.relay) {
-      this.relay.send(sealed);
-      return true;
-    }
-    return false;
-  }
-
-  private onEnvelope(payload: unknown): void {
-    const pairing = this.pairing;
-    if (!pairing) {
-      // Still pairing over this socket: the handshake listener handles it.
-      return;
-    }
-    const body = openRelay(pairing.secret, payload, this.deps.now(), this.seen);
-    if (!body) return;
-    const message = decodeMessage(body);
-    if (!message) return;
-    this.heardAt = this.deps.now();
-    if (this.snapshot.message === PHONE_SILENT_MESSAGE) this.update({ message: null });
-    switch (message.type) {
-      case 'state': {
-        if (message.lan && message.lan !== pairing.lan) {
-          // The TV moved (new address or port). Remember it and try the LAN again.
-          this.pairing = { ...pairing, lan: message.lan };
-          this.deps.save(this.pairing);
-          if (!this.lanUp) {
-            this.lanRetry?.cancel();
-            this.lanRetry = null;
-            this.openLan();
-          }
-        }
-        if (this.snapshot.state && message.seq < this.snapshot.state.seq && message.seq > 0 && this.snapshot.state.seq - message.seq < 1000) {
-          // An older line that arrived late on the other transport.
-          return;
-        }
-        this.update({ state: message });
-        return;
-      }
-      case 'presets':
-        this.update({ presets: message.items });
-        return;
-      case 'ack':
-        this.update({ lastAck: { id: message.id, ok: message.ok } });
-        return;
-      case 'bye':
-        this.closeSession();
-        this.pairing = null;
-        this.deps.clear();
-        this.update({ ...EMPTY, message: PHONE_UNPAIRED_MESSAGE });
-        return;
-      case 'beat':
-      case 'event':
-      case 'command':
-        return;
-      default: {
-        const unexpected: never = message;
-        return unexpected;
+    if (link.needsCatchUp || link.needsClock) {
+      link.needsClock = false;
+      if (this.sessionNeedsCatchUp()) {
+        link.needsCatchUp = true;
+        this.pushCatchUp(link);
       }
     }
-  }
-
-  /** After a sync, expect a state line. Silence means a stale pairing or a TV that is off. */
-  private watchForSilence(): void {
-    this.silence?.cancel();
-    const askedAt = this.deps.now();
-    this.silence = this.deps.schedule(SILENT_TV_MS, () => {
-      this.silence = null;
-      if (this.stopped || !this.pairing || this.heardAt >= askedAt) return;
-      if (this.snapshot.status === 'connected') this.update({ message: PHONE_SILENT_MESSAGE });
-    });
-  }
-
-  private refreshStatus(): void {
-    if (!this.pairing) return;
-    if (this.lanUp) this.update({ status: 'connected', via: 'lan', message: null });
-    else if (this.relayJoined) this.update({ status: 'connected', via: 'relay', message: null });
-    else this.update({ status: this.deps.config || this.pairing.lan ? 'connecting' : 'offline', via: null });
-  }
-
-  private update(patch: Partial<PhoneRemoteSnapshot>): void {
-    this.snapshot = { ...this.snapshot, ...patch };
     this.emit();
   }
 
+  private onState(link: TvLink): void {
+    const state = link.state;
+    if (!state) return;
+    if (link.needsCatchUp) {
+      this.pushCatchUp(link);
+      this.emit();
+      return;
+    }
+    const now = this.deps.now();
+    if (this.holdUntil > now && state.echo !== this.expectEcho) {
+      this.emit();
+      return;
+    }
+    if (!this.seeded) {
+      if (link !== this.lead()) {
+        this.emit();
+        return;
+      }
+      this.seeded = true;
+      this.follow(link, state);
+      if (this.session.running || this.session.paused) {
+        this.commanded = true;
+        this.catchUpExcept(link);
+      }
+      this.emit();
+      return;
+    }
+    if (state.echo && this.known(state.echo)) {
+      if (link === this.lead()) this.follow(link, state);
+      if (state.echo === this.expectEcho) this.holdUntil = 0;
+      this.emit();
+      return;
+    }
+    const offset = link.offsetMs ?? 0;
+    if (!foreignClockChange(this.session, state, offset, now)) {
+      if (link === this.lead()) this.follow(link, state);
+      this.emit();
+      return;
+    }
+    const flagsDiffer = state.running !== this.session.running || state.paused !== this.session.paused;
+    if (!flagsDiffer && link !== this.lead()) {
+      if (now - link.correctedAt > CATCHUP_HOLD_MS) {
+        link.correctedAt = now;
+        link.needsCatchUp = true;
+        this.pushCatchUp(link);
+      }
+      this.emit();
+      return;
+    }
+    // Watch, or the buttons on a TV. Adopt once, then tell the other TVs.
+    this.follow(link, state);
+    this.commanded = true;
+    this.holdUntil = now + CATCHUP_HOLD_MS;
+    this.catchUpExcept(link);
+    this.emit();
+  }
+
+  private onAck(link: TvLink): void {
+    const ack = link.lastAck;
+    if (!ack || !link.presetWait || ack.id !== link.presetWait) {
+      this.emit();
+      return;
+    }
+    link.presetWait = null;
+    if (!ack.ok) {
+      link.presetAt = null;
+      this.emit();
+      return;
+    }
+    link.presetAt = this.session.presetId;
+    this.deps.schedule(ADOPT_AFTER_PRESET_MS, () => {
+      if (this.stopped || !this.links.has(link.pairing.pairingId)) return;
+      this.sendAdopt(link);
+      this.emit();
+    });
+    this.emit();
+  }
+
+  private onBye(link: TvLink): void {
+    this.links.delete(link.pairing.pairingId);
+    if (this.links.size === 0) {
+      this.forgetSession();
+      this.banner = PHONE_UNPAIRED_MESSAGE;
+    }
+    this.persist();
+    this.emit();
+  }
+
+  private follow(link: TvLink, state: RemoteState): void {
+    if (state.elapsedMs == null) {
+      const now = this.deps.now();
+      const elapsed = state.running || state.paused ? sessionElapsed(this.session, now) : 0;
+      this.session = { ...this.session, running: state.running, paused: state.paused, anchorAt: now, elapsedMs: elapsed };
+      return;
+    }
+    this.session = sessionFromLead(state, link.offsetMs ?? 0, this.deps.now(), this.session.presetId);
+  }
+
+  private sessionNeedsCatchUp(): boolean {
+    if (!this.commanded) return false;
+    return this.session.running || this.session.paused || this.session.elapsedMs > 0 || this.session.presetId != null;
+  }
+
+  private catchUpExcept(source: TvLink): void {
+    for (const link of this.links.values()) {
+      if (link === source) continue;
+      link.needsCatchUp = true;
+      if (link.status === 'connected') this.pushCatchUp(link);
+    }
+  }
+
+  private pushCatchUp(link: TvLink): void {
+    if (!this.sessionNeedsCatchUp()) {
+      link.needsCatchUp = false;
+      return;
+    }
+    if (link.status !== 'connected') return;
+    if (link.capable === false) {
+      // An older TV keeps the plain commands it already understands. It has
+      // no adopt, and forcing start on reconnect would zero a clock it still holds.
+      link.needsCatchUp = false;
+      return;
+    }
+    if (link.capable !== true || link.offsetMs == null) {
+      link.needsCatchUp = true;
+      return;
+    }
+    if (link.presetWait) return;
+    if (this.session.presetId && link.presetAt !== this.session.presetId) {
+      const id = this.mint();
+      link.presetWait = id;
+      link.sendLine(encodeMessage({ v: 1, type: 'command', id, name: 'preset', presetId: this.session.presetId }));
+      return;
+    }
+    this.sendAdopt(link);
+  }
+
+  private sendAdopt(link: TvLink): void {
+    if (link.offsetMs == null || link.status !== 'connected') return;
+    const id = this.mint();
+    this.armHold(id);
+    const elapsed = Math.min(24 * 60 * 60 * 1000, Math.max(0, Math.round(this.session.elapsedMs)));
+    link.sendLine(
+      encodeMessage({
+        v: 1,
+        type: 'command',
+        id,
+        name: 'adopt',
+        at: toTvClock(this.session.anchorAt, link.offsetMs),
+        elapsedMs: elapsed,
+        running: this.session.running,
+        paused: this.session.paused,
+      }),
+    );
+    link.needsCatchUp = false;
+    link.needsClock = false;
+  }
+
+  private wantSync(link: TvLink): void {
+    const id = this.mint();
+    link.armSilence();
+    link.sendLine(encodeMessage({ v: 1, type: 'command', id, name: 'sync' }));
+  }
+
+  private commandLine(link: TvLink, name: RemoteCommandName, id: string, presetId: string | undefined, now: number): string {
+    const at = CLOCK_AT.has(name) && link.offsetMs != null ? toTvClock(now, link.offsetMs) : undefined;
+    if (name === 'preset' && presetId) {
+      return encodeMessage({ v: 1, type: 'command', id, name: 'preset', presetId });
+    }
+    return encodeMessage({ v: 1, type: 'command', id, name, ...(at != null ? { at } : {}) });
+  }
+
+  private forgetSession(): void {
+    this.session = emptySession(this.deps.now());
+    this.seeded = false;
+    this.commanded = false;
+    this.sentIds = [];
+    this.expectEcho = null;
+    this.holdUntil = 0;
+  }
+
+  private armHold(id: string): void {
+    this.remember(id);
+    this.expectEcho = id;
+    this.holdUntil = this.deps.now() + CATCHUP_HOLD_MS;
+  }
+
+  private mint(): string {
+    return hexEncode(this.deps.randomBytes(6));
+  }
+
+  private remember(id: string): void {
+    this.sentIds.push(id);
+    if (this.sentIds.length > 80) this.sentIds.splice(0, this.sentIds.length - 80);
+  }
+
+  private known(id: string): boolean {
+    return this.sentIds.includes(id);
+  }
+
+  /** The earliest paired TV that is connected. Its snapshot is what the tab shows. */
+  private lead(): TvLink | null {
+    const connected = [...this.links.values()]
+      .filter((link) => link.status === 'connected')
+      .sort((a, b) => a.pairing.pairedAt - b.pairing.pairedAt || a.pairing.pairingId.localeCompare(b.pairing.pairingId));
+    return connected[0] ?? null;
+  }
+
+  private shown(): TvLink | null {
+    return (
+      this.lead() ??
+      [...this.links.values()].sort((a, b) => a.pairing.pairedAt - b.pairing.pairedAt)[0] ??
+      null
+    );
+  }
+
+  private persist(): void {
+    const list = this.records();
+    if (list.length === 0) this.deps.clear();
+    else this.deps.save(list.map((item) => ({ ...item })));
+  }
+
+  private records(): PhonePairing[] {
+    return [...this.links.values()]
+      .map((link) => link.pairing)
+      .sort((a, b) => a.pairedAt - b.pairedAt || a.pairingId.localeCompare(b.pairingId));
+  }
+
   private emit(): void {
-    this.onChange({ ...this.snapshot });
+    const shown = this.shown();
+    const lead = this.lead();
+    const records = this.records();
+    let status: PhoneStatus;
+    if (this.links.size === 0 && this.pairing) status = 'pairing';
+    else if (this.links.size === 0) status = 'unpaired';
+    else if (lead) status = 'connected';
+    else if ([...this.links.values()].some((link) => link.status === 'connecting')) status = 'connecting';
+    else status = 'offline';
+    const tvs = records.map((record) => {
+      const link = this.links.get(record.pairingId);
+      return {
+        pairingId: record.pairingId,
+        name: tvDisplayName(records, record.pairingId),
+        status: link?.status ?? 'offline',
+        via: link?.status === 'connected' ? (link.via) : null,
+      };
+    });
+    this.snapshot = {
+      status,
+      via: lead?.via ?? null,
+      message: this.banner ?? shown?.message ?? null,
+      pairing: this.pairing,
+      state: shown?.state ?? null,
+      presets: shown?.presets ?? [],
+      lastAck: shown?.lastAck ?? null,
+      tvs,
+    };
+    this.onChange({ ...this.snapshot, tvs: tvs.map((tv) => ({ ...tv })) });
   }
 }

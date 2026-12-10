@@ -138,6 +138,16 @@ export interface RemoteStateExtras {
   lan?: string | null;
   /** AMRAP and For Time round counting. Absent for other modes. */
   rounds?: { canCount: boolean; counted: number; reps: number | null; text: string };
+  /** Workout elapsed at `wall`. Omitted when the clock has no finite elapsed time. */
+  elapsedMs?: number;
+  /** This TV's clock as the snapshot was built. */
+  wall?: number;
+  /** Command id this snapshot answers, so the phone can ignore its own echo. */
+  echo?: string;
+  /** This build understands absolute timestamps and adopt. */
+  sync?: boolean;
+  /** Gym name for the phone's TV row. */
+  tvName?: string;
 }
 
 /**
@@ -166,5 +176,14 @@ export function buildRemoteState(
     const text = extras.rounds.text.trim();
     if (text) state.countText = text.slice(0, 80);
   }
+  if (typeof extras.elapsedMs === 'number' && Number.isFinite(extras.elapsedMs)) {
+    const elapsed = Math.max(0, Math.round(extras.elapsedMs));
+    if (elapsed <= 24 * 60 * 60 * 1000) state.elapsedMs = elapsed;
+  }
+  if (typeof extras.wall === 'number' && Number.isInteger(extras.wall) && extras.wall > 0) state.wall = extras.wall;
+  if (extras.echo && extras.echo.length > 0 && extras.echo.length <= 64) state.echo = extras.echo;
+  if (extras.sync) state.sync = true;
+  const tvName = extras.tvName?.trim();
+  if (tvName) state.tvName = tvName.slice(0, 40);
   return state;
 }

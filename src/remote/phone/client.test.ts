@@ -87,7 +87,7 @@ function world(options: { relay?: boolean; lan?: boolean } = {}) {
   let tv = makeTv();
   if (options.lan !== false) net.listen(TV_LAN, (peer) => tv.acceptLan(peer));
 
-  let phoneSaved: PhonePairing | null = null;
+  let phoneList: PhonePairing[] = [];
   let phoneSnapshot: PhoneRemoteSnapshot | null = null;
   const makePhone = (seed = 7) =>
     new PhoneRemote(
@@ -99,11 +99,11 @@ function world(options: { relay?: boolean; lan?: boolean } = {}) {
         open: bus.open,
         connectLan: net.connect,
         schedule: clock.schedule,
-        save: (pairing) => {
-          phoneSaved = pairing;
+        save: (tvs) => {
+          phoneList = tvs.map((tv) => ({ ...tv }));
         },
         clear: () => {
-          phoneSaved = null;
+          phoneList = [];
         },
       },
       (next) => {
@@ -134,7 +134,7 @@ function world(options: { relay?: boolean; lan?: boolean } = {}) {
       return tvDevices;
     },
     get phoneSaved() {
-      return phoneSaved;
+      return phoneList[0] ?? null;
     },
     get phoneSnapshot(): PhoneRemoteSnapshot {
       if (!phoneSnapshot) throw new Error('phone has not emitted');
@@ -147,7 +147,7 @@ function world(options: { relay?: boolean; lan?: boolean } = {}) {
       tv = makeTv();
       phone = makePhone(11);
       tv.start([...tvSaved]);
-      phone.start(phoneSaved);
+      phone.start(phoneList.map((tv) => ({ ...tv })));
       flush();
     },
     advance(ms: number) {

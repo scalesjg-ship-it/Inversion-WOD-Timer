@@ -2,6 +2,7 @@ import { router, usePathname } from 'expo-router';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Platform } from 'react-native';
 
+import { useBranding } from '@/src/branding/BrandingProvider';
 import { unlockAudio } from '@/src/audio/sounds';
 import { useTimerSession } from '@/src/session/TimerSession';
 import { defaultConfig } from '@/src/timer/presets';
@@ -45,6 +46,11 @@ const RemoteLinkContext = createContext<RemoteLinkValue | null>(null);
 export function RemoteLinkProvider({ children }: { children: ReactNode }) {
   const tv = Platform.isTV === true;
   const appleWatch = watchLinkEnabled({ os: Platform.OS, tv });
+  const { branding } = useBranding();
+  const tvNameRef = useRef(branding.gymName);
+  useEffect(() => {
+    tvNameRef.current = branding.gymName;
+  }, [branding.gymName]);
   const { setSession } = useTimerSession();
   const pathname = usePathname();
   const pathRef = useRef(pathname);
@@ -73,6 +79,7 @@ export function RemoteLinkProvider({ children }: { children: ReactNode }) {
     idleConfig: IDLE_CONFIG,
     onPreset,
     loadPresets,
+    tvName: () => tvNameRef.current,
   });
   const latest = useRef(link);
   useEffect(() => {

@@ -5,6 +5,7 @@ import { clearScheduledCues, syncScheduledCues } from '@/src/audio/cueScheduler'
 import { playCueBatch, stopSounds } from '@/src/audio/sounds';
 
 import {
+  adoptClock,
   complete,
   createInitial,
   cuesBetween,
@@ -119,8 +120,7 @@ export function useTimer(config: TimerConfig, options: UseTimerOptions) {
     return () => clearInterval(id);
   }, [clearCues, scheduleCues]);
 
-  const startTimer = useCallback(() => {
-    const wall = Date.now();
+  const startTimer = useCallback((wall = Date.now()) => {
     const next = start(stateRef.current, wall);
     lastElapsedRef.current = 0;
     publish(next, wall);
@@ -130,8 +130,7 @@ export function useTimer(config: TimerConfig, options: UseTimerOptions) {
     scheduleCues(next, wall);
   }, [publish, scheduleCues]);
 
-  const pauseTimer = useCallback(() => {
-    const wall = Date.now();
+  const pauseTimer = useCallback((wall = Date.now()) => {
     const next = pause(stateRef.current, wall);
     lastElapsedRef.current = elapsedMs(next, wall);
     stopSounds();
@@ -175,15 +174,24 @@ export function useTimer(config: TimerConfig, options: UseTimerOptions) {
     else clearCues();
   }, [clearCues, publish, scheduleCues]);
 
-  const seekTimer = useCallback((seconds: number) => {
-    const wall = Date.now();
+  const seekTimer = useCallback((seconds: number, wall = Date.now()) => {
     moveClock(seekBy(stateRef.current, seconds * 1000, wall), wall);
   }, [moveClock]);
 
-  const stepRoundTimer = useCallback((direction: -1 | 1) => {
-    const wall = Date.now();
+  const stepRoundTimer = useCallback((direction: -1 | 1, wall = Date.now()) => {
     moveClock(stepRound(stateRef.current, direction, wall), wall);
   }, [moveClock]);
+
+  /** Move onto the phone's shared session. `elapsed` is the workout time at `wall`. */
+  const adoptTimer = useCallback((elapsed: number, running: boolean, wall = Date.now()) => {
+    const next = adoptClock(stateRef.current, elapsed, running, wall);
+    lastElapsedRef.current = elapsedMs(next, wall);
+    stopSounds();
+    publish(next, wall);
+    if (next.status === 'running') scheduleCues(next, wall);
+    else clearCues();
+    return true;
+  }, [clearCues, publish, scheduleCues]);
 
   const toggle = useCallback(() => {
     if (stateRef.current.status === 'running') pauseTimer();
@@ -210,6 +218,7 @@ export function useTimer(config: TimerConfig, options: UseTimerOptions) {
     toggle,
     seekTimer,
     stepRoundTimer,
+    adoptTimer,
     config: state.config,
   };
 }
