@@ -11,7 +11,8 @@ import { RoundTapBar } from '@/src/components/RoundCounter';
 import { BigButton } from '@/src/components/ui';
 import { parseRemotePairParams } from '@/src/remote/pairLink';
 import { usePhoneRemoteContext } from '@/src/remote/phone/PhoneRemoteProvider';
-import { connectionLabel, needsConfirm, remoteControls, remoteRoundControls } from '@/src/remote/phone/view';
+import { MAX_PHONE_TVS } from '@/src/remote/phone/storage';
+import { connectionLabel, needsConfirm, remoteControls, remoteRoundControls, tvStatusLabel } from '@/src/remote/phone/view';
 import type { RemoteCommandName, RemotePresetItem } from '@/src/remote/protocol';
 import { normalizePairingCode } from '@/src/remote/relay/pairing';
 import { chrome } from '@/src/theme/chrome';
@@ -47,11 +48,21 @@ function PhoneRemoteScreen() {
   const [typed, setTyped] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
   const [hiddenAck, setHiddenAck] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const { snapshot } = remote;
   const connected = snapshot.status === 'connected';
   const controls = remoteControls(snapshot.state, connected);
   const roundControls = remoteRoundControls(snapshot.state, connected);
-  const paired = snapshot.status !== 'unpaired' && snapshot.status !== 'pairing';
+  const hasTvs = snapshot.tvs.length > 0;
+  const seenTvs = useRef(snapshot.tvs.length);
+  useEffect(() => {
+    if (snapshot.tvs.length > seenTvs.current) {
+      setAdding(false);
+      setTyped('');
+      setNotice(null);
+    }
+    seenTvs.current = snapshot.tvs.length;
+  }, [snapshot.tvs.length]);
 
   // A scanned QR code opens americana://remote?code=…&t=…&lan=… once.
   useEffect(() => {
@@ -90,10 +101,10 @@ function PhoneRemoteScreen() {
     ]);
   };
 
-  const confirmUnpair = () => {
-    Alert.alert('Unpair this phone?', 'The TV forgets this phone too. Pair again from Settings → Remote on the TV.', [
+  const confirmUnpair = (pairingId: string, name: string) => {
+    Alert.alert(`Unpair ${name}?`, 'This phone stops controlling that TV. The TV forgets this phone.', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Unpair', style: 'destructive', onPress: remote.unpair },
+      { text: 'Unpair', style: 'destructive', onPress: () => remote.unpair(pairingId) },
     ]);
   };
 
@@ -107,15 +118,15 @@ function PhoneRemoteScreen() {
     remote.pair({ code, token: null, lan: null });
   };
 
-  if (!paired) {
+  if (!hasTvs) {
     const pairing = snapshot.status === 'pairing';
     return (
       <SafeAreaView style={styles.safe} edges={['top']}>
         <ScrollView contentContainerStyle={[styles.content, readableColumn]} keyboardShouldPersistTaps="handled" testID="screen-remote">
           <Text style={[styles.title, { color: accent }]}>Remote</Text>
           <Text style={styles.body}>
-            Run the TV clock from this phone. On the TV, open Settings, then Remote, then Pair a phone. Scan the QR code with
-            this phone&apos;s camera, or type the code here.
+            Run the gym clocks from this phone. On a TV, open Settings, then Remote, then Pair a phone. Scan the QR code with
+            this phone&apos;s camera, or type the code here. You can add more TVs after the first one connects.
           </Text>
           <TextInput
             testID="remote-code"
@@ -162,15 +173,75 @@ function PhoneRemoteScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={[styles.content, readableColumn]} testID="screen-remote">
-        <View style={styles.headerRow}>
-          <Text style={[styles.title, { color: accent }]}>Remote</Text>
-          <Pressable accessibilityRole="button" onPress={confirmUnpair} hitSlop={12} testID="remote-unpair">
-            <Text style={[styles.link, { color: accent }]}>Unpair</Text>
-          </Pressable>
-        </View>
-        <Text style={[styles.small, connected ? null : styles.alert]} testID="remote-connection">
-          {connectionLabel(snapshot)}
-        </Text>
+        <Text style={[styles.title, { color: accent }]}>Remote</Text>
+        {snapshot.tvs.map((tv) => (
+          <View key={tv.pairingId} style={styles.tvRow} testID={`remote-tv-${tv.pairingId}`}>
+            <View style={styles.tvCopy}>
+              <Text style={styles.presetName} numberOfLines={1}>
+                {tv.name}
+              </Text>
+              <Text
+                style={[styles.small, tv.status === 'connected' ? null : styles.alert]}
+                testID={snapshot.tvs.length === 1 ? 'remote-connection' : `remote-tv-status-${tv.pairingId}`}
+              >
+                {tvStatusLabel(tv.status)}
+              </Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Unpair ${tv.name}`}
+              onPress={() => confirmUnpair(tv.pairingId, tv.name)}
+              hitSlop={12}
+              testID={snapshot.tvs.length === 1 ? 'remote-unpair' : `remote-unpair-${tv.pairingId}`}
+            >
+              <Text style={[styles.link, { color: accent }]}>Unpair</Text>
+            </Pressable>
+          </View>
+        ))}
+        {snapshot.tvs.length < MAX_PHONE_TVS && !adding && !snapshot.pairing ? (
+          <BigButton label="Add another TV" color={accent} variant="ghost" onPress={() => setAdding(true)} testID="remote-add-tv" />
+        ) : null}
+        {adding || snapshot.pairing ? (
+          <>
+            <TextInput
+              testID="remote-code"
+              value={typed}
+              onChangeText={(value) => setTyped(value.replace(/[^\d ]/g, '').slice(0, 7))}
+              placeholder="123 456"
+              placeholderTextColor={chrome.muted}
+              keyboardType="number-pad"
+              inputMode="numeric"
+              textContentType="oneTimeCode"
+              autoComplete="one-time-code"
+              maxLength={7}
+              editable={!snapshot.pairing}
+              onSubmitEditing={pairTyped}
+              accessibilityLabel="Pairing code from the TV"
+              style={styles.codeInput}
+            />
+            {snapshot.pairing ? (
+              <Text style={styles.body} testID="remote-pairing">
+                Pairing with the TV…
+              </Text>
+            ) : (
+              <BigButton label="Pair" color={accent} onPress={pairTyped} testID="remote-pair" />
+            )}
+            <BigButton
+              label="Cancel"
+              color={accent}
+              variant="ghost"
+              onPress={() => {
+                remote.cancelPairing();
+                setAdding(false);
+                setNotice(null);
+              }}
+              testID="remote-cancel"
+            />
+          </>
+        ) : null}
+        {snapshot.tvs.length === 1 ? null : (
+          <Text style={[styles.small, connected ? null : styles.alert]}>{connected ? 'Controls go to every connected TV.' : connectionLabel(snapshot)}</Text>
+        )}
         {snapshot.message ? (
           <Text style={styles.alert} testID="remote-status-message">
             {snapshot.message}
@@ -338,7 +409,19 @@ function PresetRow({ preset, onPress, disabled }: { preset: RemotePresetItem; on
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: chrome.bg },
   content: { padding: 20, paddingBottom: 40, gap: 12 },
-  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  tvRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: chrome.line,
+    backgroundColor: chrome.surface,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+  },
+  tvCopy: { flex: 1, gap: 2 },
   title: { fontFamily: 'Oswald', fontSize: 36, lineHeight: 42 },
   link: { fontFamily: 'OswaldMedium', fontSize: 18 },
   body: { color: chrome.text, fontSize: 16, lineHeight: 22 },

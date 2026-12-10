@@ -10,9 +10,18 @@ import { systemRandomBytes } from '../relay/random';
 import { connectRealtime } from '../relay/realtime';
 
 import { PhoneRemote, type PhoneRemoteSnapshot } from './client';
-import { clearPhonePairing, loadPhonePairing, savePhonePairing } from './storage';
+import { clearPhoneTvs, loadPhoneTvs, savePhoneTvs } from './storage';
 
-const INITIAL: PhoneRemoteSnapshot = { status: 'unpaired', via: null, message: null, state: null, presets: [], lastAck: null };
+const INITIAL: PhoneRemoteSnapshot = {
+  status: 'unpaired',
+  via: null,
+  message: null,
+  pairing: false,
+  state: null,
+  presets: [],
+  lastAck: null,
+  tvs: [],
+};
 
 export function phoneDeviceName(os: string): string {
   return os === 'ios' ? 'iPhone' : 'Android phone';
@@ -27,7 +36,8 @@ export function usePhoneRemote(enabled: boolean): {
   send: (name: RemoteCommandName, presetId?: string) => boolean;
   setReps: (reps: number) => boolean;
   sendBeat: (at: number, bpm: number) => boolean;
-  unpair: () => void;
+  /** Forget one TV, or every TV when no id is given. */
+  unpair: (pairingId?: string) => void;
 } {
   const remoteRef = useRef<PhoneRemote | null>(null);
   const [snapshot, setSnapshot] = useState<PhoneRemoteSnapshot>(INITIAL);
@@ -54,18 +64,18 @@ export function usePhoneRemote(enabled: boolean): {
           const id = setTimeout(fn, ms);
           return { cancel: () => clearTimeout(id) };
         },
-        save: (pairing) => {
-          void savePhonePairing(pairing).catch(() => undefined);
+        save: (tvs) => {
+          void savePhoneTvs(tvs).catch(() => undefined);
         },
         clear: () => {
-          void clearPhonePairing().catch(() => undefined);
+          void clearPhoneTvs().catch(() => undefined);
         },
       },
       setSnapshot,
     );
     remoteRef.current = remote;
     let alive = true;
-    void loadPhonePairing().then((stored) => {
+    void loadPhoneTvs().then((stored) => {
       if (!alive) return;
       remote.start(stored);
       setReady(true);
@@ -87,7 +97,7 @@ export function usePhoneRemote(enabled: boolean): {
     (name: RemoteCommandName, presetId?: string) => remoteRef.current?.command(name, presetId) ?? false,
     [],
   );
-  const unpair = useCallback(() => remoteRef.current?.unpair(), []);
+  const unpair = useCallback((pairingId?: string) => remoteRef.current?.unpair(pairingId), []);
   const setReps = useCallback((reps: number) => remoteRef.current?.setReps(reps) ?? false, []);
   const sendBeat = useCallback((at: number, bpm: number) => remoteRef.current?.sendBeat(at, bpm) ?? false, []);
 

@@ -8,6 +8,7 @@ import {
   presetsMessage,
   REMOTE_MAX_BYTES,
   REMOTE_PRESET_LIMIT,
+  REMOTE_PROTOCOL_VERSION,
   WATCH_COMMAND_NAMES,
   utf8Size,
   type RemoteMessage,
@@ -42,6 +43,21 @@ describe('shared remote protocol', () => {
     expect(WATCH_COMMANDS).toBe(WATCH_COMMAND_NAMES);
     const line = encodeMessage({ v: 1, type: 'command', id: 'p1', name: 'nextRound' });
     expect(decodeWatch(line)).toEqual(decodeMessage(line));
+  });
+
+  it('stays on version 1 so an older TV still runs a plain command', () => {
+    expect(REMOTE_PROTOCOL_VERSION).toBe(1);
+    const legacy = '{"v":1,"type":"command","id":"abc","name":"pause"}';
+    expect(decodeMessage(legacy)).toEqual({ v: 1, type: 'command', id: 'abc', name: 'pause' });
+    const stamped = decodeMessage(JSON.stringify({ v: 1, type: 'command', id: 'abc', name: 'pause', at: 1_700_000_000_000 }));
+    expect(stamped).toMatchObject({ v: 1, type: 'command', id: 'abc', name: 'pause', at: 1_700_000_000_000 });
+    expect(decodeMessage(JSON.stringify({ v: 2, type: 'command', id: 'abc', name: 'pause' }))).toBeNull();
+    const oldState = decodeMessage(JSON.stringify({ ...base, seq: 1 }));
+    expect(oldState).toMatchObject({ type: 'state', phase: 'rest' });
+    expect(oldState).not.toHaveProperty('sync');
+    expect(oldState).not.toHaveProperty('elapsedMs');
+    const watch = decodeWatch(JSON.stringify({ ...base, elapsedMs: 1200, wall: 1_700_000_000_000, sync: true, echo: 'abc', tvName: 'Northside' }));
+    expect(watch).toMatchObject({ type: 'state', phase: 'rest', primary: 'pause', timeText: '00:51' });
   });
 
   it('round-trips the phone commands, presets, and bye', () => {

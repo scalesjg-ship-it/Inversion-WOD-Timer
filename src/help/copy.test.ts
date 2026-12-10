@@ -32,8 +32,10 @@ describe('help copy', () => {
     expect(apple?.body).toContain('Unpair watch');
     expect(apple?.body).not.toContain('cannot pair');
     expect(apple?.body).not.toContain('needs an Apple TV 4K');
+    expect(apple?.body).toContain('other TVs that phone is paired with');
     expect(apple?.body).toContain('start, pause, resume, and reset');
     expect(apple?.body).toContain('taps your wrist');
+    expect(phone?.body).toContain('every TV this phone is paired with');
     expect(phone?.body).toContain('Apple TV 4K');
     expect(phone?.body).toContain('Apple TV HD');
     expect(phone?.body).toContain('internet');
@@ -93,6 +95,17 @@ describe('help copy', () => {
     expect(apple?.body).toContain('Continuity Microphone');
     expect(android?.body).toContain('Fire TV');
     expect(android?.body).toContain('Tap tempo');
+  });
+
+  it('tells the phone and the TVs that one phone can run several screens', () => {
+    const phone = helpSections('phone').find((section) => section.id === 'help-phone-remote');
+    const tv = helpSections('appletv').find((section) => section.id === 'help-phone-remote');
+    expect(phone?.body).toContain('up to 6 TVs');
+    expect(phone?.body).toContain('Add another TV');
+    expect(phone?.body).toContain('catches up');
+    expect(phone?.body).toContain('Several phones can still pair with one TV');
+    expect(tv?.body).toContain('up to 6 TVs');
+    expect(helpSections('androidtv').find((section) => section.id === 'help-phone-remote')?.body).toBe(tv?.body);
   });
 
   it('describes save, load, update, rename, and delete', () => {

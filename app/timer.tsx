@@ -405,7 +405,7 @@ function TimerScreen() {
   // Watch and phone commands call the same timer functions as Select and the
   // remote's arrows. leaveArmed stays clear, so hardware Back still follows backStep.
   const remoteLink = useRemoteLinkContext();
-  const onRemoteAction = (action: RemoteClockAction): boolean | void => {
+  const onRemoteAction = (action: RemoteClockAction, at?: number): boolean | void => {
       if (action === 'ignore') return false;
       // Counting does not touch the clock, so it neither clears leaveArmed nor closes the confirm.
       if (action === 'countRound') return tapRound();
@@ -419,26 +419,28 @@ function TimerScreen() {
       if (confirmKindRef.current) clearConfirm();
       switch (action) {
         case 'start':
-          timer.startTimer();
+          timer.startTimer(at);
           return;
         case 'pause':
-          pauseOnResume();
+          timer.pauseTimer(at);
+          setPreferPrimary(true);
           return;
         case 'resume':
-          timer.toggle();
+          // start() on a paused clock keeps the elapsed time and runs from `at`.
+          timer.startTimer(at);
           setPreferPrimary(true);
           return;
         case 'seekBack':
-          timer.seekTimer(-REMOTE_SEEK_SECONDS);
+          timer.seekTimer(-REMOTE_SEEK_SECONDS, at);
           return;
         case 'seekForward':
-          timer.seekTimer(REMOTE_SEEK_SECONDS);
+          timer.seekTimer(REMOTE_SEEK_SECONDS, at);
           return;
         case 'previousRound':
-          timer.stepRoundTimer(-1);
+          timer.stepRoundTimer(-1, at);
           return;
         case 'nextRound':
-          timer.stepRoundTimer(1);
+          timer.stepRoundTimer(1, at);
           return;
         default: {
           const unexpected: never = action;
@@ -448,7 +450,13 @@ function TimerScreen() {
   };
   const remoteTimer = useRef(timer);
   const remoteConfig = useRef(config);
+  const onRemoteAdopt = (elapsedMs: number, running: boolean, at: number): boolean => {
+    leaveArmed.current = false;
+    if (confirmKindRef.current) clearConfirm();
+    return timer.adoptTimer(elapsedMs, running, at);
+  };
   const remoteAction = useRef(onRemoteAction);
+  const remoteAdopt = useRef(onRemoteAdopt);
   const roundExtras = counting
     ? { canCount: countOpen, counted: rounds.counter.marks.length, reps: rounds.counter.reps, text: countLine ?? '' }
     : undefined;
@@ -458,6 +466,7 @@ function TimerScreen() {
     remoteTimer.current = timer;
     remoteConfig.current = config;
     remoteAction.current = onRemoteAction;
+    remoteAdopt.current = onRemoteAdopt;
     remoteExtras.current = { color: phaseColor, label, rounds: roundExtras };
     remoteReps.current = (reps: number) => {
       // Reps belong to a workout that has started.
@@ -473,7 +482,8 @@ function TimerScreen() {
       readSnapshot: () => remoteTimer.current.readSnapshot(),
       readConfig: () => remoteConfig.current,
       readExtras: () => remoteExtras.current,
-      onAction: (action) => remoteAction.current(action),
+      onAction: (action, at) => remoteAction.current(action, at),
+      onAdopt: (elapsedMs, running, at) => remoteAdopt.current(elapsedMs, running, at),
       onReps: (reps) => remoteReps.current(reps),
     });
     publishNow();

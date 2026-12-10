@@ -568,6 +568,26 @@ export function reset(state: EngineState): EngineState {
   return createInitial(state.config);
 }
 
+/**
+ * Put this TV on a shared session. `elapsedMs` is the workout time at `wall`,
+ * and a running clock keeps running from that instant. Used when a phone
+ * reconnects a TV that missed the original start.
+ */
+export function adoptClock(state: EngineState, elapsedMs: number, running: boolean, wall: number): EngineState {
+  if (!running && elapsedMs <= 0) return reset(state);
+  const base = state.status === 'idle' ? createInitial(state.config) : state;
+  return jumpToElapsed(
+    {
+      ...base,
+      status: running ? 'running' : 'paused',
+      runStartedAtMs: running ? wall : null,
+      completedElapsedMs: null,
+    },
+    Math.max(0, elapsedMs),
+    wall,
+  );
+}
+
 function workSegmentStarts(state: EngineState): { at: number; part: number | undefined }[] {
   const starts: { at: number; part: number | undefined }[] = [];
   let cursor = 0;

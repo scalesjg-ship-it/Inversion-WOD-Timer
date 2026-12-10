@@ -30,6 +30,38 @@ export function remoteControls(state: RemoteState | null, connected: boolean): R
   };
 }
 
+/** Row label for one paired TV. Duplicates get the last octet of the TV's address. */
+export function tvDisplayName(
+  tvs: readonly { pairingId: string; name?: string; lan?: string }[],
+  pairingId: string,
+): string {
+  const index = Math.max(0, tvs.findIndex((tv) => tv.pairingId === pairingId));
+  const tv = tvs.find((item) => item.pairingId === pairingId);
+  const base = tv?.name?.trim() || 'TV';
+  const same = tvs.filter((item) => (item.name?.trim() || 'TV') === base).length;
+  if (same > 1) {
+    const tail = tv?.lan?.split(':')[0]?.split('.').pop();
+    return `${base} · ${tail || index + 1}`;
+  }
+  if (tv?.name?.trim()) return tv.name.trim();
+  return `TV ${index + 1}`;
+}
+
+export function tvStatusLabel(status: 'connected' | 'connecting' | 'offline'): string {
+  switch (status) {
+    case 'connected':
+      return 'Connected';
+    case 'connecting':
+      return 'Connecting';
+    case 'offline':
+      return 'Offline';
+    default: {
+      const unexpected: never = status;
+      return unexpected;
+    }
+  }
+}
+
 export function connectionLabel(snapshot: Pick<PhoneRemoteSnapshot, 'status' | 'via'>): string {
   switch (snapshot.status) {
     case 'connected':
