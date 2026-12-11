@@ -134,13 +134,14 @@ final class AmericanaRemoteUITests: XCTestCase {
     step("open Settings") { openTab("tab-settings", screen: "screen-settings", direction: .right) }
     step("Brand stays focused") { enterAndStay("settings-category-brand", "brand-name") }
     step("Look stays focused") { enterAndStay("settings-category-look", "template-inversion-classic") }
-    step("Display stays on Beat ring") { enterAndStay("settings-category-display", "beat-ring") }
+    step("Display stays on Beat ring") { enterAndStay("settings-category-display", "beat-ring", returnToSidebar: false) }
     step("Select Beat ring and focus stays") { selectStays("beat-ring") }
+    step("Beat preview follows the simulated phone") { previewMoves(staysOn: "beat-ring") }
     step("Pulse ring stays focused") { moveAndStay(.down, "beat-style-pulse") }
     step("Equalizer stays focused") { moveAndStay(.right, "beat-style-equalizer") }
     step("Select Equalizer and focus stays") { selectStays("beat-style-equalizer") }
     step("Select each beat control") { selectEachBeatControl() }
-    step("Beat preview follows the simulated phone") { previewMoves() }
+    step("Back to Display") { backToCategory("settings-category-display") }
     step("Colors stays focused") { enterAndStay("settings-category-colors", "palette-classic") }
     step("Logo stays focused") { enterAndStay("settings-category-logo", "logo-entry") }
     step("Sound stays focused") { enterAndStay("settings-category-sound", "voice-countdown") }
@@ -1338,12 +1339,18 @@ final class AmericanaRemoteUITests: XCTestCase {
   // MARK: - Remote and queries
 
   private func leaveToWod() {
-    for _ in 0..<6 {
-      let home = any("screen-wod").exists || any("mode-forTime").exists || any("mode-amrap").exists
-      if home && !any("screen-setup").exists && !any("screen-countdown").exists && !any("timer-face").exists && !any("screen-settings").exists {
-        return
+    for _ in 0..<8 {
+      let home = (any("screen-wod").exists || any("mode-forTime").exists) && !any("screen-setup").exists && !any("screen-countdown").exists && !any("timer-face").exists && !any("screen-settings").exists
+      if home { return }
+      if any("screen-settings").exists && focusedIdentifier().hasPrefix("tab-") {
+        press(.left, settle: 0.45)
+        continue
       }
-      press(.menu, settle: 0.8)
+      if any("screen-settings").exists && !focusedIdentifier().hasPrefix("settings-category") {
+        press(.menu, settle: 0.55)
+        continue
+      }
+      press(.menu, settle: 0.7)
     }
   }
 
@@ -1447,12 +1454,12 @@ final class AmericanaRemoteUITests: XCTestCase {
     }
   }
 
-  private func enterAndStay(_ category: String, _ detail: String) -> String {
+  private func enterAndStay(_ category: String, _ detail: String, returnToSidebar: Bool = true) -> String {
     if focused("tab-settings") || focused("tab-wod") || focused("tab-help") {
       press(.down, settle: 0.7)
     }
     if !focused(category) {
-      for _ in 0..<4 where !focusedIdentifier().contains("settings-category") {
+      for _ in 0..<6 where !focusedIdentifier().contains("settings-category") {
         press(.left, settle: 0.4)
       }
       XCTAssertTrue(nudge(category, directions: [.down, .up], limit: 8), "Could not focus \(category). \(snapshot())")
@@ -1460,8 +1467,18 @@ final class AmericanaRemoteUITests: XCTestCase {
     guard focused(category) else { return focusedIdentifier() }
     press(.right, settle: 0.6)
     assertStays(detail, seconds: 1.0)
-    press(.left, settle: 0.8)
-    XCTAssertTrue(focused(category), "Left did not return to \(category). \(snapshot())")
+    if returnToSidebar {
+      press(.left, settle: 0.8)
+      XCTAssertTrue(focused(category), "Left did not return to \(category). \(snapshot())")
+    }
+    return focusedIdentifier()
+  }
+
+  private func backToCategory(_ category: String) -> String {
+    for _ in 0..<8 where !focused(category) {
+      press(.left, settle: 0.45)
+    }
+    XCTAssertTrue(focused(category), "Could not return to \(category). \(snapshot())")
     return focusedIdentifier()
   }
 
@@ -1499,7 +1516,7 @@ final class AmericanaRemoteUITests: XCTestCase {
     return focusedIdentifier()
   }
 
-  private func previewMoves() -> String {
+  private func previewMoves(staysOn: String) -> String {
     let preview = any("beat-preview")
     XCTAssertTrue(preview.waitForExistence(timeout: 4), "Beat preview missing. \(snapshot())")
     let first = preview.label
@@ -1515,7 +1532,7 @@ final class AmericanaRemoteUITests: XCTestCase {
     XCTAssertTrue(changed, "Beat preview stayed on \(first). label=\(preview.label)")
     let status = any("beat-status").label
     XCTAssertTrue(status.contains("Following a paired phone"), "Simulated phone beat did not drive the ring. status=\(status) \(snapshot())")
-    XCTAssertTrue(focused("beat-bpm-up"), "The moving preview stole focus. \(snapshot())")
+    XCTAssertTrue(focused(staysOn), "The moving preview stole focus from \(staysOn). \(snapshot())")
     return "from=\(first) to=\(preview.label) status=\(status)"
   }
 

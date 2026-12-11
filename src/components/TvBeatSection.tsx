@@ -97,6 +97,32 @@ export function TvBeatSection({
       <Text testID="beat-status" accessible={false} style={{ color: chrome.muted, fontSize: metricsBody, lineHeight: metricsBody + 6 }}>
         {status}
       </Text>
+      <View
+        testID="beat-ring-frame"
+        style={{
+          minHeight: 140,
+          borderRadius: 18,
+          borderWidth: 1,
+          borderColor: chrome.line,
+          backgroundColor: background,
+          alignItems: 'center',
+          justifyContent: 'center',
+          paddingVertical: 12,
+          overflow: 'visible',
+        }}
+      >
+        <View style={{ width: 280, height: 84, alignItems: 'center', justifyContent: 'center' }}>
+          <BeatPreviewRing
+            active={preferences.beatRing}
+            width={280}
+            height={84}
+            variant={preferences.beatRingStyle}
+            sensitivity={preferences.beatRingSensitivity}
+            color={accent}
+          />
+          <Text style={{ color: digits, fontFamily: 'Oswald', fontSize: 72, lineHeight: 84, fontVariant: ['tabular-nums'] }}>12:34</Text>
+        </View>
+      </View>
       <Text style={{ color: chrome.text, fontFamily: 'OswaldMedium', fontSize: metricsBody }}>Style</Text>
       <View
         style={{ flexDirection: 'row', gap: lineGap(Math.max(1, styleGroup?.columns ?? 3)) }}
@@ -180,33 +206,6 @@ export function TvBeatSection({
             </TvFocusPressable>
           );
         })}
-      </View>
-      <View
-        testID="beat-ring-frame"
-        style={{
-          minHeight: 180,
-          borderRadius: 18,
-          borderWidth: 1,
-          borderColor: chrome.line,
-          backgroundColor: background,
-          alignItems: 'center',
-          justifyContent: 'center',
-          paddingVertical: 18,
-          overflow: 'visible',
-        }}
-      >
-        <Text style={{ color: accent, fontFamily: 'OswaldMedium', letterSpacing: 3, fontSize: 14, marginBottom: 8 }}>COUNTDOWN</Text>
-        <View style={{ width: 280, height: 84, alignItems: 'center', justifyContent: 'center' }}>
-          <BeatPreviewRing
-            active={preferences.beatRing}
-            width={280}
-            height={84}
-            variant={preferences.beatRingStyle}
-            sensitivity={preferences.beatRingSensitivity}
-            color={accent}
-          />
-          <Text style={{ color: digits, fontFamily: 'Oswald', fontSize: 72, lineHeight: 84, fontVariant: ['tabular-nums'] }}>12:34</Text>
-        </View>
       </View>
     </View>
   );
