@@ -146,6 +146,15 @@ function markDetailFocus(stamp: { current: number }) {
   stamp.current = Date.now();
 }
 
+/** The gym-name field ignores nextFocusLeft. Remember the category so a slip onto Look can be pulled back. */
+function noteDetailSlip(slip: { current: { index: number; at: number } | null }, index: number) {
+  slip.current = { index, at: Date.now() };
+}
+
+function slippedToOtherCategory(slip: { index: number; at: number } | null, index: number): boolean {
+  return slip != null && slip.index !== index && Date.now() - slip.at < 500;
+}
+
 function visualLines(groups: readonly SettingsRow[]): { key: string; ids: string[] }[] {
   const lines: { key: string; ids: string[] }[] = [];
   groups.forEach((group, groupIndex) => {
@@ -203,6 +212,7 @@ export function TvSettings({
   const placeRef = useRef<SettingsPlace>({ zone: 'sidebar', index: 0 });
   /** Last option that had focus. A text field's Left press moves focus before this event arrives. */
   const detailEdgeRef = useRef<SettingsPlace | null>(null);
+  const detailSlip = useRef<{ index: number; at: number } | null>(null);
   const lastBack = useRef(0);
   const pendingDown = useRef(new Set<string>());
   const detailFocusedAt = useRef(0);
@@ -375,6 +385,19 @@ export function TvSettings({
   }, [reportEntry]);
 
   const onSidebar = (index: number) => {
+    const slip = detailSlip.current;
+    if (slippedToOtherCategory(slip, index)) {
+      detailSlip.current = null;
+      const back = slip?.index ?? index;
+      const id = categories[back]?.testID;
+      if (id) {
+        requestTvFocus(hosts.current[id]);
+        placeRef.current = { zone: 'sidebar', index: back };
+        setSelected(back);
+        return;
+      }
+    }
+    detailSlip.current = null;
     placeRef.current = { zone: 'sidebar', index };
     const edge = detailEdgeRef.current;
     if (edge?.zone === 'detail' && edge.index === index) detailEdgeRef.current = null;
@@ -566,7 +589,10 @@ export function TvSettings({
               optionLinks={optionLinks}
               bind={bind}
               onDetail={onDetail}
-              categoryTag={selectedTag}
+              onNameBlur={() => {
+                const edge = detailEdgeRef.current;
+                if (edge?.zone === 'detail') noteDetailSlip(detailSlip, edge.index);
+              }}
               focusOption={(id) => {
                 requestTvFocus(hosts.current[id]);
               }}
@@ -607,7 +633,7 @@ function DetailBody({
   optionLinks,
   bind,
   onDetail,
-  categoryTag,
+  onNameBlur,
   focusOption,
 }: {
   categoryId: SettingsCategoryId;
@@ -637,11 +663,9 @@ function DetailBody({
   };
   bind: (id: string, node: unknown) => void;
   onDetail: (id: string) => void;
-  /** Open category. While the gym name is focused, Left through the guide returns here. */
-  categoryTag: TvFocusTag | null;
+  onNameBlur: () => void;
   focusOption: (id: string) => void;
 }) {
-  const [nameFocused, setNameFocused] = useState(false);
   const heading = (label: string) => (
     <Text key={label} style={[styles.header, { fontSize: metricsHeader, lineHeight: metricsHeader + 4 }]}>
       {label}
@@ -676,30 +700,18 @@ function DetailBody({
         <View style={{ gap }}>
           {heading('Gym name')}
           <View
-            style={styles.nameField}
             onLayout={(event) => {
               const next = event.nativeEvent.layout;
               rememberPlace('brand-name', next.y, next.height);
             }}
           >
-            {nameFocused && categoryTag != null ? (
-              // The text field ignores nextFocusLeft, so Left was landing on Look.
-              // The guide exists only while the field is focused, so Right from
-              // Brand still enters the field.
-              <TVFocusGuideView destinations={[categoryTag]} style={styles.nameExit} collapsable={false} />
-            ) : null}
             <TvTextField
               testID="brand-name"
               value={name}
               onChangeText={setName}
               onHost={(node) => bind('brand-name', node)}
-              onFocus={() => {
-                setNameFocused(true);
-                onDetail('brand-name');
-              }}
-              onBlur={() => {
-                requestAnimationFrame(() => setNameFocused(false));
-              }}
+              onFocus={() => onDetail('brand-name')}
+              onBlur={onNameBlur}
               {...optionLinks('brand-name')}
               onEndEditing={() => {
                 const next = name.trim().slice(0, 48);
@@ -1124,8 +1136,6 @@ const styles = StyleSheet.create({
   /** Sound sizes to its row so the focus guide below can fill the empty pane. */
   detailScrollShrink: { flexGrow: 0, alignSelf: 'stretch', minWidth: 0 },
   soundGuide: { flex: 1 },
-  nameField: { position: 'relative' },
-  nameExit: { position: 'absolute', left: -12, top: 0, bottom: 0, width: 16 },
   title: { fontFamily: 'Oswald' },
   detailTitle: { fontFamily: 'Oswald' },
   header: {

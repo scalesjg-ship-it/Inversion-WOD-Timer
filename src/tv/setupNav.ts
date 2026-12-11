@@ -14,7 +14,10 @@ export interface SetupNavLink {
 
 /** Index in `targetCount` that sits under `index` of a row of `count`. */
 export function columnFor(index: number, count: number, targetCount: number): number {
-  if (targetCount <= 1 || count <= 1) return 0;
+  if (targetCount <= 1) return 0;
+  // One control over a row sits on the middle of that row. A full-width cap
+  // lines up with the second stepper, not the far-left minus.
+  if (count <= 1) return Math.floor((targetCount - 1) / 2);
   const clamped = Math.max(0, Math.min(count - 1, index));
   return Math.round((clamped * (targetCount - 1)) / (count - 1));
 }

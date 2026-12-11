@@ -112,7 +112,7 @@ final class AmericanaRemoteUITests: XCTestCase {
   /// Down from a stepper lands on the control directly under it, on every setup.
   /// AMRAP used to trap above Start. Select on AMRAP runs the get-ready countdown.
   func testSetupColumnsReachStart() {
-    step("For Time Down reaches Start") { walkSetup(mode: "mode-forTime", steps: ["for-time-cap", "lead-in-minutes-dec", "save-preset", "start-timer"]) }
+    step("For Time Down reaches Start") { walkSetup(mode: "mode-forTime", steps: ["for-time-cap", "lead-in-minutes-inc", "save-preset", "start-timer"]) }
     step("AMRAP Down stays in column") { walkAmrapColumn() }
     step("AMRAP Start runs Get ready") { startAmrapCountdown() }
     step("EMOM Down reaches Start") {
@@ -1339,18 +1339,12 @@ final class AmericanaRemoteUITests: XCTestCase {
   // MARK: - Remote and queries
 
   private func leaveToWod() {
-    for _ in 0..<8 {
-      let home = (any("screen-wod").exists || any("mode-forTime").exists) && !any("screen-setup").exists && !any("screen-countdown").exists && !any("timer-face").exists && !any("screen-settings").exists
-      if home { return }
-      if any("screen-settings").exists && focusedIdentifier().hasPrefix("tab-") {
-        press(.left, settle: 0.45)
-        continue
+    for _ in 0..<6 {
+      let home = any("screen-wod").exists || any("mode-forTime").exists || any("mode-amrap").exists
+      if home && !any("screen-setup").exists && !any("screen-countdown").exists && !any("timer-face").exists && !any("screen-settings").exists {
+        return
       }
-      if any("screen-settings").exists && !focusedIdentifier().hasPrefix("settings-category") {
-        press(.menu, settle: 0.55)
-        continue
-      }
-      press(.menu, settle: 0.7)
+      press(.menu, settle: 0.8)
     }
   }
 

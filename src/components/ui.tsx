@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Platform, Pressable, StyleSheet, Text, TextInput, TVFocusGuideView, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { inkOn } from '@/src/branding/color';
 import { TvFocusPressable } from '@/src/components/TvFocus';
@@ -17,17 +17,6 @@ import { stepperFocus, tvSetupMetrics, type StepperLinks } from '@/src/tv/setupL
 function navTag(nav: SetupDirections | null, key: keyof SetupDirections, fallback: TvFocusTag | ComponentRef<typeof Pressable> | null | undefined): TvFocusTag | null {
   if (nav) return nav[key];
   return typeof fallback === 'number' ? fallback : null;
-}
-
-/**
- * Sits on the control's bottom edge. tvOS only installs a nextFocus guide while
- * the control is focused, and that 1px strip loses to whatever lines up with
- * the middle of a wide control. This guide is in the layout, so Down from a
- * cap or a left stepper reaches the mapped control.
- */
-function DownGuide({ destination }: { destination: TvFocusTag | null }) {
-  if (Platform.isTV !== true || destination == null) return null;
-  return <TVFocusGuideView destinations={[destination]} style={styles.downGuide} collapsable={false} />;
 }
 
 export function BigButton({
@@ -235,8 +224,6 @@ export function NumberStepper({
   const focus = stepperFocus({ dec: decTag, inc: incTag }, outsideLeft, outsideRight);
   const decNav = useSetupControl(tv ? `${testID}-dec` : null, decTag);
   const incNav = useSetupControl(tv ? `${testID}-inc` : null, incTag);
-  const decDown = navTag(decNav, 'down', tv ? focusDown : null);
-  const incDown = navTag(incNav, 'down', tv ? focusDown : null);
   const [text, setText] = useState(String(value));
   const [tracked, setTracked] = useState(value);
   if (value !== tracked) {
@@ -278,33 +265,29 @@ export function NumberStepper({
           : null,
       ]}
     >
-      <View>
-        <TvFocusPressable
-          accent={accent}
-          scale={false}
-          accessibilityRole="button"
-          accessibilityLabel={`Decrease ${suffix}`}
-          testID={`${testID}-dec`}
-          hasTVPreferredFocus={tv && preferred ? true : undefined}
-          onHost={
-            tv
-              ? (node) => {
-                  onDecHost(node);
-                  onDecNode?.(node);
-                }
-              : undefined
-          }
-          focusLeft={navTag(decNav, 'left', tv ? focus.decLeft : null)}
-          focusRight={navTag(decNav, 'right', tv ? focus.decRight : null)}
-          focusDown={decDown}
-          focusUp={navTag(decNav, 'up', tv ? focusUp : null)}
-          onPress={() => commit(value - 1)}
-          style={({ pressed }) => stepFace(pressed)}
-        >
-          <Text style={[styles.stepGlyph, { color: accent, fontSize: size.glyph, lineHeight: size.glyph + 4 }]}>−</Text>
-        </TvFocusPressable>
-        <DownGuide destination={decDown} />
-      </View>
+      <TvFocusPressable
+        accent={accent}
+        accessibilityRole="button"
+        accessibilityLabel={`Decrease ${suffix}`}
+        testID={`${testID}-dec`}
+        hasTVPreferredFocus={tv && preferred ? true : undefined}
+        onHost={
+          tv
+            ? (node) => {
+                onDecHost(node);
+                onDecNode?.(node);
+              }
+            : undefined
+        }
+        focusLeft={navTag(decNav, 'left', tv ? focus.decLeft : null)}
+        focusRight={navTag(decNav, 'right', tv ? focus.decRight : null)}
+        focusDown={navTag(decNav, 'down', tv ? focusDown : null)}
+        focusUp={navTag(decNav, 'up', tv ? focusUp : null)}
+        onPress={() => commit(value - 1)}
+        style={({ pressed }) => stepFace(pressed)}
+      >
+        <Text style={[styles.stepGlyph, { color: accent, fontSize: size.glyph, lineHeight: size.glyph + 4 }]}>−</Text>
+      </TvFocusPressable>
       <View style={tv ? [styles.stepValueTv, { width: metrics?.valueSlot }] : styles.stepValue} focusable={tv ? false : undefined}>
         {tv ? (
           // number-pad is a phone keyboard. Reconciling that field during a TV focus move quits the app.
@@ -341,32 +324,28 @@ export function NumberStepper({
           </>
         )}
       </View>
-      <View>
-        <TvFocusPressable
-          accent={accent}
-          accessibilityRole="button"
-          accessibilityLabel={`Increase ${suffix}`}
-          testID={`${testID}-inc`}
-          onHost={
-            tv
-              ? (node) => {
-                  onIncHost(node);
-                  onIncNode?.(node);
-                }
-              : undefined
-          }
-          scale={false}
-          focusLeft={navTag(incNav, 'left', tv ? focus.incLeft : null)}
-          focusRight={navTag(incNav, 'right', tv ? focus.incRight : null)}
-          focusDown={incDown}
-          focusUp={navTag(incNav, 'up', tv ? focusUp : null)}
-          onPress={() => commit(value + 1)}
-          style={({ pressed }) => stepFace(pressed)}
-        >
-          <Text style={[styles.stepGlyph, { color: accent, fontSize: size.glyph, lineHeight: size.glyph + 4 }]}>+</Text>
-        </TvFocusPressable>
-        <DownGuide destination={incDown} />
-      </View>
+      <TvFocusPressable
+        accent={accent}
+        accessibilityRole="button"
+        accessibilityLabel={`Increase ${suffix}`}
+        testID={`${testID}-inc`}
+        onHost={
+          tv
+            ? (node) => {
+                onIncHost(node);
+                onIncNode?.(node);
+              }
+            : undefined
+        }
+        focusLeft={navTag(incNav, 'left', tv ? focus.incLeft : null)}
+        focusRight={navTag(incNav, 'right', tv ? focus.incRight : null)}
+        focusDown={navTag(incNav, 'down', tv ? focusDown : null)}
+        focusUp={navTag(incNav, 'up', tv ? focusUp : null)}
+        onPress={() => commit(value + 1)}
+        style={({ pressed }) => stepFace(pressed)}
+      >
+        <Text style={[styles.stepGlyph, { color: accent, fontSize: size.glyph, lineHeight: size.glyph + 4 }]}>+</Text>
+      </TvFocusPressable>
     </View>
   );
 }
@@ -685,11 +664,8 @@ export function Chip({
   const nav = useSetupControl(tv && testID ? testID : null, ownTag);
   const up = focusUp !== undefined ? focusUp : tv && bridge ? setup?.lastEntry ?? null : null;
   const down = focusDown !== undefined ? focusDown : tv && bridge ? setup?.bridgeDown ?? null : null;
-  const downTag = navTag(nav, 'down', down);
   return (
-    <View>
     <TvFocusPressable
-      scale={false}
       accent={color}
       accessibilityRole="button"
       accessibilityState={{ selected, disabled: focusable === false }}
@@ -701,7 +677,7 @@ export function Chip({
         else if (tv && bridge === 'entry') setup?.bindBridge(node);
       }}
       focusUp={navTag(nav, 'up', up)}
-      focusDown={downTag}
+      focusDown={navTag(nav, 'down', down)}
       focusLeft={navTag(nav, 'left', focusLeft)}
       focusRight={navTag(nav, 'right', focusRight)}
       focusable={focusable}
@@ -729,8 +705,6 @@ export function Chip({
         {selected ? `✓  ${label}` : label}
       </Text>
     </TvFocusPressable>
-    <DownGuide destination={downTag} />
-    </View>
   );
 }
 
@@ -813,13 +787,11 @@ export function TvToggle({
   const { width, height } = useWindowDimensions();
   const [ownTag, onOwnTag] = useTvFocusTag();
   const nav = useSetupControl(tv && testID ? testID : null, ownTag);
-  const down = navTag(nav, 'down', focusDown);
   const toggle = fitTvStyle(styles.tvToggle, width, height);
   const copy = fitTvStyle(styles.tvToggleCopy, width, height);
   const labelStyle = fitTvStyle(styles.fieldLabelTv, width, height);
   const valueStyle = fitTvStyle(styles.tvToggleValue, width, height);
   return (
-    <View>
     <TvFocusPressable
       accent={accent}
       dim={!disabled}
@@ -830,7 +802,7 @@ export function TvToggle({
       hasTVPreferredFocus={preferred ? true : undefined}
       scale={false}
       focusUp={navTag(nav, 'up', focusUp)}
-      focusDown={down}
+      focusDown={navTag(nav, 'down', focusDown)}
       focusLeft={navTag(nav, 'left', focusLeft)}
       focusRight={navTag(nav, 'right', focusRight)}
       onHost={(node) => {
@@ -856,13 +828,10 @@ export function TvToggle({
       </View>
       <Text style={[valueStyle, { color: value ? accent : chrome.muted }]}>{value ? 'On' : 'Off'}</Text>
     </TvFocusPressable>
-    <DownGuide destination={down} />
-    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  downGuide: { height: 2, alignSelf: 'stretch' },
   big: {
     minHeight: 64,
     borderRadius: 16,

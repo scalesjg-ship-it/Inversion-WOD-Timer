@@ -4,6 +4,7 @@ import { columnFor, conditioningSetupRows, countdownSetupRows, setupNavLinks } f
 
 describe('setup column alignment', () => {
   it('maps a longer row onto the row below', () => {
+    expect(columnFor(0, 1, 4)).toBe(1);
     expect(columnFor(0, 5, 4)).toBe(0);
     expect(columnFor(4, 5, 4)).toBe(3);
     expect(columnFor(2, 5, 4)).toBe(2);
@@ -35,7 +36,7 @@ describe('setup column alignment', () => {
     expect(links['lead-in-seconds-inc']?.down).toBe('save-preset');
     expect(links['save-preset']?.down).toBe('start-timer');
     expect(links['start-timer']?.up).toBe('save-preset');
-    expect(links['save-preset']?.up).toBe('lead-in-minutes-dec');
+    expect(links['save-preset']?.up).toBe('lead-in-minutes-inc');
     expect(links['amrap-8']?.up).toBe('amrap-8');
     expect(links['start-timer']?.down).toBe('start-timer');
   });

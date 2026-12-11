@@ -261,22 +261,6 @@ export function PresetShelf({
         <View style={styles.tvRow}>
           <Text style={[styles.fieldLabel, { fontSize: labelSize }]}>Presets</Text>
           {editor ? null : (
-            <TextButton
-              testID="save-preset"
-              label="Save preset"
-              color={accent}
-              tenFoot={false}
-              dense
-              onPress={openCreate}
-              onHost={(node) => {
-                setup?.bindPreset(node);
-                onAnchorHost(node);
-              }}
-              focusUp={shelfUp}
-              focusDown={shelfDown}
-            />
-          )}
-          {editor ? null : (
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -335,6 +319,23 @@ export function PresetShelf({
             />
           ) : null}
         </View>
+        {editor ? null : (
+          <TextButton
+            testID="save-preset"
+            label="Save preset"
+            color={accent}
+            tenFoot={false}
+            dense
+            fill
+            onPress={openCreate}
+            onHost={(node) => {
+              setup?.bindPreset(node);
+              onAnchorHost(node);
+            }}
+            focusUp={shelfUp}
+            focusDown={shelfDown}
+          />
+        )}
         {editor ? (
           <View style={styles.tvRow}>
             {editor.showInput ? (
@@ -578,6 +579,7 @@ function TextButton({
   accessibilityLabel,
   prominent = false,
   dense = false,
+  fill = false,
   focusUp = null,
   focusDown = null,
   onHost,
@@ -592,6 +594,8 @@ function TextButton({
   prominent?: boolean;
   /** Television shelf. A short focusable control so the setup still fits on one screen. */
   dense?: boolean;
+  /** Stretch across the setup form so Down from any stepper lands here. */
+  fill?: boolean;
   focusUp?: TvFocusTag | ComponentRef<typeof Pressable> | null;
   focusDown?: TvFocusTag | ComponentRef<typeof Pressable> | null;
   onHost?: (node: ComponentRef<typeof Pressable> | null) => void;
@@ -623,6 +627,7 @@ function TextButton({
         tenFoot && !dense && styles.textButtonTv,
         tv && !dense && styles.textButtonApple,
         dense && { minHeight: denseHeight, paddingHorizontal: Math.max(8, tvScaled(10, width, height)) },
+        fill && { alignSelf: 'stretch', width: '100%' },
         boxed && [styles.textButtonBoxedApple, { borderColor: color }],
         { opacity: pressed ? 0.72 : 1 },
       ]}

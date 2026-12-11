@@ -390,7 +390,7 @@ function SetupForm({
               />
             )}
           </View>
-          <View style={styles.tvShelf}>{shelf}</View>
+          <View style={[styles.tvShelf, { width: formWidth }]}>{shelf}</View>
           <View style={styles.footer}>
             <TvLinkedStart roomy testID="start-timer" label={startLabel} color={accent} onPress={() => onStart(config, runLabel)} />
           </View>
