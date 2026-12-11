@@ -241,6 +241,7 @@ function SetupForm({
       accent={accent}
       config={config}
       selectedId={selectedId}
+      wideSave={tv}
       onLoad={loadPreset}
       onStart={(preset) => onStart(preset.config, preset.name)}
       onClearSelection={() => {

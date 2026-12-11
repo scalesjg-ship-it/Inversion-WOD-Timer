@@ -146,15 +146,6 @@ function markDetailFocus(stamp: { current: number }) {
   stamp.current = Date.now();
 }
 
-/** The gym-name field ignores nextFocusLeft. Remember the category so a slip onto Look can be pulled back. */
-function noteDetailSlip(slip: { current: { index: number; at: number } | null }, index: number) {
-  slip.current = { index, at: Date.now() };
-}
-
-function slippedToOtherCategory(slip: { index: number; at: number } | null, index: number): boolean {
-  return slip != null && slip.index !== index && Date.now() - slip.at < 500;
-}
-
 function visualLines(groups: readonly SettingsRow[]): { key: string; ids: string[] }[] {
   const lines: { key: string; ids: string[] }[] = [];
   groups.forEach((group, groupIndex) => {
@@ -212,7 +203,6 @@ export function TvSettings({
   const placeRef = useRef<SettingsPlace>({ zone: 'sidebar', index: 0 });
   /** Last option that had focus. A text field's Left press moves focus before this event arrives. */
   const detailEdgeRef = useRef<SettingsPlace | null>(null);
-  const detailSlip = useRef<{ index: number; at: number } | null>(null);
   const lastBack = useRef(0);
   const pendingDown = useRef(new Set<string>());
   const detailFocusedAt = useRef(0);
@@ -385,21 +375,19 @@ export function TvSettings({
   }, [reportEntry]);
 
   const onSidebar = (index: number) => {
-    const slip = detailSlip.current;
-    if (slippedToOtherCategory(slip, index)) {
-      detailSlip.current = null;
-      const back = slip?.index ?? index;
-      const id = categories[back]?.testID;
+    const edge = detailEdgeRef.current;
+    // The gym-name field ignores nextFocusLeft, so Left lands on Look.
+    // Pull back to the category that was actually open.
+    if (edge?.zone === 'detail' && edge.index !== index) {
+      const id = categories[edge.index]?.testID;
       if (id) {
         requestTvFocus(hosts.current[id]);
-        placeRef.current = { zone: 'sidebar', index: back };
-        setSelected(back);
+        placeRef.current = { zone: 'sidebar', index: edge.index };
+        setSelected(edge.index);
         return;
       }
     }
-    detailSlip.current = null;
     placeRef.current = { zone: 'sidebar', index };
-    const edge = detailEdgeRef.current;
     if (edge?.zone === 'detail' && edge.index === index) detailEdgeRef.current = null;
     setSelected(index);
   };
@@ -589,10 +577,6 @@ export function TvSettings({
               optionLinks={optionLinks}
               bind={bind}
               onDetail={onDetail}
-              onNameBlur={() => {
-                const edge = detailEdgeRef.current;
-                if (edge?.zone === 'detail') noteDetailSlip(detailSlip, edge.index);
-              }}
               focusOption={(id) => {
                 requestTvFocus(hosts.current[id]);
               }}
@@ -633,7 +617,6 @@ function DetailBody({
   optionLinks,
   bind,
   onDetail,
-  onNameBlur,
   focusOption,
 }: {
   categoryId: SettingsCategoryId;
@@ -663,7 +646,6 @@ function DetailBody({
   };
   bind: (id: string, node: unknown) => void;
   onDetail: (id: string) => void;
-  onNameBlur: () => void;
   focusOption: (id: string) => void;
 }) {
   const heading = (label: string) => (
@@ -711,7 +693,6 @@ function DetailBody({
               onChangeText={setName}
               onHost={(node) => bind('brand-name', node)}
               onFocus={() => onDetail('brand-name')}
-              onBlur={onNameBlur}
               {...optionLinks('brand-name')}
               onEndEditing={() => {
                 const next = name.trim().slice(0, 48);

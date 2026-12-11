@@ -114,6 +114,7 @@ export default function CountdownScreen() {
       accent={accent}
       config={config}
       selectedId={selectedId}
+      wideSave={tv}
       onLoad={loadPreset}
       onStart={(preset) => start(preset.config, preset.name)}
       onClearSelection={() => {

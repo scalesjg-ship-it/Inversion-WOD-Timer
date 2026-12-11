@@ -33,6 +33,7 @@ export function PresetShelf({
   focusUp: focusUpOverride,
   focusDown: focusDownOverride,
   onAnchor,
+  wideSave = false,
 }: {
   mode: TimerMode;
   accent: string;
@@ -48,6 +49,8 @@ export function PresetShelf({
   focusDown?: TvFocusTag | null;
   /** TV only. Native tag of the shelf's first button, so the row above can point Down here. */
   onAnchor?: (tag: TvFocusTag | null) => void;
+  /** TV setup only. A full-width Save sits under every stepper so Down does not skip it. */
+  wideSave?: boolean;
 }) {
   const { width, height } = useWindowDimensions();
   const setup = useTvSetupFocus();
@@ -260,6 +263,22 @@ export function PresetShelf({
       <View style={styles.tvWrap} testID={`presets-${mode}`}>
         <View style={styles.tvRow}>
           <Text style={[styles.fieldLabel, { fontSize: labelSize }]}>Presets</Text>
+          {editor || wideSave ? null : (
+            <TextButton
+              testID="save-preset"
+              label="Save preset"
+              color={accent}
+              tenFoot={false}
+              dense
+              onPress={openCreate}
+              onHost={(node) => {
+                setup?.bindPreset(node);
+                onAnchorHost(node);
+              }}
+              focusUp={shelfUp}
+              focusDown={shelfDown}
+            />
+          )}
           {editor ? null : (
             <ScrollView
               horizontal
@@ -319,7 +338,7 @@ export function PresetShelf({
             />
           ) : null}
         </View>
-        {editor ? null : (
+        {editor || !wideSave ? null : (
           <TextButton
             testID="save-preset"
             label="Save preset"
