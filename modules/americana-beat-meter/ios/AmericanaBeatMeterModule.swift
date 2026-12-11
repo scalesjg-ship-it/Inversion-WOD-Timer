@@ -26,6 +26,14 @@ public class BeatMeterModule: Module {
   func level() -> Double {
     meter.level
   }
+
+  /// UI tests pass `-AmericanaBeatSim 120` to play a phone beat with no microphone.
+  @JS
+  func simBpm() -> Double {
+    let args = ProcessInfo.processInfo.arguments
+    guard let index = args.firstIndex(of: "-AmericanaBeatSim"), index + 1 < args.count else { return 0 }
+    return Double(args[index + 1]) ?? 0
+  }
 }
 
 private final class BeatMeter: @unchecked Sendable {

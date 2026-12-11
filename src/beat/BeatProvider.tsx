@@ -8,7 +8,7 @@ import { useOptionalPhoneSendBeat } from '@/src/remote/phone/PhoneRemoteProvider
 import { emitBeat, subscribeBeats } from './bus';
 import { frameForPaint, IDLE_ANCHOR, projectBeat, reduceBeat, BEAT_FRAME_MS, type BeatAnchor, type BeatProjection, type BeatTick } from './clock';
 import { createOnsetDetector } from './detect';
-import { beginMeter, describeMeter, stopMeter, subscribeLevels, type MeterReading } from './meter';
+import { beginMeter, describeMeter, readSimBpm, stopMeter, subscribeLevels, type MeterReading } from './meter';
 import { beatListenPlan, type BeatListenPlan, type BeatPlatform } from './source';
 import { tempoFromTaps } from './tempo';
 import { clampBpm, clampSensitivity, isBeatRingStyle, stepBpm, stepSensitivity, type BeatRingStyle } from './types';
@@ -129,6 +129,15 @@ export function BeatProvider({ children }: { children: ReactNode }) {
     tick();
     return () => clearInterval(timer);
   }, [enabled, savedBpm]);
+
+  useEffect(() => {
+    const bpm = Math.round(readSimBpm());
+    if (bpm < 40 || bpm > 220) return undefined;
+    // UI tests pass -AmericanaBeatSim. The ticks are the same remote beats a paired phone sends.
+    const period = Math.max(250, Math.round(60000 / bpm));
+    const timer = setInterval(() => emitBeat({ origin: 'remote', t: Date.now(), bpm }), period);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (!enabled || !plan.listen) return undefined;

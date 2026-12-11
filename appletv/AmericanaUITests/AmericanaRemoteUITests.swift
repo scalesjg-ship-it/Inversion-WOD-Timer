@@ -127,6 +127,10 @@ final class AmericanaRemoteUITests: XCTestCase {
   /// Right from Display used to land on Beat ring and jump back. Every Settings
   /// row has to stay focused, and the preview has to change phase.
   func testSettingsFocusStaysAndBeatMoves() {
+    app.terminate()
+    app.launchArguments += ["-AmericanaBeatSim", "120"]
+    app.launch()
+    XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "App did not stay in the foreground")
     step("open Settings") { openTab("tab-settings", screen: "screen-settings", direction: .right) }
     step("Brand stays focused") { enterAndStay("settings-category-brand", "brand-name") }
     step("Look stays focused") { enterAndStay("settings-category-look", "template-inversion-classic") }
@@ -135,7 +139,8 @@ final class AmericanaRemoteUITests: XCTestCase {
     step("Pulse ring stays focused") { moveAndStay(.down, "beat-style-pulse") }
     step("Equalizer stays focused") { moveAndStay(.right, "beat-style-equalizer") }
     step("Select Equalizer and focus stays") { selectStays("beat-style-equalizer") }
-    step("Beat preview moves") { previewMoves() }
+    step("Select each beat control") { selectEachBeatControl() }
+    step("Beat preview follows the simulated phone") { previewMoves() }
     step("Colors stays focused") { enterAndStay("settings-category-colors", "palette-classic") }
     step("Logo stays focused") { enterAndStay("settings-category-logo", "logo-entry") }
     step("Sound stays focused") { enterAndStay("settings-category-sound", "voice-countdown") }
@@ -1389,12 +1394,15 @@ final class AmericanaRemoteUITests: XCTestCase {
     XCTAssertTrue(focused("start-timer"), "Start was not focused. \(snapshot())")
     press(.select, settle: 0.8)
     XCTAssertTrue(any("timer-face").waitForExistence(timeout: 12), "AMRAP did not start. \(snapshot())")
-    let face = faceLabel()
-    XCTAssertTrue(face.localizedCaseInsensitiveContains("Get ready") || face.localizedCaseInsensitiveContains("ready"), "Get ready did not run. face=\(face)")
-    Thread.sleep(forTimeInterval: 1.2)
-    XCTAssertTrue(any("timer-face").exists, "The countdown left the timer. \(snapshot())")
+    let ready = waitFace(containing: "Get ready", timeout: 8)
+    XCTAssertTrue(ready, "Get ready did not run. face=\(faceLabel()) \(snapshot())")
+    let work = waitFace(containing: "AMRAP", timeout: 20)
+    XCTAssertTrue(work, "AMRAP did not leave Get ready. face=\(faceLabel()) \(snapshot())")
+    press(.up, settle: 0.5)
+    let counted = waitRoundReadout(timeout: 4) { $0.contains("R1") || $0.contains("Round 2") }
+    XCTAssertTrue(counted, "Up did not count an AMRAP round. readout=\(roundReadout()) \(snapshot())")
     XCTAssertEqual(app.state, .runningForeground, "The countdown left the app")
-    return "face=\(faceLabel())"
+    return "face=\(faceLabel()) rounds=\(roundReadout())"
   }
 
   private func walkIntervals() -> String {
@@ -1452,6 +1460,27 @@ final class AmericanaRemoteUITests: XCTestCase {
     return focusedIdentifier()
   }
 
+  private func selectEachBeatControl() -> String {
+    // Starts on Equalizer. Each press is one D-pad move, then Select, and focus has to stay.
+    let path: [(XCUIRemote.Button, String)] = [
+      (.left, "beat-style-pulse"),
+      (.right, "beat-style-equalizer"),
+      (.right, "beat-style-glow"),
+      (.down, "beat-sensitivity-up"),
+      (.left, "beat-sensitivity-down"),
+      (.down, "beat-bpm-down"),
+      (.right, "beat-tap"),
+      (.right, "beat-bpm-up"),
+    ]
+    for (direction, id) in path {
+      press(direction, settle: 0.45)
+      XCTAssertTrue(focused(id), "D-pad did not land on \(id). \(snapshot())")
+      press(.select, settle: 0.35)
+      XCTAssertTrue(focused(id), "Select left \(id). \(snapshot())")
+    }
+    return focusedIdentifier()
+  }
+
   private func previewMoves() -> String {
     let preview = any("beat-preview")
     XCTAssertTrue(preview.waitForExistence(timeout: 4), "Beat preview missing. \(snapshot())")
@@ -1466,8 +1495,10 @@ final class AmericanaRemoteUITests: XCTestCase {
       }
     }
     XCTAssertTrue(changed, "Beat preview stayed on \(first). label=\(preview.label)")
-    XCTAssertTrue(focused("beat-style-equalizer"), "The moving preview stole focus. \(snapshot())")
-    return "from=\(first) to=\(preview.label)"
+    let status = any("beat-status").label
+    XCTAssertTrue(status.contains("Following a paired phone"), "Simulated phone beat did not drive the ring. status=\(status) \(snapshot())")
+    XCTAssertTrue(focused("beat-bpm-up"), "The moving preview stole focus. \(snapshot())")
+    return "from=\(first) to=\(preview.label) status=\(status)"
   }
 
   private func press(_ button: XCUIRemote.Button, settle: TimeInterval) {

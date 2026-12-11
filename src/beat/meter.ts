@@ -14,6 +14,8 @@ interface NativeMeter {
   begin: (ask: boolean) => Promise<string> | string;
   stop: () => void;
   level: () => number;
+  /** UI tests. 0 when the launch argument is absent. */
+  simBpm?: () => number;
 }
 
 const IDLE: MeterReading = { listening: false, permission: 'unknown', detail: 'idle' };
@@ -58,6 +60,15 @@ function loadNative(): NativeMeter | null {
     native = null;
   }
   return native;
+}
+
+export function readSimBpm(): number {
+  try {
+    const value = loadNative()?.simBpm?.() ?? 0;
+    return Number.isFinite(value) ? value : 0;
+  } catch {
+    return 0;
+  }
 }
 
 function publish(level: number) {
