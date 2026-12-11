@@ -376,16 +376,22 @@ export function TvSettings({
 
   const onSidebar = (index: number) => {
     const edge = detailEdgeRef.current;
-    // The gym-name field ignores nextFocusLeft, so Left lands on Look.
-    // Pull back to the category that was actually open.
-    if (edge?.zone === 'detail' && edge.index !== index) {
+    // Only the gym-name field ignores nextFocusLeft. One correction, then
+    // the sidebar can move. Holding the correction traps Down on Look.
+    if (edge?.zone === 'detail' && edge.id === 'brand-name' && edge.index !== index) {
+      detailEdgeRef.current = null;
       const id = categories[edge.index]?.testID;
-      if (id) {
-        requestTvFocus(hosts.current[id]);
-        placeRef.current = { zone: 'sidebar', index: edge.index };
-        setSelected(edge.index);
-        return;
-      }
+      const pull = () => {
+        if (id) requestTvFocus(hosts.current[id]);
+      };
+      pull();
+      requestAnimationFrame(() => {
+        pull();
+        requestAnimationFrame(pull);
+      });
+      placeRef.current = { zone: 'sidebar', index: edge.index };
+      setSelected(edge.index);
+      return;
     }
     placeRef.current = { zone: 'sidebar', index };
     if (edge?.zone === 'detail' && edge.index === index) detailEdgeRef.current = null;

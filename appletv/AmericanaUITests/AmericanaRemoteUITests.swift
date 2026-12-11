@@ -1354,7 +1354,23 @@ final class AmericanaRemoteUITests: XCTestCase {
     for _ in 0..<4 where !any("screen-wod").exists && !any(id).exists {
       press(.left, settle: 0.45)
     }
-    XCTAssertTrue(nudge(id, directions: [.down, .left, .right, .up], limit: 12), "Could not focus \(id). \(snapshot())")
+    // Up from the mode grid returns to the tab bar, and Right from there opens
+    // Settings. Look's color templates are Default / High-contrast, not WOD modes.
+    var found = focused(id)
+    if !found && any(id).exists {
+      let directions: [XCUIRemote.Button] = [.down, .right, .left]
+      for _ in 0..<8 where !found {
+        for direction in directions {
+          if any("screen-settings").exists { break }
+          press(direction, settle: 0.4)
+          if focused(id) {
+            found = true
+            break
+          }
+        }
+      }
+    }
+    XCTAssertTrue(found, "Could not focus \(id). \(snapshot())")
     press(.select, settle: 0.9)
     XCTAssertTrue(any(screen).waitForExistence(timeout: 12), "\(screen) did not open from \(id). \(snapshot())")
   }
