@@ -128,7 +128,7 @@ final class AmericanaRemoteUITests: XCTestCase {
   /// row has to stay focused, and the preview has to change phase.
   func testSettingsFocusStaysAndBeatMoves() {
     app.terminate()
-    app.launchArguments += ["-AmericanaBeatSim", "120"]
+    app.launchArguments += ["-PhoneBeatSim", "120"]
     app.launch()
     XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "App did not stay in the foreground")
     step("open Settings") { openTab("tab-settings", screen: "screen-settings", direction: .right) }

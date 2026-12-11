@@ -133,7 +133,7 @@ export function BeatProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const bpm = Math.round(readSimBpm());
     if (bpm < 40 || bpm > 220) return undefined;
-    // UI tests pass -AmericanaBeatSim. The ticks are the same remote beats a paired phone sends.
+    // UI tests pass -PhoneBeatSim. The ticks are the same remote beats a paired phone sends.
     const period = Math.max(250, Math.round(60000 / bpm));
     const timer = setInterval(() => emitBeat({ origin: 'remote', t: Date.now(), bpm }), period);
     return () => clearInterval(timer);

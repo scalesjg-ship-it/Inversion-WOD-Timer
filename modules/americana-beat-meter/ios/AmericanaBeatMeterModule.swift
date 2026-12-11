@@ -27,11 +27,11 @@ public class BeatMeterModule: Module {
     meter.level
   }
 
-  /// UI tests pass `-AmericanaBeatSim 120` to play a phone beat with no microphone.
+  /// UI tests pass `-PhoneBeatSim 120` to play a phone beat with no microphone.
   @JS
   func simBpm() -> Double {
     let args = ProcessInfo.processInfo.arguments
-    guard let index = args.firstIndex(of: "-AmericanaBeatSim"), index + 1 < args.count else { return 0 }
+    guard let index = args.firstIndex(of: "-PhoneBeatSim"), index + 1 < args.count else { return 0 }
     return Double(args[index + 1]) ?? 0
   }
 }

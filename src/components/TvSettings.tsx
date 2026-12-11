@@ -141,6 +141,11 @@ function takeBack(lastBack: { current: number }): boolean {
   return true;
 }
 
+/** Focus landing records its time outside render. A Left in the next 700ms is the guide attaching, not a press. */
+function markDetailFocus(stamp: { current: number }) {
+  stamp.current = Date.now();
+}
+
 function visualLines(groups: readonly SettingsRow[]): { key: string; ids: string[] }[] {
   const lines: { key: string; ids: string[] }[] = [];
   groups.forEach((group, groupIndex) => {
@@ -380,7 +385,7 @@ export function TvSettings({
     const place: SettingsPlace = { zone: 'detail', index: selected, id };
     placeRef.current = place;
     detailEdgeRef.current = place;
-    detailFocusedAt.current = Date.now();
+    markDetailFocus(detailFocusedAt);
     reveal(id);
   };
 
