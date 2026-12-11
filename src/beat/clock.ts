@@ -53,6 +53,15 @@ export interface BeatProjection {
   energy: number;
 }
 
+/** A phone beat time that is already on this TV's clock, or this TV's own time when the stamp cannot be. */
+export function beatOnReceiverClock(at: number, now: number, holdMs = BEAT_HOLD_MS): number {
+  if (!Number.isFinite(at) || at <= 0 || !Number.isFinite(now)) return now;
+  // A phone clock ahead of the TV would keep the beat in the future, and the ring would never move.
+  if (at > now + 250) return now;
+  if (now - at > holdMs) return now;
+  return Math.round(at);
+}
+
 export const IDLE_ANCHOR: BeatAnchor = {
   micAt: 0,
   micBpm: 0,

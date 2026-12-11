@@ -118,9 +118,9 @@ function beatBlock(platform: HelpPlatform): HelpBlock {
   const where = platform === 'phone' ? 'On the Brand tab, Beat ring' : 'On the Settings tab, open Display. Beat ring';
   const listen =
     platform === 'appletv'
-      ? 'Apple TV listens through a Continuity Microphone on a nearby iPhone or iPad, or a paired Bluetooth headset. It has no microphone of its own.'
+      ? 'Apple TV has no microphone, and apps cannot use the Siri Remote mic. Pair your phone and turn Beat ring on there to drive this ring. A Continuity Microphone or a paired Bluetooth mic can also be used.'
       : platform === 'androidtv'
-        ? 'Fire TV and Android TV do not listen. A paired phone with Beat ring on sends the beat, or use Tap tempo.'
+        ? 'Fire TV and Android TV cannot hear the room. Pair a phone and turn Beat ring on there, or use Tap tempo.'
         : 'The phone uses its microphone only after you turn Beat ring on. Audio is not recorded. A paired phone sends the beat time to the TV.';
   return {
     id: 'help-beat',

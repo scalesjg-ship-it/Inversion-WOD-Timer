@@ -14,7 +14,7 @@ describe('beat ring touch and paint rate', () => {
   it('lets taps pass through every ring overlay', () => {
     const ring = source('src/components/BeatRingView.tsx');
     const views = ring.match(/<View\b[^>]*>/g) ?? [];
-    expect(views.length).toBe(3);
+    expect(views.length).toBe(4);
     for (const view of views) {
       expect(view).toContain('pointerEvents="none"');
     }

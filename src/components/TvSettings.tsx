@@ -335,7 +335,10 @@ export function TvSettings({
     if (!decision.accept) return;
     if (type === 'left') {
       const edge = detailEdgeRef.current;
-      if (!edge || edge.zone !== 'detail') return;
+      // Only the gym-name field ignores nextFocusLeft. Other rows, including Beat ring,
+      // already point Left at the sidebar. Pulling focus here bounced Display back
+      // onto itself as soon as the ring was reached.
+      if (!edge || edge.zone !== 'detail' || edge.id !== 'brand-name') return;
       const neighbor = settingsNeighbor(edge, 'left', categoryRows);
       if (neighbor.zone !== 'sidebar') return;
       // The text field's inner view ignores nextFocusLeft, so the focus
@@ -439,6 +442,11 @@ export function TvSettings({
             const remoteEntry = item.id === 'remote' && !plain
               ? [tags['phone-pair'], tags['watch-action']].filter((tag): tag is TvFocusTag => tag != null)
               : [];
+            // Beat ring is a full-width row beside Display. A guide, not only the
+            // 1px nextFocusRight link, is what keeps Right from snapping back.
+            const displayEntry = item.id === 'display' && !plain
+              ? [tags['beat-ring']].filter((tag): tag is TvFocusTag => tag != null)
+              : [];
             const rowStyle = {
               minHeight: metrics.row,
               justifyContent: 'center' as const,
@@ -447,7 +455,7 @@ export function TvSettings({
               backgroundColor: open ? chrome.surfaceRaised : 'transparent',
             };
             return (
-              <View key={item.id} style={remoteEntry.length > 0 ? styles.remoteRow : undefined}>
+              <View key={item.id} style={remoteEntry.length > 0 || displayEntry.length > 0 ? styles.remoteRow : undefined}>
               <TvFocusPressable
                 testID={item.testID}
                 accessibilityRole="button"
@@ -460,7 +468,7 @@ export function TvSettings({
                 onPress={() => focusDetail(index)}
                 {...linksFor(place, selfId)}
                 {...(remoteEntry.length > 0 ? { focusRight: null } : {})}
-                style={remoteEntry.length > 0 ? [rowStyle, styles.remoteButton] : rowStyle}
+                style={remoteEntry.length > 0 || displayEntry.length > 0 ? [rowStyle, styles.remoteButton] : rowStyle}
               >
                 <View style={styles.sideRow}>
                   <View style={[styles.mark, { backgroundColor: open ? accent : 'transparent' }]} />
@@ -480,6 +488,9 @@ export function TvSettings({
               </TvFocusPressable>
               {remoteEntry.length > 0 ? (
                 <Guide destinations={remoteEntry} style={styles.remoteEntry} collapsable={false} />
+              ) : null}
+              {displayEntry.length > 0 ? (
+                <Guide destinations={displayEntry} style={styles.remoteEntry} collapsable={false} />
               ) : null}
               </View>
             );
@@ -1043,6 +1054,7 @@ function SettingChoice({
       accessibilityRole="button"
       accessibilityState={{ selected }}
       accent={accent}
+      scale={false}
       onHost={(node) => onBind(id, node)}
       onPress={onPress}
       onFocus={onFocus}

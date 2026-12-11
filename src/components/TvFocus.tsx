@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
+  findNodeHandle,
   Platform,
   Pressable,
   TextInput,
@@ -11,6 +12,7 @@ import {
 } from 'react-native';
 
 import { type TvFocusTag } from '@/src/components/TvTabFocus';
+import { useSetupControl } from '@/src/components/TvSetupFocus';
 import { focusChrome, TV_FOCUS_BORDER, TV_FOCUS_RING, type FocusOptions } from '@/src/tv/controls';
 import { tvScaled } from '@/src/tv/layout';
 import { tvParallaxProps } from '@/src/tv/pressable';
@@ -131,12 +133,24 @@ export function TvTextField({
   const tv = Platform.isTV === true;
   const { width, height } = useWindowDimensions();
   const [focused, setFocused] = useState(false);
+  const [tag, setTag] = useState<TvFocusTag | null>(null);
+  const nav = useSetupControl(tv && typeof rest.testID === 'string' ? rest.testID : null, tag);
   const onHostRef = useRef(onHost);
   useEffect(() => {
     onHostRef.current = onHost;
   }, [onHost]);
   const setHost = useCallback((node: ComponentRef<typeof TextInput> | null) => {
     onHostRef.current?.(node);
+    if (!node) {
+      setTag(null);
+      return;
+    }
+    try {
+      const next = findNodeHandle(node);
+      setTag(typeof next === 'number' ? next : null);
+    } catch {
+      setTag(null);
+    }
   }, []);
   const linked =
     tv && (focusUp != null || focusDown != null || focusLeft != null || focusRight != null || onHost != null);
@@ -144,10 +158,10 @@ export function TvTextField({
     <TextInput
       {...rest}
       {...(linked ? { focusable: true as const } : {})}
-      {...(tv && focusUp != null ? { nextFocusUp: focusUp } : {})}
-      {...(tv && focusDown != null ? { nextFocusDown: focusDown } : {})}
-      {...(tv && focusLeft != null ? { nextFocusLeft: focusLeft } : {})}
-      {...(tv && focusRight != null ? { nextFocusRight: focusRight } : {})}
+      {...(tv && (nav?.up ?? focusUp) != null ? { nextFocusUp: (nav ? nav.up : focusUp) as number } : {})}
+      {...(tv && (nav?.down ?? focusDown) != null ? { nextFocusDown: (nav ? nav.down : focusDown) as number } : {})}
+      {...(tv && (nav?.left ?? focusLeft) != null ? { nextFocusLeft: (nav ? nav.left : focusLeft) as number } : {})}
+      {...(tv && (nav?.right ?? focusRight) != null ? { nextFocusRight: (nav ? nav.right : focusRight) as number } : {})}
       ref={setHost}
       onFocus={(event) => {
         if (tv) setFocused(true);

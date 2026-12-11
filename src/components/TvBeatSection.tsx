@@ -84,7 +84,7 @@ export function TvBeatSection({
       >
         <TvToggle
           label="Beat ring"
-          help={BEAT_RING_HELP}
+          help={beat.plan.kind === 'device-mic' ? BEAT_RING_HELP : 'Connect your phone and turn Beat ring on there.'}
           value={preferences.beatRing}
           onValueChange={(on) => void beat.setEnabled(on)}
           testID="beat-ring"
@@ -94,7 +94,7 @@ export function TvBeatSection({
           {...optionLinks('beat-ring')}
         />
       </View>
-      <Text testID="beat-status" style={{ color: chrome.muted, fontSize: metricsBody, lineHeight: metricsBody + 6 }}>
+      <Text testID="beat-status" accessible={false} style={{ color: chrome.muted, fontSize: metricsBody, lineHeight: metricsBody + 6 }}>
         {status}
       </Text>
       <Text style={{ color: chrome.text, fontFamily: 'OswaldMedium', fontSize: metricsBody }}>Style</Text>
@@ -182,7 +182,7 @@ export function TvBeatSection({
         })}
       </View>
       <View
-        testID="beat-preview"
+        testID="beat-ring-frame"
         style={{
           minHeight: 180,
           borderRadius: 18,

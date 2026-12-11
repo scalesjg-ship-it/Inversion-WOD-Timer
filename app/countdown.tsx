@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -15,6 +15,7 @@ import { chrome } from '@/src/theme/chrome';
 import { readableColumn } from '@/src/theme/layout';
 import { TV_BODY_FONT, TV_SAFE_HORIZONTAL, tvSafeBox } from '@/src/tv/layout';
 import { tvSetupFrame, tvSetupMetrics, tvSetupScaled } from '@/src/tv/setupLayout';
+import { countdownSetupRows } from '@/src/tv/setupNav';
 import { showsOnScreenBack } from '@/src/tv/timerTransport';
 import {
   WARNING_MARK_CHOICES,
@@ -102,6 +103,11 @@ export default function CountdownScreen() {
     router.push('/timer');
   };
 
+  const formRows = useMemo(
+    () => countdownSetupRows([...WARNING_MARK_CHOICES.map((choice) => `mark-${choice.id}`), 'mark-final']),
+    [],
+  );
+
   const shelf = (
     <PresetShelf
       mode="countdown"
@@ -124,10 +130,10 @@ export default function CountdownScreen() {
     const formWidth = frame.durationWidth;
     const appleTv = !showsOnScreenBack(true, Platform.OS);
     return (
-      <TvSetupFocus>
+      <TvSetupFocus rows={formRows} startId="start-countdown">
       <View style={[styles.safe, { paddingHorizontal: frame.horizontal, paddingTop: frame.vertical }]} testID="screen-countdown">
         <View style={[styles.header, appleTv && styles.headerApple]}>
-          <HeaderBack testID="countdown-back" onPress={() => router.back()} color={accent} />
+          <HeaderBack testID="setup-back" onPress={() => router.back()} color={accent} />
           <ProductMark variant="kicker" color={chrome.text} />
         </View>
         <View style={[styles.tvBody, { paddingBottom: frame.vertical, gap: metrics.rowGap }]}>

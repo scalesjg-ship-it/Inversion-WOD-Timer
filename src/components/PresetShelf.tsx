@@ -1,9 +1,9 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Alert, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View, type Pressable } from 'react-native';
 
 import { TvFocusPressable, TvTextField } from '@/src/components/TvFocus';
-import { useTvSetupFocus } from '@/src/components/TvSetupFocus';
+import { useSetupControl, useTvSetupFocus } from '@/src/components/TvSetupFocus';
 import type { TvFocusTag } from '@/src/components/TvTabFocus';
 import { chrome } from '@/src/theme/chrome';
 import { isTenFootLayout, tvScaled } from '@/src/tv/layout';
@@ -224,6 +224,30 @@ export function PresetShelf({
     setConfirmDeleteId(presets[0].id);
     onLoad(presets[0]);
   }, [onLoad, presets]);
+
+  const shelfIds = useMemo(() => {
+    if (editor) {
+      const editing: string[] = [];
+      if (editor.showInput) editing.push('preset-name');
+      else editing.push('preset-edit-name');
+      if (editor.confirmOverwrite) editing.push('preset-overwrite');
+      editing.push('preset-name-cancel');
+      if (!editor.confirmOverwrite) editing.push('preset-name-confirm');
+      return editing;
+    }
+    const ids = ['save-preset', ...presets.map((preset) => `preset-${preset.id}`)];
+    const pending = presets.find((preset) => preset.id === confirmDeleteId);
+    if (selected && pending?.id === selected.id) ids.push('preset-delete-confirm');
+    else if (selected) ids.push('update-preset', `preset-rename-${selected.id}`, `preset-delete-${selected.id}`);
+    return ids;
+  }, [confirmDeleteId, editor, presets, selected]);
+  const setShelfIds = setup?.setShelfIds;
+  const shelfKey = shelfIds.join('|');
+  useEffect(() => {
+    if (!setShelfIds) return undefined;
+    setShelfIds(shelfKey.length > 0 ? shelfKey.split('|') : ['save-preset']);
+    return undefined;
+  }, [setShelfIds, shelfKey]);
 
   if (tv) {
     const rowHeight = Math.max(36, tvScaled(44, width, height));
@@ -574,6 +598,8 @@ function TextButton({
 }) {
   const tv = Platform.isTV === true;
   const { width, height } = useWindowDimensions();
+  const [tag, onTag] = useTvFocusTag();
+  const nav = useSetupControl(tv && testID ? testID : null, tag);
   const boxed = tv && prominent && !dense;
   const denseHeight = Math.max(36, tvSetupScaled(44, width, height));
   const denseFont = Math.max(15, tvSetupScaled(20, width, height));
@@ -584,9 +610,14 @@ function TextButton({
       accessibilityLabel={accessibilityLabel ?? label}
       testID={testID}
       onPress={onPress}
-      onHost={onHost}
-      focusUp={focusUp}
-      focusDown={focusDown}
+      onHost={(node) => {
+        onTag(node);
+        onHost?.(node);
+      }}
+      focusUp={nav ? nav.up : focusUp}
+      focusDown={nav ? nav.down : focusDown}
+      focusLeft={nav ? nav.left : null}
+      focusRight={nav ? nav.right : null}
       style={({ pressed }) => [
         styles.textButton,
         tenFoot && !dense && styles.textButtonTv,

@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, Switch, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -15,6 +15,7 @@ import { chrome } from '@/src/theme/chrome';
 import { readableColumn } from '@/src/theme/layout';
 import { TV_BODY_FONT, TV_SAFE_HORIZONTAL, tvSafeBox } from '@/src/tv/layout';
 import { tvSetupFrame, tvSetupMetrics, tvSetupScaled } from '@/src/tv/setupLayout';
+import { conditioningSetupRows } from '@/src/tv/setupNav';
 import { showsOnScreenBack } from '@/src/tv/timerTransport';
 import { normalizeConfig } from '@/src/timer/engine';
 import { modeTitle } from '@/src/timer/labels';
@@ -174,6 +175,17 @@ function SetupForm({
   }, [loadPreset, mode, presetId]);
 
   const capActive = capOn || capRequired;
+  const editing = partEdit != null;
+  const formRows = useMemo(() => {
+    if (mode === 'countdown' || mode === 'multi') return [];
+    return conditioningSetupRows({
+      mode,
+      partEdit: editing,
+      capVisible: mode === 'forTime' && capActive,
+      capSwitch: mode === 'forTime' && !capRequired,
+      intervalPresetIds: INTERVAL_PRESETS.map((preset) => `interval-preset-${preset.id}`),
+    });
+  }, [capActive, capRequired, editing, mode]);
   const config = normalizeConfig({
     mode,
     leadInSeconds,
@@ -245,10 +257,10 @@ function SetupForm({
     const formWidth = frame.formWidth;
     const appleTv = !showsOnScreenBack(true, Platform.OS);
     return (
-      <TvSetupFocus>
+      <TvSetupFocus rows={formRows}>
       <View style={[styles.safe, { paddingHorizontal: frame.horizontal, paddingTop: frame.vertical }]}>
         <View style={[styles.header, appleTv && styles.headerApple]}>
-          <HeaderBack onPress={() => router.back()} color={accent} />
+          <HeaderBack testID="setup-back" onPress={() => router.back()} color={accent} />
           <ProductMark variant="kicker" color={chrome.text} />
         </View>
         <View style={[styles.tvBody, { paddingBottom: frame.vertical, gap: metrics.rowGap }]}>

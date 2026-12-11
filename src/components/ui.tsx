@@ -4,7 +4,7 @@ import { Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, 
 import { inkOn } from '@/src/branding/color';
 import { TvFocusPressable } from '@/src/components/TvFocus';
 import type { TvFocusTag } from '@/src/components/TvTabFocus';
-import { useTvSetupFocus } from '@/src/components/TvSetupFocus';
+import { useSetupControl, useTvSetupFocus, type SetupDirections } from '@/src/components/TvSetupFocus';
 import { useTvFocusTag } from '@/src/tv/useTvFocusTag';
 import { chrome } from '@/src/theme/chrome';
 import { stepperControlSize, tvSetupScale } from '@/src/tv/controls';
@@ -12,6 +12,12 @@ import { fitTvStyle, scaleTvStyle, tvScale } from '@/src/tv/layout';
 import type { TvTransportButtonMetrics } from '@/src/tv/timerFrame';
 import { showsOnScreenBack } from '@/src/tv/timerTransport';
 import { stepperFocus, tvSetupMetrics, type StepperLinks } from '@/src/tv/setupLayout';
+
+/** The setup map wins. A legacy destination is used only when it is already a native tag. */
+function navTag(nav: SetupDirections | null, key: keyof SetupDirections, fallback: TvFocusTag | ComponentRef<typeof Pressable> | null | undefined): TvFocusTag | null {
+  if (nav) return nav[key];
+  return typeof fallback === 'number' ? fallback : null;
+}
 
 export function BigButton({
   label,
@@ -138,6 +144,8 @@ export function TvLinkedStart({
   roomy?: boolean;
 }) {
   const setup = useTvSetupFocus();
+  const [tag, onTag] = useTvFocusTag();
+  const nav = useSetupControl(testID ?? null, tag);
   return (
     <BigButton
       label={label}
@@ -146,8 +154,14 @@ export function TvLinkedStart({
       testID={testID}
       roomy={roomy}
       fill
-      onHost={setup?.bindStart}
-      focusUp={setup?.exitHosts[0] ?? setup?.lastEntry ?? null}
+      onHost={(node) => {
+        onTag(node);
+        setup?.bindStart(node);
+      }}
+      focusUp={navTag(nav, 'up', setup?.lastEntry ?? null)}
+      focusDown={navTag(nav, 'down', null)}
+      focusLeft={navTag(nav, 'left', null)}
+      focusRight={navTag(nav, 'right', null)}
     />
   );
 }
@@ -208,6 +222,8 @@ export function NumberStepper({
     onLinksRef.current?.({ dec: decTag, inc: incTag });
   }, [onLinks, decTag, incTag]);
   const focus = stepperFocus({ dec: decTag, inc: incTag }, outsideLeft, outsideRight);
+  const decNav = useSetupControl(tv ? `${testID}-dec` : null, decTag);
+  const incNav = useSetupControl(tv ? `${testID}-inc` : null, incTag);
   const [text, setText] = useState(String(value));
   const [tracked, setTracked] = useState(value);
   if (value !== tracked) {
@@ -263,10 +279,10 @@ export function NumberStepper({
               }
             : undefined
         }
-        focusLeft={tv ? focus.decLeft : null}
-        focusRight={tv ? focus.decRight : null}
-        focusDown={tv ? focusDown : null}
-        focusUp={tv ? focusUp : null}
+        focusLeft={navTag(decNav, 'left', tv ? focus.decLeft : null)}
+        focusRight={navTag(decNav, 'right', tv ? focus.decRight : null)}
+        focusDown={navTag(decNav, 'down', tv ? focusDown : null)}
+        focusUp={navTag(decNav, 'up', tv ? focusUp : null)}
         onPress={() => commit(value - 1)}
         style={({ pressed }) => stepFace(pressed)}
       >
@@ -321,10 +337,10 @@ export function NumberStepper({
               }
             : undefined
         }
-        focusLeft={tv ? focus.incLeft : null}
-        focusRight={tv ? focus.incRight : null}
-        focusDown={tv ? focusDown : null}
-        focusUp={tv ? focusUp : null}
+        focusLeft={navTag(incNav, 'left', tv ? focus.incLeft : null)}
+        focusRight={navTag(incNav, 'right', tv ? focus.incRight : null)}
+        focusDown={navTag(incNav, 'down', tv ? focusDown : null)}
+        focusUp={navTag(incNav, 'up', tv ? focusUp : null)}
         onPress={() => commit(value + 1)}
         style={({ pressed }) => stepFace(pressed)}
       >
@@ -644,6 +660,8 @@ export function Chip({
   const { width, height } = useWindowDimensions();
   const scale = tv ? tvScale(width, height) : 1;
   const grown = tvSetupScale(height);
+  const [ownTag, onOwnTag] = useTvFocusTag();
+  const nav = useSetupControl(tv && testID ? testID : null, ownTag);
   const up = focusUp !== undefined ? focusUp : tv && bridge ? setup?.lastEntry ?? null : null;
   const down = focusDown !== undefined ? focusDown : tv && bridge ? setup?.bridgeDown ?? null : null;
   return (
@@ -653,11 +671,15 @@ export function Chip({
       accessibilityState={{ selected, disabled: focusable === false }}
       testID={testID}
       hasTVPreferredFocus={tv && preferred ? true : undefined}
-      onHost={onHost ?? (tv && bridge === 'entry' ? setup?.bindBridge : undefined)}
-      focusUp={up}
-      focusDown={down}
-      focusLeft={focusLeft}
-      focusRight={focusRight}
+      onHost={(node) => {
+        onOwnTag(node);
+        if (onHost) onHost(node);
+        else if (tv && bridge === 'entry') setup?.bindBridge(node);
+      }}
+      focusUp={navTag(nav, 'up', up)}
+      focusDown={navTag(nav, 'down', down)}
+      focusLeft={navTag(nav, 'left', focusLeft)}
+      focusRight={navTag(nav, 'right', focusRight)}
       focusable={focusable}
       disabled={focusable === false}
       onPress={onPress}
@@ -702,6 +724,8 @@ export function HeaderBack({
   onHost?: (node: ComponentRef<typeof Pressable> | null) => void;
 }) {
   const tv = Platform.isTV === true;
+  const [tag, onTag] = useTvFocusTag();
+  const nav = useSetupControl(testID ?? null, tag);
   if (!showsOnScreenBack(tv, Platform.OS)) return null;
   return (
     <TvFocusPressable
@@ -709,8 +733,14 @@ export function HeaderBack({
       accessibilityRole="button"
       testID={testID}
       onPress={onPress}
-      onHost={onHost}
-      focusDown={focusDown}
+      onHost={(node) => {
+        onTag(node);
+        onHost?.(node);
+      }}
+      focusUp={navTag(nav, 'up', null)}
+      focusDown={navTag(nav, 'down', focusDown)}
+      focusLeft={navTag(nav, 'left', null)}
+      focusRight={navTag(nav, 'right', null)}
       hitSlop={tv ? undefined : 12}
       style={({ pressed }) =>
         tv ? [styles.backHitTv, { opacity: pressed ? 0.75 : 1 }] : undefined
@@ -755,6 +785,8 @@ export function TvToggle({
 }) {
   const tv = Platform.isTV === true;
   const { width, height } = useWindowDimensions();
+  const [ownTag, onOwnTag] = useTvFocusTag();
+  const nav = useSetupControl(tv && testID ? testID : null, ownTag);
   const toggle = fitTvStyle(styles.tvToggle, width, height);
   const copy = fitTvStyle(styles.tvToggleCopy, width, height);
   const labelStyle = fitTvStyle(styles.fieldLabelTv, width, height);
@@ -768,11 +800,15 @@ export function TvToggle({
       disabled={tv ? false : disabled}
       testID={testID}
       hasTVPreferredFocus={preferred ? true : undefined}
-      focusUp={focusUp}
-      focusDown={focusDown}
-      focusLeft={focusLeft}
-      focusRight={focusRight}
-      onHost={onHost}
+      scale={false}
+      focusUp={navTag(nav, 'up', focusUp)}
+      focusDown={navTag(nav, 'down', focusDown)}
+      focusLeft={navTag(nav, 'left', focusLeft)}
+      focusRight={navTag(nav, 'right', focusRight)}
+      onHost={(node) => {
+        onOwnTag(node);
+        onHost?.(node);
+      }}
       onFocus={onFocus}
       onPress={() => {
         if (disabled) return;

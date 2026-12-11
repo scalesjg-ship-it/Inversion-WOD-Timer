@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import Svg, { Defs, Ellipse, G, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { useBeatFrame } from '@/src/beat/BeatProvider';
-import { createFrameClock, pulseEnvelope, type BeatProjection } from '@/src/beat/clock';
+import { BEAT_FRAME_MS, pulseEnvelope, type BeatProjection } from '@/src/beat/clock';
 import { equalizerBars, ringOutset, visualGain, waveReach, wavyFramePath } from '@/src/beat/geometry';
 import type { BeatRingStyle } from '@/src/beat/types';
 
@@ -61,7 +61,7 @@ export function BeatRingView({
   if (variant === 'glow') {
     const alpha = 0.22 + swell * 0.2;
     return (
-      <View pointerEvents="none" style={styles.glow} testID={testID} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View pointerEvents="none" focusable={false} style={styles.glow} testID={testID} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Svg pointerEvents="none" width={width} height={height}>
           <Defs>
             <RadialGradient id="beatGlow" cx="50%" cy="50%" r="55%">
@@ -79,7 +79,7 @@ export function BeatRingView({
   if (variant === 'equalizer') {
     const bars = equalizerBars({ width, height, phase, energy: Math.max(energy, 0.35 + swell * 0.65), sensitivity, maxWidth: maxWidth ?? width + outset.x * 2, maxHeight: maxHeight ?? height + outset.y * 2 });
     return (
-      <View pointerEvents="none" style={[styles.frame, { left: -outset.x, top: -outset.y, width: outerW, height: outerH, overflow: 'hidden' }]} testID={testID}>
+      <View pointerEvents="none" focusable={false} style={[styles.frame, { left: -outset.x, top: -outset.y, width: outerW, height: outerH, overflow: 'hidden' }]} testID={testID} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Svg pointerEvents="none" width={outerW} height={outerH}>
           {bars.map((bar, index) => (
             <Rect
@@ -100,7 +100,7 @@ export function BeatRingView({
 
   const rings = [0, 1, 2];
   return (
-    <View pointerEvents="none" style={[styles.frame, { left: -outset.x, top: -outset.y, width: outerW, height: outerH, overflow: 'hidden' }]} testID={testID}>
+    <View pointerEvents="none" focusable={false} style={[styles.frame, { left: -outset.x, top: -outset.y, width: outerW, height: outerH, overflow: 'hidden' }]} testID={testID} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Svg pointerEvents="none" width={outerW} height={outerH}>
         <G x={outset.x} y={outset.y}>
           {rings.map((index) => (
@@ -129,6 +129,8 @@ export function LiveBeatRing(props: {
   maxHeight: number;
 }) {
   const frame = useBeatFrame(true);
+  // An idle ring is a frozen shape. The settings line says what will make it move.
+  if (frame.source === 'idle') return null;
   return <BeatRingView {...props} phase={frame.phase} energy={frame.energy} testID="beat-ring-live" />;
 }
 
@@ -153,34 +155,31 @@ export function BeatPreviewRing({
 }) {
   const live = useBeatFrame(active);
   const preview = usePreviewBeat(live, active && live.source !== 'idle');
+  const bucket = Math.floor((((preview.phase % 1) + 1) % 1) * 8);
   return (
-    <BeatRingView
-      width={width}
-      height={height}
-      variant={variant}
-      sensitivity={sensitivity}
-      phase={preview.phase}
-      energy={preview.energy}
-      color={color}
-    />
+    <View testID="beat-preview" accessible accessibilityLabel={`Beat preview ${bucket}`} focusable={false} pointerEvents="none" collapsable={false}>
+      <BeatRingView
+        width={width}
+        height={height}
+        variant={variant}
+        sensitivity={sensitivity}
+        phase={preview.phase}
+        energy={preview.energy}
+        color={color}
+      />
+    </View>
   );
 }
 
-/** A steady preview pulse so a style can be judged before the microphone is on. */
+/** A steady preview pulse so a style can be judged before a phone or microphone is driving the ring. */
 export function usePreviewBeat(live: BeatProjection, followLive: boolean): { phase: number; energy: number } {
   const [now, setNow] = useState(0);
   useEffect(() => {
     if (followLive) return undefined;
     const started = Date.now();
-    const clock = createFrameClock();
-    let timer = 0;
-    const tick = () => {
-      const elapsed = Date.now() - started;
-      if (clock.due(elapsed)) setNow(elapsed);
-      timer = requestAnimationFrame(tick);
-    };
-    timer = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(timer);
+    // setInterval, not requestAnimationFrame. tvOS does not keep painting frames for a settings pane.
+    const timer = setInterval(() => setNow(Date.now() - started), BEAT_FRAME_MS);
+    return () => clearInterval(timer);
   }, [followLive]);
   if (followLive) return { phase: live.phase, energy: live.energy };
   const phase = (now % 500) / 500;

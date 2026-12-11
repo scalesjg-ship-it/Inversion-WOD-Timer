@@ -109,6 +109,39 @@ final class AmericanaRemoteUITests: XCTestCase {
     step("Left returns to Sound") { leftToSound() }
   }
 
+  /// Down from a stepper lands on the control directly under it, on every setup.
+  /// AMRAP used to trap above Start. Select on AMRAP runs the get-ready countdown.
+  func testSetupColumnsReachStart() {
+    step("For Time Down reaches Start") { walkSetup(mode: "mode-forTime", steps: ["for-time-cap", "lead-in-minutes-dec", "save-preset", "start-timer"]) }
+    step("AMRAP Down stays in column") { walkAmrapColumn() }
+    step("AMRAP Start runs Get ready") { startAmrapCountdown() }
+    step("EMOM Down reaches Start") {
+      walkSetup(mode: "mode-emom", steps: ["emom-every-minutes-dec", "emom-rounds-8", "rounds-dec", "lead-in-minutes-dec", "save-preset", "start-timer"])
+    }
+    step("Intervals and Tabata Down reaches Start") { walkIntervals() }
+    step("Countdown Down reaches Start") {
+      walkSetup(mode: "mode-countdown", screen: "screen-countdown", steps: ["countdown-hours-dec", "add-30", "lead-in-minutes-dec", "mark-60", "save-preset", "start-countdown"])
+    }
+  }
+
+  /// Right from Display used to land on Beat ring and jump back. Every Settings
+  /// row has to stay focused, and the preview has to change phase.
+  func testSettingsFocusStaysAndBeatMoves() {
+    step("open Settings") { openTab("tab-settings", screen: "screen-settings", direction: .right) }
+    step("Brand stays focused") { enterAndStay("settings-category-brand", "brand-name") }
+    step("Look stays focused") { enterAndStay("settings-category-look", "template-inversion-classic") }
+    step("Display stays on Beat ring") { enterAndStay("settings-category-display", "beat-ring") }
+    step("Select Beat ring and focus stays") { selectStays("beat-ring") }
+    step("Pulse ring stays focused") { moveAndStay(.down, "beat-style-pulse") }
+    step("Equalizer stays focused") { moveAndStay(.right, "beat-style-equalizer") }
+    step("Select Equalizer and focus stays") { selectStays("beat-style-equalizer") }
+    step("Beat preview moves") { previewMoves() }
+    step("Colors stays focused") { enterAndStay("settings-category-colors", "palette-classic") }
+    step("Logo stays focused") { enterAndStay("settings-category-logo", "logo-entry") }
+    step("Sound stays focused") { enterAndStay("settings-category-sound", "voice-countdown") }
+    step("Remote stays focused") { enterAndStay("settings-category-remote", "phone-pair") }
+  }
+
   /// Down from the lead-in minutes minus must leave that button. Save preset
   /// sits above Start, so a second Down reaches Start. Up returns to the row.
   func testDownFromLeadInMinusReachesStart() {
@@ -1297,6 +1330,145 @@ final class AmericanaRemoteUITests: XCTestCase {
   }
 
   // MARK: - Remote and queries
+
+  private func leaveToWod() {
+    for _ in 0..<3 {
+      let home = any("screen-wod").exists || any("mode-forTime").exists || any("mode-amrap").exists
+      if home && !any("screen-setup").exists && !any("screen-countdown").exists && !any("timer-face").exists { return }
+      press(.menu, settle: 0.8)
+    }
+  }
+
+  private func openMode(_ id: String, screen: String) {
+    leaveToWod()
+    _ = ensureTabFocused()
+    for _ in 0..<4 where !any("screen-wod").exists && !any(id).exists {
+      press(.left, settle: 0.45)
+    }
+    XCTAssertTrue(nudge(id, directions: [.down, .left, .right, .up], limit: 12), "Could not focus \(id). \(snapshot())")
+    press(.select, settle: 0.9)
+    XCTAssertTrue(any(screen).waitForExistence(timeout: 12), "\(screen) did not open from \(id). \(snapshot())")
+  }
+
+  /// One Down. A sideways landing fails this check.
+  private func assertStraightDown(_ id: String) {
+    let before = focusedIdentifier()
+    press(.down, settle: 0.55)
+    XCTAssertTrue(focused(id), "Down from \(before) landed on \(focusedIdentifier()), expected \(id). \(snapshot())")
+    XCTAssertEqual(app.state, .runningForeground, "Down left the app")
+  }
+
+  private func walkSetup(mode: String, screen: String = "screen-setup", steps: [String]) -> String {
+    openMode(mode, screen: screen)
+    XCTAssertTrue(waitFocus(steps[0], timeout: 6), "Focus did not start on \(steps[0]). \(snapshot())")
+    for id in steps.dropFirst() {
+      assertStraightDown(id)
+    }
+    return focusedIdentifier()
+  }
+
+  private func walkAmrapColumn() -> String {
+    openMode("mode-amrap", screen: "screen-setup")
+    XCTAssertTrue(waitFocus("amrap-8", timeout: 6), "AMRAP focus did not start on 8 min. \(snapshot())")
+    press(.right, settle: 0.4)
+    XCTAssertTrue(focused("amrap-10"), "Right from 8 min did not move to 10 min. \(snapshot())")
+    press(.left, settle: 0.4)
+    XCTAssertTrue(focused("amrap-8"), "Left did not return to 8 min. \(snapshot())")
+    assertStraightDown("amrap-minutes-dec")
+    press(.right, settle: 0.4)
+    XCTAssertTrue(focused("amrap-minutes-inc"), "Right left the minutes cluster. \(snapshot())")
+    assertStraightDown("lead-in-minutes-inc")
+    press(.left, settle: 0.4)
+    XCTAssertTrue(focused("lead-in-minutes-dec"), "Left did not return to the lead-in minutes minus. \(snapshot())")
+    assertStraightDown("save-preset")
+    assertStraightDown("start-timer")
+    return focusedIdentifier()
+  }
+
+  private func startAmrapCountdown() -> String {
+    XCTAssertTrue(focused("start-timer"), "Start was not focused. \(snapshot())")
+    press(.select, settle: 0.8)
+    XCTAssertTrue(any("timer-face").waitForExistence(timeout: 12), "AMRAP did not start. \(snapshot())")
+    let face = faceLabel()
+    XCTAssertTrue(face.localizedCaseInsensitiveContains("Get ready") || face.localizedCaseInsensitiveContains("ready"), "Get ready did not run. face=\(face)")
+    Thread.sleep(forTimeInterval: 1.2)
+    XCTAssertTrue(any("timer-face").exists, "The countdown left the timer. \(snapshot())")
+    XCTAssertEqual(app.state, .runningForeground, "The countdown left the app")
+    return "face=\(faceLabel())"
+  }
+
+  private func walkIntervals() -> String {
+    openMode("mode-intervals", screen: "screen-setup")
+    XCTAssertTrue(waitFocus("work-minutes-dec", timeout: 6), "Intervals focus did not start on Work. \(snapshot())")
+    press(.up, settle: 0.5)
+    XCTAssertTrue(focused("interval-preset-tabata"), "Up from Work did not land on Tabata. \(snapshot())")
+    press(.right, settle: 0.4)
+    XCTAssertTrue(focused("interval-preset-bjj"), "Right from Tabata did not move to the next preset. \(snapshot())")
+    press(.left, settle: 0.4)
+    XCTAssertTrue(focused("interval-preset-tabata"), "Left did not return to Tabata. \(snapshot())")
+    assertStraightDown("work-minutes-dec")
+    assertStraightDown("rest-minutes-dec")
+    assertStraightDown("rounds-dec")
+    assertStraightDown("interval-warning-0")
+    assertStraightDown("lead-in-minutes-dec")
+    assertStraightDown("save-preset")
+    assertStraightDown("start-timer")
+    return focusedIdentifier()
+  }
+
+  private func assertStays(_ id: String, seconds: TimeInterval = 1.0) {
+    XCTAssertTrue(focused(id), "Focus was not on \(id). \(snapshot())")
+    let end = Date().addingTimeInterval(seconds)
+    while Date() < end {
+      Thread.sleep(forTimeInterval: 0.2)
+      XCTAssertTrue(focused(id), "Focus left \(id) for \(focusedIdentifier()). \(snapshot())")
+    }
+  }
+
+  private func enterAndStay(_ category: String, _ detail: String) -> String {
+    if !focused(category) {
+      for _ in 0..<6 where !focusedIdentifier().contains("settings-category") {
+        press(.left, settle: 0.4)
+      }
+      XCTAssertTrue(nudge(category, directions: [.down, .up], limit: 8), "Could not focus \(category). \(snapshot())")
+    }
+    press(.right, settle: 0.6)
+    assertStays(detail, seconds: 1.0)
+    press(.left, settle: 0.5)
+    XCTAssertTrue(focused(category), "Left did not return to \(category). \(snapshot())")
+    return focusedIdentifier()
+  }
+
+  private func moveAndStay(_ direction: XCUIRemote.Button, _ id: String) -> String {
+    press(direction, settle: 0.55)
+    assertStays(id, seconds: 1.0)
+    return focusedIdentifier()
+  }
+
+  private func selectStays(_ id: String) -> String {
+    XCTAssertTrue(focused(id), "Select was not on \(id). \(snapshot())")
+    press(.select, settle: 0.5)
+    assertStays(id, seconds: 1.0)
+    return focusedIdentifier()
+  }
+
+  private func previewMoves() -> String {
+    let preview = any("beat-preview")
+    XCTAssertTrue(preview.waitForExistence(timeout: 4), "Beat preview missing. \(snapshot())")
+    let first = preview.label
+    var changed = false
+    let end = Date().addingTimeInterval(1.6)
+    while Date() < end {
+      Thread.sleep(forTimeInterval: 0.25)
+      if preview.label != first && preview.label.hasPrefix("Beat preview") {
+        changed = true
+        break
+      }
+    }
+    XCTAssertTrue(changed, "Beat preview stayed on \(first). label=\(preview.label)")
+    XCTAssertTrue(focused("beat-style-equalizer"), "The moving preview stole focus. \(snapshot())")
+    return "from=\(first) to=\(preview.label)"
+  }
 
   private func press(_ button: XCUIRemote.Button, settle: TimeInterval) {
     remote.press(button)

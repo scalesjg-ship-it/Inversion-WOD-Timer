@@ -36,7 +36,7 @@ export function beatListenPlan(platform: BeatPlatform): BeatListenPlan {
     return {
       listen: false,
       kind: 'none',
-      fallback: 'Fire TV can’t use a microphone. Use tap tempo, or turn Beat ring on for a paired phone.',
+      fallback: 'Fire TV can’t hear the room. Connect your phone and turn Beat ring on there, or use tap tempo.',
     };
   }
   if (platform.os === 'ios' && platform.tv) {
@@ -44,14 +44,14 @@ export function beatListenPlan(platform: BeatPlatform): BeatListenPlan {
       listen: true,
       kind: 'tvos-external-mic',
       fallback:
-        'No microphone yet. Use a Continuity Microphone from a nearby iPhone or iPad, a paired Bluetooth headset, or tap tempo.',
+        'Connect your phone and turn Beat ring on there. This Apple TV has no microphone, and apps cannot use the Siri Remote mic. A Continuity Microphone or a paired Bluetooth mic also works, or use tap tempo.',
     };
   }
   if (platform.os === 'android' && platform.tv) {
     return {
       listen: false,
       kind: 'none',
-      fallback: 'This TV can’t use a microphone. Use tap tempo, or turn Beat ring on for a paired phone.',
+      fallback: 'This TV can’t hear the room. Connect your phone and turn Beat ring on there, or use tap tempo.',
     };
   }
   if (platform.os === 'ios' || platform.os === 'android' || platform.os === 'web') {
