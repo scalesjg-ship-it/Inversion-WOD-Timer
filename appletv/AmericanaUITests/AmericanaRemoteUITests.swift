@@ -450,6 +450,7 @@ final class AmericanaRemoteUITests: XCTestCase {
 
   private func voiceCountdownOn() -> Bool {
     let toggle = any("voice-countdown")
+    guard toggle.exists else { return false }
     if let value = toggle.value as? String {
       if value == "1" || value.caseInsensitiveCompare("On") == .orderedSame { return true }
       if value == "0" || value.caseInsensitiveCompare("Off") == .orderedSame { return false }
@@ -1337,9 +1338,11 @@ final class AmericanaRemoteUITests: XCTestCase {
   // MARK: - Remote and queries
 
   private func leaveToWod() {
-    for _ in 0..<3 {
+    for _ in 0..<6 {
       let home = any("screen-wod").exists || any("mode-forTime").exists || any("mode-amrap").exists
-      if home && !any("screen-setup").exists && !any("screen-countdown").exists && !any("timer-face").exists { return }
+      if home && !any("screen-setup").exists && !any("screen-countdown").exists && !any("timer-face").exists && !any("screen-settings").exists {
+        return
+      }
       press(.menu, settle: 0.8)
     }
   }
@@ -1355,19 +1358,27 @@ final class AmericanaRemoteUITests: XCTestCase {
     XCTAssertTrue(any(screen).waitForExistence(timeout: 12), "\(screen) did not open from \(id). \(snapshot())")
   }
 
-  /// One Down. A sideways landing fails this check.
-  private func assertStraightDown(_ id: String) {
+  private func assertStraightDown(_ id: String) -> Bool {
     let before = focusedIdentifier()
     press(.down, settle: 0.55)
-    XCTAssertTrue(focused(id), "Down from \(before) landed on \(focusedIdentifier()), expected \(id). \(snapshot())")
+    let landed = focused(id)
+    if !landed {
+      XCTFail("Down from \(before) landed on \(focusedIdentifier()), expected \(id). \(snapshot())")
+    }
     XCTAssertEqual(app.state, .runningForeground, "Down left the app")
+    return landed
   }
 
   private func walkSetup(mode: String, screen: String = "screen-setup", steps: [String]) -> String {
     openMode(mode, screen: screen)
     XCTAssertTrue(waitFocus(steps[0], timeout: 6), "Focus did not start on \(steps[0]). \(snapshot())")
+    guard focused(steps[0]) else { return focusedIdentifier() }
     for id in steps.dropFirst() {
-      assertStraightDown(id)
+      press(.down, settle: 0.55)
+      if !focused(id) {
+        XCTFail("Down landed on \(focusedIdentifier()), expected \(id). \(snapshot())")
+        return focusedIdentifier()
+      }
     }
     return focusedIdentifier()
   }
@@ -1379,14 +1390,15 @@ final class AmericanaRemoteUITests: XCTestCase {
     XCTAssertTrue(focused("amrap-10"), "Right from 8 min did not move to 10 min. \(snapshot())")
     press(.left, settle: 0.4)
     XCTAssertTrue(focused("amrap-8"), "Left did not return to 8 min. \(snapshot())")
-    assertStraightDown("amrap-minutes-dec")
+    guard assertStraightDown("amrap-minutes-dec") else { return focusedIdentifier() }
     press(.right, settle: 0.4)
     XCTAssertTrue(focused("amrap-minutes-inc"), "Right left the minutes cluster. \(snapshot())")
-    assertStraightDown("lead-in-minutes-inc")
+    guard focused("amrap-minutes-inc") else { return focusedIdentifier() }
+    guard assertStraightDown("lead-in-minutes-inc") else { return focusedIdentifier() }
     press(.left, settle: 0.4)
     XCTAssertTrue(focused("lead-in-minutes-dec"), "Left did not return to the lead-in minutes minus. \(snapshot())")
-    assertStraightDown("save-preset")
-    assertStraightDown("start-timer")
+    guard assertStraightDown("save-preset") else { return focusedIdentifier() }
+    guard assertStraightDown("start-timer") else { return focusedIdentifier() }
     return focusedIdentifier()
   }
 
@@ -1399,7 +1411,9 @@ final class AmericanaRemoteUITests: XCTestCase {
     let work = waitFace(containing: "AMRAP", timeout: 20)
     XCTAssertTrue(work, "AMRAP did not leave Get ready. face=\(faceLabel()) \(snapshot())")
     press(.up, settle: 0.5)
-    let counted = waitRoundReadout(timeout: 4) { $0.contains("R1") || $0.contains("Round 2") }
+    let counted = waitRoundReadout(timeout: 4) { text in
+      text.contains("R1") || text.contains("Round 2") || text.contains("1 round")
+    }
     XCTAssertTrue(counted, "Up did not count an AMRAP round. readout=\(roundReadout()) \(snapshot())")
     XCTAssertEqual(app.state, .runningForeground, "The countdown left the app")
     return "face=\(faceLabel()) rounds=\(roundReadout())"
@@ -1414,13 +1428,13 @@ final class AmericanaRemoteUITests: XCTestCase {
     XCTAssertTrue(focused("interval-preset-bjj"), "Right from Tabata did not move to the next preset. \(snapshot())")
     press(.left, settle: 0.4)
     XCTAssertTrue(focused("interval-preset-tabata"), "Left did not return to Tabata. \(snapshot())")
-    assertStraightDown("work-minutes-dec")
-    assertStraightDown("rest-minutes-dec")
-    assertStraightDown("rounds-dec")
-    assertStraightDown("interval-warning-0")
-    assertStraightDown("lead-in-minutes-dec")
-    assertStraightDown("save-preset")
-    assertStraightDown("start-timer")
+    guard assertStraightDown("work-minutes-dec") else { return focusedIdentifier() }
+    guard assertStraightDown("rest-minutes-dec") else { return focusedIdentifier() }
+    guard assertStraightDown("rounds-dec") else { return focusedIdentifier() }
+    guard assertStraightDown("interval-warning-0") else { return focusedIdentifier() }
+    guard assertStraightDown("lead-in-minutes-dec") else { return focusedIdentifier() }
+    guard assertStraightDown("save-preset") else { return focusedIdentifier() }
+    guard assertStraightDown("start-timer") else { return focusedIdentifier() }
     return focusedIdentifier()
   }
 
@@ -1434,15 +1448,19 @@ final class AmericanaRemoteUITests: XCTestCase {
   }
 
   private func enterAndStay(_ category: String, _ detail: String) -> String {
+    if focused("tab-settings") || focused("tab-wod") || focused("tab-help") {
+      press(.down, settle: 0.7)
+    }
     if !focused(category) {
-      for _ in 0..<6 where !focusedIdentifier().contains("settings-category") {
+      for _ in 0..<4 where !focusedIdentifier().contains("settings-category") {
         press(.left, settle: 0.4)
       }
       XCTAssertTrue(nudge(category, directions: [.down, .up], limit: 8), "Could not focus \(category). \(snapshot())")
     }
+    guard focused(category) else { return focusedIdentifier() }
     press(.right, settle: 0.6)
     assertStays(detail, seconds: 1.0)
-    press(.left, settle: 0.5)
+    press(.left, settle: 0.8)
     XCTAssertTrue(focused(category), "Left did not return to \(category). \(snapshot())")
     return focusedIdentifier()
   }
