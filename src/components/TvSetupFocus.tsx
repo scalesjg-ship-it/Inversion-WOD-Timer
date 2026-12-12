@@ -1,7 +1,8 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { findNodeHandle, type Pressable } from 'react-native';
 
 import type { TvFocusTag } from '@/src/components/TvTabFocus';
+import { railStep, type SetupRail } from '@/src/tv/setupRail';
 
 type Host = React.ComponentRef<typeof Pressable>;
 
@@ -22,6 +23,10 @@ interface TvSetupFocusApi {
   bindPreset: (node: Host | null) => void;
   bindBridge: (node: Host | null) => void;
   setExitHosts: (hosts: (Host | null)[]) => void;
+  /** Left control of one setup row. Down follows these in slot order to Start. */
+  bindRail: (slot: number, node: Host | null) => void;
+  railDown: (slot: number) => TvFocusTag | null;
+  railUp: (slot: number) => TvFocusTag | null;
 }
 
 const TvSetupFocusContext = createContext<TvSetupFocusApi | null>(null);
@@ -69,6 +74,8 @@ export function TvSetupFocus({ children }: { children: ReactNode }) {
   const [startHost, setStartHost] = useState<Host | null>(null);
   const [presetTag, setPresetTag] = useState<TvFocusTag | null>(null);
   const [exitHosts, setExitHostsState] = useState<Host[]>([]);
+  const [rail, setRail] = useState<SetupRail>({});
+  const railAttempt = useRef<Record<number, number>>({});
 
   const bindLast = useCallback((tag: TvFocusTag | null) => {
     setLastEntry((current) => (current === tag ? current : tag));
@@ -86,6 +93,28 @@ export function TvSetupFocus({ children }: { children: ReactNode }) {
   const setExitHosts = useCallback((hosts: (Host | null)[]) => {
     setExitHostsState((current) => (sameHosts(current, hosts) ? current : hosts.filter((host): host is Host => host != null)));
   }, []);
+  const bindRail = useCallback((slot: number, node: Host | null) => {
+    const generation = (railAttempt.current[slot] ?? 0) + 1;
+    railAttempt.current[slot] = generation;
+    let tries = 0;
+    const write = (tag: TvFocusTag | null) => {
+      setRail((current) => {
+        if (current[slot] === tag) return current;
+        if (tag == null && current[slot] == null) return current;
+        return { ...current, [slot]: tag };
+      });
+    };
+    const attempt = () => {
+      if (railAttempt.current[slot] !== generation) return;
+      const tag = readTag(node);
+      write(tag);
+      if (node != null && tag == null && tries < 24) {
+        tries += 1;
+        requestAnimationFrame(attempt);
+      }
+    };
+    attempt();
+  }, []);
 
   const api = useMemo<TvSetupFocusApi>(
     () => ({
@@ -101,8 +130,11 @@ export function TvSetupFocus({ children }: { children: ReactNode }) {
       bindPreset,
       bindBridge,
       setExitHosts,
+      bindRail,
+      railDown: (slot: number) => railStep(rail, slot, 'down', startTag),
+      railUp: (slot: number) => railStep(rail, slot, 'up', startTag),
     }),
-    [bindBridge, bindLast, bindPreset, bindStart, exitHosts, lastEntry, presetTag, setExitHosts, startHost, startTag],
+    [bindBridge, bindLast, bindPreset, bindRail, bindStart, exitHosts, lastEntry, presetTag, rail, setExitHosts, startHost, startTag],
   );
 
   return <TvSetupFocusContext.Provider value={api}>{children}</TvSetupFocusContext.Provider>;

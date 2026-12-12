@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { BEAT_FRAME_MS, BEAT_HOLD_MS, BEAT_REST_MS, createFrameClock, frameForPaint, IDLE_ANCHOR, METER_POLL_MS, projectBeat, pulseEnvelope, reduceBeat } from './clock';
+import { BEAT_FRAME_MS, BEAT_HOLD_MS, BEAT_REST_MS, beatOnReceiverClock, createFrameClock, frameForPaint, IDLE_ANCHOR, METER_POLL_MS, projectBeat, pulseEnvelope, reduceBeat } from './clock';
 import { createOnsetDetector } from './detect';
 import { barOutsideDigits, equalizerBars, ringOutset, waveReach, wavyFramePath } from './geometry';
 import { beatListenPlan, beatStatusLine } from './source';
@@ -206,5 +206,26 @@ describe('which device listens', () => {
       bpm: 0,
     });
     expect(off).toContain('Off');
+    expect(beatListenPlan({ os: 'ios', tv: true, fireTv: false }).fallback).toContain('Connect your phone');
+    const waiting = beatStatusLine({
+      enabled: true,
+      plan: beatListenPlan({ os: 'ios', tv: true, fireTv: false }),
+      permission: 'unknown',
+      listening: false,
+      source: 'idle',
+      bpm: 0,
+    });
+    expect(waiting).toContain('Connect your phone');
+    expect(waiting).toContain('No beats are arriving');
+  });
+
+  it('puts a phone beat that is ahead of this TV onto this TV clock', () => {
+    const now = 10_000;
+    expect(beatOnReceiverClock(now - 400, now)).toBe(now - 400);
+    expect(beatOnReceiverClock(now + 5_000, now)).toBe(now);
+    expect(beatOnReceiverClock(now - BEAT_HOLD_MS - 50, now)).toBe(now);
+    const skewed = beatOnReceiverClock(now + 5_000, now);
+    const anchor = reduceBeat(IDLE_ANCHOR, { origin: 'remote', t: skewed, bpm: 120 }, 0);
+    expect(projectBeat(anchor, now, 0).source).toBe('remote');
   });
 });

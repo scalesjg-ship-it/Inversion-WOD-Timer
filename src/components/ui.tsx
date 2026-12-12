@@ -167,6 +167,7 @@ export function NumberStepper({
   preferred = false,
   focusDown = null,
   focusUp = null,
+  decFocusUp,
   onDecNode,
   onIncNode,
 }: {
@@ -191,6 +192,8 @@ export function NumberStepper({
   focusDown?: TvFocusTag | ComponentRef<typeof Pressable> | null;
   /** TV only. Up from both buttons on this cluster. */
   focusUp?: TvFocusTag | null;
+  /** TV only. Up from the minus button. Omitted keeps `focusUp`. */
+  decFocusUp?: TvFocusTag | null;
   /** TV only. Native host of the minus button, for a focus guide. */
   onDecNode?: (node: ComponentRef<typeof Pressable> | null) => void;
   /** TV only. Native host of the plus button, for a focus guide. */
@@ -266,7 +269,7 @@ export function NumberStepper({
         focusLeft={tv ? focus.decLeft : null}
         focusRight={tv ? focus.decRight : null}
         focusDown={tv ? focusDown : null}
-        focusUp={tv ? focusUp : null}
+        focusUp={tv ? (decFocusUp !== undefined ? decFocusUp : focusUp) : null}
         onPress={() => commit(value - 1)}
         style={({ pressed }) => stepFace(pressed)}
       >
@@ -343,6 +346,7 @@ export function TimeField({
   compact = false,
   preferred = false,
   exit = false,
+  railSlot,
 }: {
   label: string;
   seconds: number;
@@ -354,6 +358,8 @@ export function TimeField({
   preferred?: boolean;
   /** TV only. This is the last stepper row. Down moves to the next row. */
   exit?: boolean;
+  /** TV only. Left-column slot. Down from every button on this row uses it. */
+  railSlot?: number;
 }) {
   const tv = Platform.isTV === true;
   const setup = useTvSetupFocus();
@@ -385,6 +391,10 @@ export function TimeField({
     if (!exit) return;
     setup?.bindLast(minuteLinks.dec);
   }, [exit, minuteLinks.dec, setup]);
+  const railDown = railSlot != null && setup ? setup.railDown(railSlot) : null;
+  const railUp = railSlot != null && setup ? setup.railUp(railSlot) : null;
+  const exitDown = exit ? setup?.startHost ?? setup?.down ?? null : null;
+  const linkedDown = railDown ?? exitDown;
   if (tv) {
     const metrics = tvSetupMetrics(width, height);
     return (
@@ -401,9 +411,13 @@ export function TimeField({
           preferred={preferred}
           outsideRight={secondLinks.dec}
           onLinks={rememberMinutes}
-          onDecNode={exit ? (node) => publishExit('md', node) : undefined}
+          onDecNode={(node) => {
+            if (railSlot != null) setup?.bindRail(railSlot, node);
+            if (exit) publishExit('md', node);
+          }}
           onIncNode={exit ? (node) => publishExit('mi', node) : undefined}
-          focusDown={exit ? setup?.startHost ?? setup?.down ?? null : null}
+          focusDown={linkedDown}
+          decFocusUp={railSlot != null ? railUp : undefined}
           onChange={(next) => onChange(next * 60 + remainder)}
         />
         <NumberStepper
@@ -418,7 +432,7 @@ export function TimeField({
           onLinks={rememberSeconds}
           onDecNode={exit ? (node) => publishExit('sd', node) : undefined}
           onIncNode={exit ? (node) => publishExit('si', node) : undefined}
-          focusDown={exit ? setup?.startHost ?? setup?.down ?? null : null}
+          focusDown={linkedDown}
           onChange={(next) => onChange(minutes * 60 + next)}
         />
       </View>
@@ -464,6 +478,7 @@ export function TvCountRow({
   accent,
   preferred = false,
   exit = false,
+  railSlot,
 }: {
   label: string;
   value: number;
@@ -476,6 +491,8 @@ export function TvCountRow({
   preferred?: boolean;
   /** TV only. Down from this row moves to Start, and Up from Start returns here. */
   exit?: boolean;
+  /** TV only. Left-column slot. Down from both buttons uses it. */
+  railSlot?: number;
 }) {
   const { width, height } = useWindowDimensions();
   const metrics = tvSetupMetrics(width, height);
@@ -494,6 +511,10 @@ export function TvCountRow({
     if (!exit) return;
     setup?.bindLast(links.dec);
   }, [exit, links.dec, setup]);
+  const railDown = railSlot != null && setup ? setup.railDown(railSlot) : null;
+  const railUp = railSlot != null && setup ? setup.railUp(railSlot) : null;
+  const exitDown = exit ? setup?.startHost ?? setup?.down ?? null : null;
+  const linkedDown = railDown ?? exitDown;
   return (
     <View style={[styles.tvFieldRow, { gap: metrics.controlGap, minHeight: metrics.button }]}>
       <TvFieldLabel label={label} width={metrics.labelWidth} size={metrics.labelSize} />
@@ -507,8 +528,12 @@ export function TvCountRow({
         accent={accent}
         preferred={preferred}
         onLinks={(next) => setLinks((current) => (current.dec === next.dec && current.inc === next.inc ? current : next))}
-        focusDown={exit ? setup?.startHost ?? setup?.down ?? null : null}
-        onDecNode={exit ? (node) => publish('dec', node) : undefined}
+        focusDown={linkedDown}
+        decFocusUp={railSlot != null ? railUp : undefined}
+        onDecNode={(node) => {
+          if (railSlot != null) setup?.bindRail(railSlot, node);
+          if (exit) publish('dec', node);
+        }}
         onIncNode={exit ? (node) => publish('inc', node) : undefined}
         onChange={onChange}
       />
@@ -526,6 +551,7 @@ export function TvDurationRow({
   onSeconds,
   accent,
   preferred = false,
+  railSlot,
 }: {
   label: string;
   hours: number;
@@ -536,9 +562,14 @@ export function TvDurationRow({
   onSeconds: (value: number) => void;
   accent: string;
   preferred?: boolean;
+  /** TV only. Left-column slot. The hours minus button owns it. */
+  railSlot?: number;
 }) {
   const { width, height } = useWindowDimensions();
   const metrics = tvSetupMetrics(width, height);
+  const setup = useTvSetupFocus();
+  const railDown = railSlot != null && setup ? setup.railDown(railSlot) : null;
+  const railUp = railSlot != null && setup ? setup.railUp(railSlot) : null;
   const [hourLinks, setHourLinks] = useState<StepperLinks>({ dec: null, inc: null });
   const [minuteLinks, setMinuteLinks] = useState<StepperLinks>({ dec: null, inc: null });
   const [secondLinks, setSecondLinks] = useState<StepperLinks>({ dec: null, inc: null });
@@ -565,6 +596,9 @@ export function TvDurationRow({
         preferred={preferred}
         outsideRight={minuteLinks.dec}
         onLinks={rememberHours}
+        focusDown={railDown}
+        decFocusUp={railSlot != null ? railUp : undefined}
+        onDecNode={railSlot != null ? (node) => setup?.bindRail(railSlot, node) : undefined}
         onChange={onHours}
       />
       <NumberStepper
@@ -578,6 +612,7 @@ export function TvDurationRow({
         outsideLeft={hourLinks.inc}
         outsideRight={secondLinks.dec}
         onLinks={rememberMinutes}
+        focusDown={railDown}
         onChange={onMinutes}
       />
       <NumberStepper
@@ -590,6 +625,7 @@ export function TvDurationRow({
         accent={accent}
         outsideLeft={minuteLinks.inc}
         onLinks={rememberSeconds}
+        focusDown={railDown}
         onChange={onSeconds}
       />
     </View>
@@ -621,6 +657,8 @@ export function Chip({
   focusRight = null,
   onHost,
   focusable,
+  railSlot,
+  railHead = false,
 }: {
   label: string;
   selected: boolean;
@@ -638,14 +676,21 @@ export function Chip({
   onHost?: (node: ComponentRef<typeof Pressable> | null) => void;
   /** TV only. Disabled choices leave the focus order. */
   focusable?: boolean;
+  /** TV only. Left-column slot shared by this chip row. */
+  railSlot?: number;
+  /** TV only. This is the left chip and owns `railSlot`. */
+  railHead?: boolean;
 }) {
   const tv = Platform.isTV === true;
   const setup = useTvSetupFocus();
   const { width, height } = useWindowDimensions();
   const scale = tv ? tvScale(width, height) : 1;
   const grown = tvSetupScale(height);
-  const up = focusUp !== undefined ? focusUp : tv && bridge ? setup?.lastEntry ?? null : null;
-  const down = focusDown !== undefined ? focusDown : tv && bridge ? setup?.bridgeDown ?? null : null;
+  const linked = railSlot != null && setup != null;
+  const railDown = linked ? setup.railDown(railSlot) : null;
+  const railUp = linked && railHead ? setup.railUp(railSlot) : null;
+  const up = linked && railHead ? railUp : focusUp !== undefined ? focusUp : tv && bridge ? setup?.lastEntry ?? null : null;
+  const down = linked ? (railDown ?? (focusDown !== undefined ? focusDown : null)) : focusDown !== undefined ? focusDown : tv && bridge ? setup?.bridgeDown ?? null : null;
   return (
     <TvFocusPressable
       accent={color}
@@ -653,7 +698,11 @@ export function Chip({
       accessibilityState={{ selected, disabled: focusable === false }}
       testID={testID}
       hasTVPreferredFocus={tv && preferred ? true : undefined}
-      onHost={onHost ?? (tv && bridge === 'entry' ? setup?.bindBridge : undefined)}
+      onHost={(node) => {
+        if (linked && railHead) setup.bindRail(railSlot, node);
+        if (onHost) onHost(node);
+        else if (tv && bridge === 'entry') setup?.bindBridge(node);
+      }}
       focusUp={up}
       focusDown={down}
       focusLeft={focusLeft}
@@ -736,6 +785,8 @@ export function TvToggle({
   focusRight = null,
   onHost,
   onFocus,
+  scale = true,
+  railSlot,
 }: {
   label: string;
   help?: string;
@@ -752,9 +803,17 @@ export function TvToggle({
   focusRight?: TvFocusTag | null;
   onHost?: (node: ComponentRef<typeof Pressable> | null) => void;
   onFocus?: () => void;
+  /** TV only. A full-width row passes false so the focus scale cannot cover its Left guide. */
+  scale?: boolean;
+  /** TV only. Left-column slot when this toggle is a setup row. */
+  railSlot?: number;
 }) {
   const tv = Platform.isTV === true;
   const { width, height } = useWindowDimensions();
+  const setup = useTvSetupFocus();
+  const linked = railSlot != null && setup != null;
+  const railDown = linked ? setup.railDown(railSlot) : null;
+  const railUp = linked ? setup.railUp(railSlot) : null;
   const toggle = fitTvStyle(styles.tvToggle, width, height);
   const copy = fitTvStyle(styles.tvToggleCopy, width, height);
   const labelStyle = fitTvStyle(styles.fieldLabelTv, width, height);
@@ -768,11 +827,15 @@ export function TvToggle({
       disabled={tv ? false : disabled}
       testID={testID}
       hasTVPreferredFocus={preferred ? true : undefined}
-      focusUp={focusUp}
-      focusDown={focusDown}
+      scale={scale}
+      focusUp={linked ? railUp ?? focusUp : focusUp}
+      focusDown={linked ? railDown ?? focusDown : focusDown}
       focusLeft={focusLeft}
       focusRight={focusRight}
-      onHost={onHost}
+      onHost={(node) => {
+        if (linked) setup.bindRail(railSlot, node);
+        onHost?.(node);
+      }}
       onFocus={onFocus}
       onPress={() => {
         if (disabled) return;

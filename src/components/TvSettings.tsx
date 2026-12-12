@@ -335,7 +335,10 @@ export function TvSettings({
     if (!decision.accept) return;
     if (type === 'left') {
       const edge = detailEdgeRef.current;
-      if (!edge || edge.zone !== 'detail') return;
+      // Only the gym name ignores nextFocusLeft. Other rows, including Beat ring,
+      // already link Left at the sidebar. Running this for every left-edge control
+      // pulls focus back to Display as soon as Beat ring receives it.
+      if (!edge || edge.zone !== 'detail' || edge.id !== 'brand-name') return;
       const neighbor = settingsNeighbor(edge, 'left', categoryRows);
       if (neighbor.zone !== 'sidebar') return;
       // The text field's inner view ignores nextFocusLeft, so the focus

@@ -14,6 +14,7 @@ import { useTimerSession } from '@/src/session/TimerSession';
 import { chrome } from '@/src/theme/chrome';
 import { readableColumn } from '@/src/theme/layout';
 import { TV_BODY_FONT, TV_SAFE_HORIZONTAL, tvSafeBox } from '@/src/tv/layout';
+import { SETUP_RAIL } from '@/src/tv/setupRail';
 import { tvSetupFrame, tvSetupMetrics, tvSetupScaled } from '@/src/tv/setupLayout';
 import { showsOnScreenBack } from '@/src/tv/timerTransport';
 import {
@@ -139,6 +140,7 @@ export default function CountdownScreen() {
           <View style={[styles.tvForm, { width: formWidth, gap: metrics.rowGap }]}>
             <TvDurationRow
               preferred
+              railSlot={SETUP_RAIL.first}
               label="Duration"
               hours={hours}
               minutes={minutes}
@@ -149,11 +151,11 @@ export default function CountdownScreen() {
               onSeconds={(value) => applyDuration(joinDuration(hours, minutes, value))}
             />
             <View style={[styles.chips, styles.chipsCentered]}>
-              <Chip label="+30s" color={accent} selected={false} testID="add-30" onPress={() => applyDuration(addCountdownSeconds(durationSeconds, 30))} />
-              <Chip label="+1m" color={accent} selected={false} testID="add-60" onPress={() => applyDuration(addCountdownSeconds(durationSeconds, 60))} />
-              <Chip label="+5m" color={accent} selected={false} testID="add-300" onPress={() => applyDuration(addCountdownSeconds(durationSeconds, 300))} />
+              <Chip railSlot={SETUP_RAIL.second} railHead label="+30s" color={accent} selected={false} testID="add-30" onPress={() => applyDuration(addCountdownSeconds(durationSeconds, 30))} />
+              <Chip railSlot={SETUP_RAIL.second} label="+1m" color={accent} selected={false} testID="add-60" onPress={() => applyDuration(addCountdownSeconds(durationSeconds, 60))} />
+              <Chip railSlot={SETUP_RAIL.second} label="+5m" color={accent} selected={false} testID="add-300" onPress={() => applyDuration(addCountdownSeconds(durationSeconds, 300))} />
             </View>
-            <TimeField compact exit label="Lead-in" seconds={leadInSeconds} onChange={(value) => setLeadInSeconds(Math.min(600, value))} testID="lead-in" accent={accent} />
+            <TimeField compact exit railSlot={SETUP_RAIL.leadIn} label="Lead-in" seconds={leadInSeconds} onChange={(value) => setLeadInSeconds(Math.min(600, value))} testID="lead-in" accent={accent} />
             <View style={styles.field}>
               <Text style={[styles.fieldLabel, styles.fieldLabelTv, styles.titleCenter]}>Warning beeps</Text>
               <View style={[styles.chips, styles.chipsCentered]}>

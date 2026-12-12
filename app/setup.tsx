@@ -9,6 +9,7 @@ import { PresetShelf } from '@/src/components/PresetShelf';
 import { ProductMark } from '@/src/components/ProductMark';
 import { TvSetupFocus, useTvSetupFocus } from '@/src/components/TvSetupFocus';
 import { BigButton, Chip, HeaderBack, NumberStepper, TimeField, TvCountRow, TvLinkedStart, TvToggle } from '@/src/components/ui';
+import { SETUP_RAIL } from '@/src/tv/setupRail';
 import { useTimerSession } from '@/src/session/TimerSession';
 import { unlockAudio } from '@/src/audio/sounds';
 import { chrome } from '@/src/theme/chrome';
@@ -199,6 +200,7 @@ function SetupForm({
     <ChipRow
       centered={tv}
       accent={accent}
+      railSlot={tv ? SETUP_RAIL.first : undefined}
       options={INTERVAL_PRESETS.map((preset) => ({
         label: preset.name,
         selected: pickedPreset === preset.id,
@@ -212,6 +214,7 @@ function SetupForm({
       centered={tv}
       accent={accent}
       exit={exitField === 'warning'}
+      railSlot={tv ? SETUP_RAIL.fifth : undefined}
       options={[0, 10, 30].map((seconds) => ({
         label: seconds === 0 ? 'Off' : `${seconds}s`,
         selected: warningSeconds === seconds,
@@ -268,6 +271,7 @@ function SetupForm({
                 onValueChange={setCapOn}
                 testID="for-time-cap"
                 accent={accent}
+                railSlot={SETUP_RAIL.first}
               />
             ) : null}
             {mode === 'forTime' && capActive ? (
@@ -275,6 +279,7 @@ function SetupForm({
                 compact
                 preferred={capRequired}
                 exit={exitField === 'cap'}
+                railSlot={SETUP_RAIL.second}
                 label="Cap"
                 seconds={workSeconds}
                 onChange={setWorkSeconds}
@@ -288,6 +293,7 @@ function SetupForm({
                   centered
                   preferred
                   accent={accent}
+                  railSlot={SETUP_RAIL.first}
                   options={[8, 10, 12, 15, 20].map((minutes) => ({
                     label: `${minutes} min`,
                     selected: workSeconds === minutes * 60,
@@ -298,6 +304,7 @@ function SetupForm({
                 <TimeField
                   compact
                   exit={exitField === 'time'}
+                  railSlot={SETUP_RAIL.second}
                   label="Time"
                   seconds={workSeconds}
                   onChange={setWorkSeconds}
@@ -308,10 +315,11 @@ function SetupForm({
             ) : null}
             {mode === 'emom' ? (
               <>
-                <TimeField compact preferred label="Every" seconds={workSeconds} onChange={setWorkSeconds} testID="emom-every" accent={accent} />
+                <TimeField compact preferred railSlot={SETUP_RAIL.first} label="Every" seconds={workSeconds} onChange={setWorkSeconds} testID="emom-every" accent={accent} />
                 <ChipRow
                   centered
                   accent={accent}
+                  railSlot={SETUP_RAIL.second}
                   options={[8, 10, 12, 20].map((count) => ({
                     label: `${count} rounds`,
                     selected: rounds === count,
@@ -327,6 +335,7 @@ function SetupForm({
                 <TimeField
                   compact
                   preferred
+                  railSlot={SETUP_RAIL.second}
                   label="Work"
                   seconds={workSeconds}
                   onChange={(value) => {
@@ -338,6 +347,7 @@ function SetupForm({
                 />
                 <TimeField
                   compact
+                  railSlot={SETUP_RAIL.third}
                   label="Rest"
                   seconds={restSeconds}
                   onChange={(value) => {
@@ -359,6 +369,7 @@ function SetupForm({
                 testID="rounds"
                 accent={accent}
                 exit={exitField === 'rounds'}
+                railSlot={mode === 'emom' ? SETUP_RAIL.third : SETUP_RAIL.fourth}
                 onChange={(value) => {
                   editInterval();
                   setRounds(value);
@@ -370,6 +381,7 @@ function SetupForm({
               <TimeField
                 compact
                 exit
+                railSlot={SETUP_RAIL.leadIn}
                 label="Lead-in"
                 seconds={leadInSeconds}
                 onChange={(value) => setLeadInSeconds(Math.min(600, value))}
@@ -555,6 +567,7 @@ function ChipRow({
   centered = false,
   preferred = false,
   exit = false,
+  railSlot,
 }: {
   accent: string;
   options: { label: string; selected: boolean; onPress: () => void; testID: string }[];
@@ -562,6 +575,8 @@ function ChipRow({
   preferred?: boolean;
   /** TV only. Down from this row moves to Start, and Up from Start returns to the first chip. */
   exit?: boolean;
+  /** TV only. Left chip owns this slot. Down from every chip follows it. */
+  railSlot?: number;
 }) {
   const setup = useTvSetupFocus();
   const down = exit ? setup?.startHost ?? setup?.down ?? null : undefined;
@@ -577,6 +592,8 @@ function ChipRow({
           testID={option.testID}
           preferred={preferred && index === 0}
           focusDown={down}
+          railSlot={railSlot}
+          railHead={index === 0}
           onHost={
             exit && index === 0
               ? (node) => {

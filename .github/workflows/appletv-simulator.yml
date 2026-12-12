@@ -14,6 +14,7 @@ on:
       - cursor/appletv-sim-uitest-8dd8
       - cursor/appletv-uitest-finish-sound-bfec
       - cursor/appletv-remote-nav-f898
+      - cursor/tv-focus-path-bce8
 
 concurrency:
   group: appletv-simulator-${{ github.ref }}
