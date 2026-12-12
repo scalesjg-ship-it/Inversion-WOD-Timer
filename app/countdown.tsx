@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { unlockAudio } from '@/src/audio/sounds';
@@ -8,7 +8,7 @@ import { useBranding } from '@/src/branding/BrandingProvider';
 import { readableDigitColor } from '@/src/branding/color';
 import { PresetShelf } from '@/src/components/PresetShelf';
 import { ProductMark } from '@/src/components/ProductMark';
-import { TvSetupFocus } from '@/src/components/TvSetupFocus';
+import { TvSetupFocus, useTvSetupFocus } from '@/src/components/TvSetupFocus';
 import { BigButton, Chip, HeaderBack, NumberStepper, TimeField, TvDurationRow, TvLinkedStart } from '@/src/components/ui';
 import { useTimerSession } from '@/src/session/TimerSession';
 import { chrome } from '@/src/theme/chrome';
@@ -33,6 +33,15 @@ import type { TimerConfig } from '@/src/timer/types';
 
 function readParam(value: string | string[] | undefined): string {
   return Array.isArray(value) ? value[0] ?? '' : value ?? '';
+}
+
+/** Warning chips sit under the lead-in and do not line up with its minus button. This band sends Down to Start. */
+function CountdownToStart() {
+  const setup = useTvSetupFocus();
+  const tag = setup?.startTag ?? null;
+  const Guide = TVFocusGuideView ?? View;
+  if (tag == null || Guide === View) return null;
+  return <Guide destinations={[tag]} collapsable={false} style={{ height: 20, alignSelf: 'stretch' }} />;
 }
 
 export default function CountdownScreen() {
@@ -156,6 +165,7 @@ export default function CountdownScreen() {
               <Chip railSlot={SETUP_RAIL.second} label="+5m" color={accent} selected={false} testID="add-300" onPress={() => applyDuration(addCountdownSeconds(durationSeconds, 300))} />
             </View>
             <TimeField compact exit railSlot={SETUP_RAIL.leadIn} label="Lead-in" seconds={leadInSeconds} onChange={(value) => setLeadInSeconds(Math.min(600, value))} testID="lead-in" accent={accent} />
+            <CountdownToStart />
             <View style={styles.field}>
               <Text style={[styles.fieldLabel, styles.fieldLabelTv, styles.titleCenter]}>Warning beeps</Text>
               <View style={[styles.chips, styles.chipsCentered]}>
@@ -163,8 +173,6 @@ export default function CountdownScreen() {
                   <Chip
                     key={choice.id}
                     bridge={index === 0 ? 'entry' : true}
-                    railSlot={SETUP_RAIL.after}
-                    railHead={index === 0}
                     label={choice.label}
                     color={accent}
                     selected={marks.includes(choice.seconds)}
@@ -180,7 +188,6 @@ export default function CountdownScreen() {
                 ))}
                 <Chip
                   bridge
-                  railSlot={SETUP_RAIL.after}
                   label="Last 3s"
                   color={accent}
                   selected={finalBeepsEnabled(marks)}

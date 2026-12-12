@@ -1247,19 +1247,39 @@ final class AmericanaRemoteUITests: XCTestCase {
     return "presets=\(any("interval-preset-tabata").label)"
   }
 
+  private func onModeGrid() -> Bool {
+    for id in ["mode-forTime", "mode-amrap", "mode-emom", "mode-intervals", "mode-countdown", "mode-multi"] where focused(id) {
+      return true
+    }
+    return false
+  }
+
+  /// Timers is a 3-column grid. Right on the tab bar opens Help, so this
+  /// steps into the grid first and never presses Right while a tab is focused.
   private func openSetupMode(_ id: String, screen: String) -> String {
     _ = ensureTabFocused()
     for _ in 0..<4 where !any("screen-wod").exists && !any(id).exists {
       press(.left, settle: 0.7)
     }
-    if !focused(id) {
-      for _ in 0..<5 {
-        for _ in 0..<5 {
-          if focused(id) { break }
-          press(.right, settle: 0.35)
-        }
-        if focused(id) { break }
-        press(.down, settle: 0.4)
+    if focusedTab() != nil {
+      press(.down, settle: 0.55)
+    }
+    if !focused(id) && onModeGrid() {
+      for _ in 0..<2 {
+        if focused(id) || !onModeGrid() { break }
+        press(.right, settle: 0.4)
+      }
+    }
+    if !focused(id) && onModeGrid() {
+      for _ in 0..<2 where onModeGrid() && !focused(id) {
+        press(.left, settle: 0.35)
+      }
+      if onModeGrid() && !focused(id) {
+        press(.down, settle: 0.45)
+      }
+      for _ in 0..<2 {
+        if focused(id) || !onModeGrid() { break }
+        press(.right, settle: 0.4)
       }
     }
     XCTAssertTrue(focused(id), "Could not focus \(id). \(snapshot())")

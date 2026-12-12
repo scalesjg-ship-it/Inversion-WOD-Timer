@@ -440,10 +440,13 @@ export function TvSettings({
             const place: SettingsPlace = { zone: 'sidebar', index };
             const open = index === selected;
             // Pair a phone sits at the top of a tall pane. A guide on this row
-            // sends Right into those controls. Other rows keep their own link.
+            // sends Right into those controls. Display's 1px nextFocusRight lines
+            // up with the style chips, so the same kind of guide sends Right to Beat ring.
             const remoteEntry = item.id === 'remote' && !plain
               ? [tags['phone-pair'], tags['watch-action']].filter((tag): tag is TvFocusTag => tag != null)
-              : [];
+              : item.id === 'display' && !plain
+                ? [tags['beat-ring']].filter((tag): tag is TvFocusTag => tag != null)
+                : [];
             const rowStyle = {
               minHeight: metrics.row,
               justifyContent: 'center' as const,
