@@ -1350,7 +1350,10 @@ final class AmericanaRemoteUITests: XCTestCase {
 
   private func openMode(_ id: String, screen: String) {
     leaveToWod()
-    _ = ensureTabFocused()
+    XCTAssertTrue(any(id).waitForExistence(timeout: 20) || any("screen-wod").waitForExistence(timeout: 8), "WOD list did not show \(id). \(snapshot())")
+    if !focused(id) {
+      _ = ensureTabFocused()
+    }
     for _ in 0..<4 where !any("screen-wod").exists && !any(id).exists {
       press(.left, settle: 0.45)
     }

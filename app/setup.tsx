@@ -221,7 +221,7 @@ function SetupForm({
   ) : null;
   const intervalWarning = mode === 'intervals' ? (
     <ChipRow
-      centered={tv}
+      alignSteppers={tv}
       accent={accent}
       exit={exitField === 'warning'}
       options={[0, 10, 30].map((seconds) => ({
@@ -566,20 +566,24 @@ function ChipRow({
   options,
   accent,
   centered = false,
+  alignSteppers = false,
   preferred = false,
   exit = false,
 }: {
   accent: string;
   options: { label: string; selected: boolean; onPress: () => void; testID: string }[];
   centered?: boolean;
+  /** Line the first chip up with the stepper minus, not the form's left edge. */
+  alignSteppers?: boolean;
   preferred?: boolean;
   /** TV only. Down from this row moves to Start, and Up from Start returns to the first chip. */
   exit?: boolean;
 }) {
   const setup = useTvSetupFocus();
+  const { width, height } = useWindowDimensions();
   const down = exit ? setup?.startHost ?? setup?.down ?? null : undefined;
-  return (
-    <View style={[styles.chips, centered && styles.chipsCentered]}>
+  const chips = (
+    <View style={[styles.chips, centered && !alignSteppers && styles.chipsCentered]}>
       {options.map((option, index) => (
         <Chip
           key={option.testID}
@@ -599,6 +603,14 @@ function ChipRow({
           }
         />
       ))}
+    </View>
+  );
+  if (!alignSteppers) return chips;
+  const labelWidth = tvSetupMetrics(width, height).labelWidth;
+  return (
+    <View style={styles.chips}>
+      <View style={{ width: labelWidth }} />
+      {chips}
     </View>
   );
 }

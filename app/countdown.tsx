@@ -155,7 +155,8 @@ export default function CountdownScreen() {
               onMinutes={(value) => applyDuration(joinDuration(hours, value, seconds))}
               onSeconds={(value) => applyDuration(joinDuration(hours, minutes, value))}
             />
-            <View style={[styles.chips, styles.chipsCentered]}>
+            <View style={styles.chips}>
+              <View style={{ width: metrics.labelWidth }} />
               <Chip label="+30s" color={accent} selected={false} testID="add-30" onPress={() => applyDuration(addCountdownSeconds(durationSeconds, 30))} />
               <Chip label="+1m" color={accent} selected={false} testID="add-60" onPress={() => applyDuration(addCountdownSeconds(durationSeconds, 60))} />
               <Chip label="+5m" color={accent} selected={false} testID="add-300" onPress={() => applyDuration(addCountdownSeconds(durationSeconds, 300))} />

@@ -375,25 +375,8 @@ export function TvSettings({
   }, [reportEntry]);
 
   const onSidebar = (index: number) => {
-    const edge = detailEdgeRef.current;
-    // Only the gym-name field ignores nextFocusLeft. One correction, then
-    // the sidebar can move. Holding the correction traps Down on Look.
-    if (edge?.zone === 'detail' && edge.id === 'brand-name' && edge.index !== index) {
-      detailEdgeRef.current = null;
-      const id = categories[edge.index]?.testID;
-      const pull = () => {
-        if (id) requestTvFocus(hosts.current[id]);
-      };
-      pull();
-      requestAnimationFrame(() => {
-        pull();
-        requestAnimationFrame(pull);
-      });
-      placeRef.current = { zone: 'sidebar', index: edge.index };
-      setSelected(edge.index);
-      return;
-    }
     placeRef.current = { zone: 'sidebar', index };
+    const edge = detailEdgeRef.current;
     if (edge?.zone === 'detail' && edge.index === index) detailEdgeRef.current = null;
     setSelected(index);
   };
@@ -654,6 +637,7 @@ function DetailBody({
   onDetail: (id: string) => void;
   focusOption: (id: string) => void;
 }) {
+  const [editingName, setEditingName] = useState(false);
   const heading = (label: string) => (
     <Text key={label} style={[styles.header, { fontSize: metricsHeader, lineHeight: metricsHeader + 4 }]}>
       {label}
@@ -693,24 +677,44 @@ function DetailBody({
               rememberPlace('brand-name', next.y, next.height);
             }}
           >
-            <TvTextField
-              testID="brand-name"
-              value={name}
-              onChangeText={setName}
-              onHost={(node) => bind('brand-name', node)}
-              onFocus={() => onDetail('brand-name')}
-              {...optionLinks('brand-name')}
-              onEndEditing={() => {
-                const next = name.trim().slice(0, 48);
-                if (!next) {
-                  setName(branding.gymName);
-                  return;
-                }
-                void update({ gymName: next });
-              }}
-              style={[styles.name, { minHeight: 64, fontSize: metricsBody }]}
-              maxLength={48}
-            />
+            {editingName ? (
+              <TvTextField
+                testID="brand-name"
+                value={name}
+                onChangeText={setName}
+                onHost={(node) => bind('brand-name', node)}
+                onFocus={() => onDetail('brand-name')}
+                {...optionLinks('brand-name')}
+                onEndEditing={() => {
+                  const next = name.trim().slice(0, 48);
+                  setEditingName(false);
+                  if (!next) {
+                    setName(branding.gymName);
+                    return;
+                  }
+                  void update({ gymName: next });
+                }}
+                style={[styles.name, { minHeight: 64, fontSize: metricsBody }]}
+                maxLength={48}
+              />
+            ) : (
+              <TvFocusPressable
+                testID="brand-name"
+                accessibilityRole="button"
+                accessibilityLabel={name}
+                accent={accent}
+                scale={false}
+                onHost={(node) => bind('brand-name', node)}
+                onFocus={() => onDetail('brand-name')}
+                onPress={() => setEditingName(true)}
+                {...optionLinks('brand-name')}
+                style={[styles.name, { minHeight: 64, justifyContent: 'center', paddingHorizontal: 16 }]}
+              >
+                <Text style={{ color: chrome.text, fontSize: metricsBody }} numberOfLines={1}>
+                  {name}
+                </Text>
+              </TvFocusPressable>
+            )}
           </View>
         </View>
       );
