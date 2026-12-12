@@ -11,6 +11,8 @@ export const SETUP_RAIL = {
   fourth: 40,
   fifth: 50,
   leadIn: 90,
+  /** Countdown warning chips sit under the lead-in. */
+  after: 100,
 } as const;
 
 /** Native tags for the left control of each row, keyed by {@link SETUP_RAIL}. */

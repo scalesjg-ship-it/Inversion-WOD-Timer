@@ -200,6 +200,7 @@ export function TvSettings({
   const detailEdgeRef = useRef<SettingsPlace | null>(null);
   const lastBack = useRef(0);
   const pendingDown = useRef(new Set<string>());
+  const detailFocusedAt = useRef(0);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const offset = useRef(0);
   const viewport = useRef(0);
@@ -335,10 +336,10 @@ export function TvSettings({
     if (!decision.accept) return;
     if (type === 'left') {
       const edge = detailEdgeRef.current;
-      // Only the gym name ignores nextFocusLeft. Other rows, including Beat ring,
-      // already link Left at the sidebar. Running this for every left-edge control
-      // pulls focus back to Display as soon as Beat ring receives it.
-      if (!edge || edge.zone !== 'detail' || edge.id !== 'brand-name') return;
+      if (!edge || edge.zone !== 'detail') return;
+      // Focus landing on Beat ring can emit a Left as its guide attaches.
+      // A real Left press comes after the viewer has been on that control.
+      if (Date.now() - detailFocusedAt.current < 700) return;
       const neighbor = settingsNeighbor(edge, 'left', categoryRows);
       if (neighbor.zone !== 'sidebar') return;
       // The text field's inner view ignores nextFocusLeft, so the focus
@@ -379,6 +380,7 @@ export function TvSettings({
     const place: SettingsPlace = { zone: 'detail', index: selected, id };
     placeRef.current = place;
     detailEdgeRef.current = place;
+    detailFocusedAt.current = Date.now();
     reveal(id);
   };
 

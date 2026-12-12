@@ -163,6 +163,8 @@ export default function CountdownScreen() {
                   <Chip
                     key={choice.id}
                     bridge={index === 0 ? 'entry' : true}
+                    railSlot={SETUP_RAIL.after}
+                    railHead={index === 0}
                     label={choice.label}
                     color={accent}
                     selected={marks.includes(choice.seconds)}
@@ -178,6 +180,7 @@ export default function CountdownScreen() {
                 ))}
                 <Chip
                   bridge
+                  railSlot={SETUP_RAIL.after}
                   label="Last 3s"
                   color={accent}
                   selected={finalBeepsEnabled(marks)}

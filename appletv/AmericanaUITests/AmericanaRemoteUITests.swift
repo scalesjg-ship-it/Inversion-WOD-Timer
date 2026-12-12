@@ -225,6 +225,8 @@ final class AmericanaRemoteUITests: XCTestCase {
   /// that runs for every row, or a scaled full-width row, snaps it back.
   func testDisplayRightStaysOnBeatRing() {
     step("open Settings") { openTab("tab-settings", screen: "screen-settings", direction: .right) }
+    step("Down to Brand") { downToCategory("settings-category-brand", detail: "settings-detail-brand") }
+    step("Down to Look") { downToCategory("settings-category-look", detail: "settings-detail-look") }
     step("Down to Display") { downToCategory("settings-category-display", detail: "settings-detail-display") }
     step("Right stays on Beat ring") {
       XCTAssertTrue(focused("settings-category-display"), "Right was not taken from Display. \(snapshot())")
@@ -1250,10 +1252,17 @@ final class AmericanaRemoteUITests: XCTestCase {
     for _ in 0..<4 where !any("screen-wod").exists && !any(id).exists {
       press(.left, settle: 0.7)
     }
-    XCTAssertTrue(
-      nudge(id, directions: [.down, .right, .left], limit: 12),
-      "Could not focus \(id). \(snapshot())"
-    )
+    if !focused(id) {
+      for _ in 0..<5 {
+        for _ in 0..<5 {
+          if focused(id) { break }
+          press(.right, settle: 0.35)
+        }
+        if focused(id) { break }
+        press(.down, settle: 0.4)
+      }
+    }
+    XCTAssertTrue(focused(id), "Could not focus \(id). \(snapshot())")
     press(.select, settle: 0.9)
     XCTAssertTrue(any(screen).waitForExistence(timeout: 12), "\(id) setup did not open. \(snapshot())")
     XCTAssertTrue(waitForSomeFocus(timeout: 6), "\(id) opened with nothing focused. \(snapshot())")
