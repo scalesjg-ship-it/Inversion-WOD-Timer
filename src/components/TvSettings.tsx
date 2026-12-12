@@ -134,6 +134,11 @@ function StopPairingOnLeave({ onStop }: { onStop: () => void }) {
 }
 
 /** One Back press can arrive as both a menu event and a hardware back. */
+/** Focus landing records its time outside render. A Left in the next 700ms is the guide attaching, not a press. */
+function markDetailFocus(stamp: { current: number }) {
+  stamp.current = Date.now();
+}
+
 function takeBack(lastBack: { current: number }): boolean {
   const now = Date.now();
   if (now - lastBack.current < 400) return false;
@@ -380,7 +385,7 @@ export function TvSettings({
     const place: SettingsPlace = { zone: 'detail', index: selected, id };
     placeRef.current = place;
     detailEdgeRef.current = place;
-    detailFocusedAt.current = Date.now();
+    markDetailFocus(detailFocusedAt);
     reveal(id);
   };
 
