@@ -44,7 +44,7 @@ export function beatListenPlan(platform: BeatPlatform): BeatListenPlan {
       listen: true,
       kind: 'tvos-external-mic',
       fallback:
-        'No microphone yet. Use a Continuity Microphone from a nearby iPhone or iPad, a paired Bluetooth headset, or tap tempo.',
+        'Connect your phone and turn Beat ring on there. No beats are arriving yet. A Continuity Microphone, a paired Bluetooth headset, or tap tempo also works.',
     };
   }
   if (platform.os === 'android' && platform.tv) {

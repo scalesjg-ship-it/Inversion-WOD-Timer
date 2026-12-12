@@ -89,6 +89,7 @@ export function TvBeatSection({
           onValueChange={(on) => void beat.setEnabled(on)}
           testID="beat-ring"
           accent={accent}
+          scale={false}
           onHost={(node) => bind('beat-ring', node)}
           onFocus={() => onDetail('beat-ring')}
           {...optionLinks('beat-ring')}

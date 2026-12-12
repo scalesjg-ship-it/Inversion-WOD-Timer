@@ -193,7 +193,7 @@ describe('several TVs', () => {
     g.first.commands.length = 0;
     expect(g.phone.sendBeat(1_700_000_000_000, 120)).toBe(true);
     g.flush();
-    expect(decodeMessage(g.first.commands.at(-1)?.line ?? '')).toEqual({ v: 1, type: 'beat', t: 1_700_000_000_000, bpm: 120 });
+    expect(decodeMessage(g.first.commands.at(-1)?.line ?? '')).toEqual({ v: 1, type: 'beat', t: 1_700_000_000_000 + OFFSET1, bpm: 120 });
     expect(g.second.commands).toHaveLength(missed);
   });
 

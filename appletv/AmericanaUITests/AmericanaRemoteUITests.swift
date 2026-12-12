@@ -196,6 +196,50 @@ final class AmericanaRemoteUITests: XCTestCase {
     step("Menu leaves setup") { menuLeavesSetup() }
   }
 
+  func testForTimeDownReachesStart() {
+    step("open For Time") { openSetupMode("mode-forTime", screen: "screen-setup") }
+    step("Down reaches Start") { downUntilStart("start-timer") }
+  }
+
+  func testAmrapDownReachesStart() {
+    step("open AMRAP") { openSetupMode("mode-amrap", screen: "screen-setup") }
+    step("Down reaches Start") { downUntilStart("start-timer") }
+  }
+
+  func testEmomDownReachesStart() {
+    step("open EMOM") { openSetupMode("mode-emom", screen: "screen-setup") }
+    step("Down reaches Start") { downUntilStart("start-timer") }
+  }
+
+  func testIntervalsDownReachesStart() {
+    step("open Intervals") { openSetupMode("mode-intervals", screen: "screen-setup") }
+    step("Down reaches Start") { downUntilStart("start-timer") }
+  }
+
+  func testCountdownDownReachesStart() {
+    step("open Countdown") { openSetupMode("mode-countdown", screen: "screen-countdown") }
+    step("Down reaches Start") { downUntilStart("start-countdown") }
+  }
+
+  /// Right from Display must land on Beat ring and stay there. A Left correction
+  /// that runs for every row, or a scaled full-width row, snaps it back.
+  func testDisplayRightStaysOnBeatRing() {
+    step("open Settings") { openTab("tab-settings", screen: "screen-settings", direction: .right) }
+    step("Down to Brand") { downToCategory("settings-category-brand", detail: "settings-detail-brand") }
+    step("Down to Look") { downToCategory("settings-category-look", detail: "settings-detail-look") }
+    step("Down to Display") { downToCategory("settings-category-display", detail: "settings-detail-display") }
+    step("Right stays on Beat ring") {
+      XCTAssertTrue(focused("settings-category-display"), "Right was not taken from Display. \(snapshot())")
+      press(.right, settle: 0.7)
+      XCTAssertTrue(focused("beat-ring"), "Right from Display did not land on Beat ring. \(snapshot())")
+      Thread.sleep(forTimeInterval: 2)
+      XCTAssertTrue(focused("beat-ring"), "Beat ring did not keep focus. \(snapshot())")
+      XCTAssertFalse(focused("settings-category-display"), "Focus snapped back to Display. \(snapshot())")
+      XCTAssertEqual(app.state, .runningForeground, "Right left the app")
+      return focusedIdentifier()
+    }
+  }
+
   // MARK: - Steps
 
   private func openWodTab() -> String {
@@ -1201,6 +1245,58 @@ final class AmericanaRemoteUITests: XCTestCase {
       XCTAssertTrue(any(id).waitForExistence(timeout: 4), "\(id) was not on Intervals. \(snapshot())")
     }
     return "presets=\(any("interval-preset-tabata").label)"
+  }
+
+  private func onModeGrid() -> Bool {
+    for id in ["mode-forTime", "mode-amrap", "mode-emom", "mode-intervals", "mode-countdown", "mode-multi"] where focused(id) {
+      return true
+    }
+    return false
+  }
+
+  /// Timers is a 3-column grid. Right on the tab bar opens Help, so this
+  /// steps into the grid first and never presses Right while a tab is focused.
+  private func openSetupMode(_ id: String, screen: String) -> String {
+    _ = ensureTabFocused()
+    for _ in 0..<4 where !any("screen-wod").exists && !any(id).exists {
+      press(.left, settle: 0.7)
+    }
+    if focusedTab() != nil {
+      press(.down, settle: 0.55)
+    }
+    if !focused(id) && onModeGrid() {
+      for _ in 0..<2 {
+        if focused(id) || !onModeGrid() { break }
+        press(.right, settle: 0.4)
+      }
+    }
+    if !focused(id) && onModeGrid() {
+      for _ in 0..<2 where onModeGrid() && !focused(id) {
+        press(.left, settle: 0.35)
+      }
+      if onModeGrid() && !focused(id) {
+        press(.down, settle: 0.45)
+      }
+      for _ in 0..<2 {
+        if focused(id) || !onModeGrid() { break }
+        press(.right, settle: 0.4)
+      }
+    }
+    XCTAssertTrue(focused(id), "Could not focus \(id). \(snapshot())")
+    press(.select, settle: 0.9)
+    XCTAssertTrue(any(screen).waitForExistence(timeout: 12), "\(id) setup did not open. \(snapshot())")
+    XCTAssertTrue(waitForSomeFocus(timeout: 6), "\(id) opened with nothing focused. \(snapshot())")
+    return "focus=\(focusedIdentifier())"
+  }
+
+  private func downUntilStart(_ startId: String) -> String {
+    let began = focusedIdentifier()
+    for _ in 0..<16 where !focused(startId) {
+      press(.down, settle: 0.5)
+    }
+    XCTAssertTrue(focused(startId), "Down from \(began) did not reach \(startId). \(snapshot())")
+    XCTAssertEqual(app.state, .runningForeground, "Down left the app")
+    return "from=\(began) focus=\(focusedIdentifier())"
   }
 
   private func openTabataSetup() -> String {

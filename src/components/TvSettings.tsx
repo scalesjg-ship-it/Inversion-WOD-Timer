@@ -134,6 +134,11 @@ function StopPairingOnLeave({ onStop }: { onStop: () => void }) {
 }
 
 /** One Back press can arrive as both a menu event and a hardware back. */
+/** Focus landing records its time outside render. A Left in the next 700ms is the guide attaching, not a press. */
+function markDetailFocus(stamp: { current: number }) {
+  stamp.current = Date.now();
+}
+
 function takeBack(lastBack: { current: number }): boolean {
   const now = Date.now();
   if (now - lastBack.current < 400) return false;
@@ -200,6 +205,7 @@ export function TvSettings({
   const detailEdgeRef = useRef<SettingsPlace | null>(null);
   const lastBack = useRef(0);
   const pendingDown = useRef(new Set<string>());
+  const detailFocusedAt = useRef(0);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const offset = useRef(0);
   const viewport = useRef(0);
@@ -336,6 +342,9 @@ export function TvSettings({
     if (type === 'left') {
       const edge = detailEdgeRef.current;
       if (!edge || edge.zone !== 'detail') return;
+      // Focus landing on Beat ring can emit a Left as its guide attaches.
+      // A real Left press comes after the viewer has been on that control.
+      if (Date.now() - detailFocusedAt.current < 700) return;
       const neighbor = settingsNeighbor(edge, 'left', categoryRows);
       if (neighbor.zone !== 'sidebar') return;
       // The text field's inner view ignores nextFocusLeft, so the focus
@@ -376,6 +385,7 @@ export function TvSettings({
     const place: SettingsPlace = { zone: 'detail', index: selected, id };
     placeRef.current = place;
     detailEdgeRef.current = place;
+    markDetailFocus(detailFocusedAt);
     reveal(id);
   };
 
@@ -435,10 +445,13 @@ export function TvSettings({
             const place: SettingsPlace = { zone: 'sidebar', index };
             const open = index === selected;
             // Pair a phone sits at the top of a tall pane. A guide on this row
-            // sends Right into those controls. Other rows keep their own link.
+            // sends Right into those controls. Display's 1px nextFocusRight lines
+            // up with the style chips, so the same kind of guide sends Right to Beat ring.
             const remoteEntry = item.id === 'remote' && !plain
               ? [tags['phone-pair'], tags['watch-action']].filter((tag): tag is TvFocusTag => tag != null)
-              : [];
+              : item.id === 'display' && !plain
+                ? [tags['beat-ring']].filter((tag): tag is TvFocusTag => tag != null)
+                : [];
             const rowStyle = {
               minHeight: metrics.row,
               justifyContent: 'center' as const,

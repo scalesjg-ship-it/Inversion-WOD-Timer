@@ -53,6 +53,18 @@ export interface BeatProjection {
   energy: number;
 }
 
+/**
+ * A phone beat carries that phone's clock. A phone ahead of this TV would
+ * keep every beat in the future, and the ring would never move.
+ * Stamps that are already on this clock stay put. The rest use this TV's time.
+ */
+export function beatOnReceiverClock(at: number, now: number, holdMs = BEAT_HOLD_MS): number {
+  if (!Number.isFinite(at) || at <= 0 || !Number.isFinite(now)) return now;
+  if (at > now) return now;
+  if (now - at > holdMs) return now;
+  return Math.round(at);
+}
+
 export const IDLE_ANCHOR: BeatAnchor = {
   micAt: 0,
   micBpm: 0,

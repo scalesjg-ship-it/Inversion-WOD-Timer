@@ -249,9 +249,11 @@ export class PhoneRemote {
     if (!Number.isInteger(bpm) || bpm < 0 || bpm > 220) return false;
     const now = this.deps.now();
     if (now - this.lastBeatSent < 250) return false;
-    const line = encodeMessage({ v: 1, type: 'beat', t: at, bpm });
     let any = false;
     for (const link of this.links.values()) {
+      // Each TV has its own clock. A raw phone timestamp in the future never paints.
+      const t = link.offsetMs != null ? toTvClock(at, link.offsetMs) : at;
+      const line = encodeMessage({ v: 1, type: 'beat', t, bpm });
       if (link.sendLine(line)) any = true;
     }
     if (any) this.lastBeatSent = now;

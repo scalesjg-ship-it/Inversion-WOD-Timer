@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SavedPreset } from '@/src/timer/presetStore';
 import type { TimerConfig, TimerSnapshot } from '@/src/timer/types';
 import { emitBeat } from '@/src/beat/bus';
+import { beatOnReceiverClock } from '@/src/beat/clock';
 import {
   displayedWatchPhase,
   logWatchLink,
@@ -152,7 +153,7 @@ export function useRemoteLink(input: UseRemoteLinkInput) {
       const message = decodeMessage(line);
       if (message?.type === 'beat') {
         if (origin.kind === 'hub' && origin.from.device === 'phone') {
-          emitBeat({ origin: 'remote', t: message.t, bpm: message.bpm });
+          emitBeat({ origin: 'remote', t: beatOnReceiverClock(message.t, Date.now()), bpm: message.bpm });
         }
         return;
       }
