@@ -15,11 +15,16 @@
  * secret is the second half of the HKDF output and is never sent. A passive
  * listener who does not hold a private key cannot test other codes against
  * the confirmation tag, because that tag is keyed by a digest of the
- * Diffie-Hellman secret. An active attacker who replaces both public keys
- * learns the Diffie-Hellman secret on each side and can then try the 6-digit
- * code offline against a tag. The TV still has to tap Allow before anyone is
- * admitted, and a hello is limited per code. The role is a transcript field,
- * so it cannot be flipped after the tag is checked.
+ * Diffie-Hellman secret.
+ *
+ * An active attacker who replaces both public keys learns each side's
+ * Diffie-Hellman secret and can try the 6-digit code offline against a tag.
+ * That attacker cannot make both screens show the same comparison code: each
+ * side derives four digits from its own shared secret and the public keys it
+ * actually saw. The TV's Allow button tells the person to check that the
+ * phone or watch shows the same digits. A hello is limited per code, and an
+ * unaccepted claim drops after 15 seconds. The role is a transcript field, so
+ * it cannot be flipped after the tag is checked.
  *
  * Transcript, UTF-8, lines joined by `\n`:
  *   anthem-pair-v2
@@ -36,6 +41,18 @@
  * mac key = bytes 0..32, session secret = bytes 32..64.
  * offer tag = HMAC-SHA256(mac key, UTF-8 "offer\n" + transcript).
  * accept tag = HMAC-SHA256(mac key, UTF-8 "accept\n" + transcript).
+ *
+ * Comparison code, four digits. HKDF-SHA256(ikm = X25519 shared secret,
+ * salt = 32 zero bytes, info = the comparison transcript, L = 4).
+ * The integer is the first four bytes, big-endian, modulo 10000, zero-padded.
+ * Comparison transcript, UTF-8, lines joined by `\n` (the 6-digit code is not
+ * an input; it stays in the confirmation tag):
+ *   anthem-pair-sas-v2
+ *   <phone|watch>
+ *   <nonce hex>
+ *   <controller public key hex>
+ *   <TV public key hex>
+ *   <pairing id>
  */
 
 import { x25519 } from '@noble/curves/ed25519';
@@ -44,6 +61,7 @@ import { hexDecode, hexEncode, hmacSha256, macEqual, utf8Bytes } from './crypto'
 
 export const PAIR_TRANSCRIPT_LABEL = 'anthem-pair-v2';
 export const PAIR_HKDF_LABEL = 'AnthemGymTimer-pair-v2';
+export const PAIR_SAS_LABEL = 'anthem-pair-sas-v2';
 
 export type PairRole = 'phone' | 'watch';
 
@@ -154,4 +172,47 @@ export function confirmTag(macKey: Uint8Array, label: 'offer' | 'accept', transc
 
 export function confirmTagMatches(macKey: Uint8Array, label: 'offer' | 'accept', transcript: string, tag: string): boolean {
   return macEqual(confirmTag(macKey, label, transcript), tag);
+}
+
+export interface ComparisonFields {
+  role: PairRole;
+  nonce: string;
+  controllerPublic: Uint8Array;
+  tvPublic: Uint8Array;
+  pairingId: string;
+}
+
+/** Public keys each side actually saw. A swapped key changes this string. */
+export function comparisonTranscript(fields: ComparisonFields): string {
+  return [
+    PAIR_SAS_LABEL,
+    fields.role,
+    fields.nonce,
+    hexEncode(fields.controllerPublic),
+    hexEncode(fields.tvPublic),
+    fields.pairingId,
+  ].join('\n');
+}
+
+/**
+ * Four digits both screens show after the offer tag checks out.
+ * `peerPublic` is the other side's X25519 key as this side received it.
+ */
+export function comparisonCode(privateKey: Uint8Array, peerPublic: Uint8Array, fields: ComparisonFields): string | null {
+  const secret = sharedSecret(privateKey, peerPublic);
+  if (!secret) return null;
+  const okm = hkdfSha256(secret, new Uint8Array(0), utf8Bytes(comparisonTranscript(fields)), 4);
+  const n =
+    (((okm[0] ?? 0) << 24) | ((okm[1] ?? 0) << 16) | ((okm[2] ?? 0) << 8) | (okm[3] ?? 0)) >>> 0;
+  return String(n % 10000).padStart(4, '0');
+}
+
+/** Phone and watch, while they wait for Allow. Keep this string identical in WatchExchange.swift. */
+export function confirmTvShows(sas: string): string {
+  return `Confirm the TV shows ${sas}`;
+}
+
+/** TV Allow prompt. The person has to see the same digits on the controller. */
+export function allowControlLabel(who: string, sas: string): string {
+  return `Allow ${who} to control this TV? Check that it shows ${sas}.`;
 }

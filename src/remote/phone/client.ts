@@ -41,8 +41,10 @@ import {
 } from '../protocol';
 import { hexEncode } from '../relay/crypto';
 import {
+  comparisonCode,
   confirmTag,
   confirmTagMatches,
+  confirmTvShows,
   derivePairKeys,
   exchangeKeyPair,
   pairTranscript,
@@ -471,7 +473,14 @@ export class PhoneRemote {
       token: hs.target.token,
     };
     const derived = derivePairKeys(hs.keys.privateKey, tvPublic, fields);
-    if (!derived || !confirmTagMatches(derived.macKey, 'offer', pairTranscript(fields), message.conf)) return;
+    const sas = comparisonCode(hs.keys.privateKey, tvPublic, {
+      role: 'phone',
+      nonce: hs.nonce,
+      controllerPublic: hs.keys.publicKey,
+      tvPublic,
+      pairingId: message.pairingId,
+    });
+    if (!derived || !sas || !confirmTagMatches(derived.macKey, 'offer', pairTranscript(fields), message.conf)) return;
     if (this.links.has(message.pairingId) || this.links.size >= MAX_PHONE_TVS) {
       hs.done = true;
       this.cancelHandshake();
@@ -481,6 +490,8 @@ export class PhoneRemote {
       return;
     }
     hs.agreed = { pairingId: message.pairingId, secret: hexEncode(derived.sessionSecret) };
+    this.banner = confirmTvShows(sas);
+    this.emit();
     for (const timer of hs.timers) timer.cancel();
     hs.timers = [
       this.deps.schedule(PAIRING_CONFIRM_MS, () => {

@@ -363,6 +363,17 @@ final class WatchRelayClient {
     }
     agreedSecret = WatchRelayHex.encode(derived.sessionSecret)
     agreedPairingId = pairingId
+    if let sas = WatchExchange.comparisonCode(
+      privateKey: helloKeys,
+      peerPublic: tvPublic,
+      role: "watch",
+      nonce: helloNonce,
+      controllerPublic: controllerPublic,
+      tvPublic: eph,
+      pairingId: pairingId
+    ) {
+      report(WatchExchange.confirmTvShows(sas), connected: false)
+    }
     sendPayload([
       "v": WatchWire.version,
       "kind": "accept",

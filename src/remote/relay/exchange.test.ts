@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest';
 
 import { hexDecode, hexEncode, hmacSha256, utf8Bytes } from './crypto';
 import {
+  comparisonCode,
   confirmTag,
   confirmTagMatches,
+  confirmTvShows,
   derivePairKeys,
   exchangeKeyPair,
   pairTranscript,
@@ -99,5 +101,37 @@ describe('pairing key exchange', () => {
     const otherNonce = pairTranscript({ ...right, nonce: 'ff'.repeat(16) });
     expect(confirmTag(phone.macKey, 'accept', otherNonce)).not.toBe(accept);
     expect(hmacSha256(phone.macKey, utf8Bytes(`accept\n${transcript}`))).toHaveLength(32);
+  });
+
+  it('shows the same comparison code to both sides, and a swapped key does not', () => {
+    const phone = exchangeKeyPair((count) => new Uint8Array(count).fill(7));
+    const tv = exchangeKeyPair((count) => new Uint8Array(count).fill(8));
+    const attacker = exchangeKeyPair((count) => new Uint8Array(count).fill(13));
+    if (!phone || !tv || !attacker) throw new Error('keys');
+    const honest = {
+      role: 'phone' as const,
+      nonce: 'ab'.repeat(16),
+      controllerPublic: phone.publicKey,
+      tvPublic: tv.publicKey,
+      pairingId: 'cd'.repeat(16),
+    };
+    const onPhone = comparisonCode(phone.privateKey, tv.publicKey, honest);
+    const onTv = comparisonCode(tv.privateKey, phone.publicKey, honest);
+    expect(onPhone).toMatch(/^\d{4}$/);
+    expect(onPhone).toBe(onTv);
+    expect(confirmTvShows(onPhone ?? '')).toBe(`Confirm the TV shows ${onPhone}`);
+    // The attacker sits between them and substitutes a key on each side.
+    const phoneSees = comparisonCode(phone.privateKey, attacker.publicKey, {
+      ...honest,
+      tvPublic: attacker.publicKey,
+    });
+    const tvSees = comparisonCode(tv.privateKey, attacker.publicKey, {
+      ...honest,
+      controllerPublic: attacker.publicKey,
+    });
+    expect(phoneSees).toMatch(/^\d{4}$/);
+    expect(tvSees).toMatch(/^\d{4}$/);
+    expect(phoneSees).not.toBe(tvSees);
+    expect(phoneSees).not.toBe(onPhone);
   });
 });

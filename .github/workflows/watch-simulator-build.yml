@@ -1,0 +1,151 @@
+# Compiles the Apple Watch target for the watchOS simulator.
+# Unsigned. Nothing is archived, exported, or uploaded to App Store Connect.
+# The prebuild and xcodebuild flags match apple-watch-screenshots.yml, and stop
+# once AmericanaWatch.app exists. Signing secrets are not read.
+name: Watch simulator build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - cursor/secure-pairing-exchange-5ba3
+
+concurrency:
+  group: watch-simulator-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  watch-simulator-build:
+    runs-on: macos-26
+    timeout-minutes: 120
+    env:
+      EXPO_NO_TELEMETRY: "1"
+      COCOAPODS_DISABLE_STATS: "1"
+      IOS_BUILD_NUMBER: "24"
+      WATCH_BUNDLE_ID: "com.garrettscales.americana.watchkitapp"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode 26.4 or newer
+        run: |
+          set -euo pipefail
+          DEVELOPER_DIR=$(python3 scripts/ci-select-xcode.py)
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          export DEVELOPER_DIR
+          sudo xcode-select -s "$DEVELOPER_DIR"
+          xcodebuild -version
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Prebuild the iPhone app
+        run: |
+          set -euo pipefail
+          if [ -n "${EXPO_TV:-}" ]; then
+            echo "::error::EXPO_TV must be unset for the iPhone and Watch project."
+            exit 1
+          fi
+          npx expo prebuild --platform ios
+          if ! grep -q 'SDKROOT = iphoneos;' ios/*.xcodeproj/project.pbxproj; then
+            echo "::error::expo prebuild did not produce an iPhone project"
+            exit 1
+          fi
+          if ! grep -q 'WATCHOS_DEPLOYMENT_TARGET' ios/*.xcodeproj/project.pbxproj; then
+            echo "::error::expo prebuild did not embed the Apple Watch app"
+            exit 1
+          fi
+          python3 scripts/ci-ios-signing.py verify-prebuild --ios-dir ios --env-file "$RUNNER_TEMP/prebuild.env"
+
+      - name: Boot a watchOS simulator
+        run: |
+          set -euo pipefail
+          python3 scripts/ci-watch-screenshots.py choose --preference auto > "$RUNNER_TEMP/watch-sim.env"
+          # shellcheck disable=SC1091
+          source "$RUNNER_TEMP/watch-sim.env"
+          {
+            echo "WATCH_DEVICE_NAME=$WATCH_DEVICE_NAME"
+            echo "WATCH_DEVICE_TYPE=$WATCH_DEVICE_TYPE"
+            echo "WATCH_RUNTIME_ID=$WATCH_RUNTIME_ID"
+          } >> "$GITHUB_ENV"
+          echo "Simulator: $WATCH_DEVICE_NAME"
+          xcrun simctl shutdown all || true
+          xcrun simctl delete AmericanaWatchBuild || true
+          WATCH_UDID=$(xcrun simctl create "AmericanaWatchBuild" "$WATCH_DEVICE_TYPE" "$WATCH_RUNTIME_ID")
+          echo "WATCH_UDID=$WATCH_UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$WATCH_UDID"
+
+      - name: Build the watch app for the watchOS simulator
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          if [ -z "${WATCH_UDID:-}" ]; then
+            echo "::error::WATCH_UDID is empty. The watch simulator was not created."
+            exit 1
+          fi
+          set -- ios/*.xcodeproj
+          if [ "$#" -ne 1 ] || [ ! -d "$1" ] || [ "$(basename "$1")" = "Pods.xcodeproj" ]; then
+            echo "::error::Expected one app xcodeproj under ios/, found $#."
+            exit 1
+          fi
+          PROJECT=$1
+          DERIVED="$RUNNER_TEMP/watch-derived"
+          python3 scripts/ci-watch-screenshots.py scheme --project "$PROJECT"
+          xcodebuild -project "$PROJECT" -scheme AmericanaWatch -list | tee artifacts/xcodebuild-list.txt
+          if ! grep -q 'AmericanaWatch' artifacts/xcodebuild-list.txt; then
+            echo "::error::xcodebuild -list did not mention AmericanaWatch."
+            exit 1
+          fi
+          set +e
+          set -o pipefail
+          xcodebuild build \
+            -project "$PROJECT" \
+            -scheme AmericanaWatch \
+            -configuration Debug \
+            -sdk watchsimulator \
+            -destination "id=$WATCH_UDID" \
+            -derivedDataPath "$DERIVED" \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=- \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            ONLY_ACTIVE_ARCH=YES \
+            | tee artifacts/xcodebuild.log
+          status=${PIPESTATUS[0]}
+          set -e
+          tail -n 80 artifacts/xcodebuild.log > artifacts/xcodebuild-tail.log || true
+          if [ "$status" -ne 0 ]; then
+            echo "::error::Watch simulator build failed"
+            exit "$status"
+          fi
+          APP="$DERIVED/Build/Products/Debug-watchsimulator/AmericanaWatch.app"
+          if [ ! -d "$APP" ]; then
+            APP=$(find "$DERIVED/Build/Products" -type d -path '*/Debug-watchsimulator/AmericanaWatch.app' -print -quit)
+          fi
+          if [ -z "${APP:-}" ] || [ ! -d "$APP" ]; then
+            echo "::error::Debug watch build did not produce AmericanaWatch.app"
+            find "$DERIVED/Build/Products" -type d -name '*.app' -print || true
+            exit 1
+          fi
+          echo "Built $APP"
+
+      - name: Upload the build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: watch-simulator-build
+          path: artifacts
+          if-no-files-found: ignore

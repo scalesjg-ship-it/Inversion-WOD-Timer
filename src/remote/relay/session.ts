@@ -16,6 +16,7 @@ import { decodeMessage, encodeMessage, outdatedPeer, updateAppMessage, type Remo
 
 import { openRelay, relayVersionFault, sealRelay, type RelayEnvelope } from './envelope';
 import {
+  comparisonCode,
   confirmTag,
   confirmTagMatches,
   derivePairKeys,
@@ -58,7 +59,7 @@ export interface RelaySnapshot {
   /** Set when a peer's protocol number is outside the range this build runs. */
   notice?: string | null;
   /** Set after the key exchange checks out, until the person at the TV allows it. */
-  pending?: { device: RemoteDevice; name: string | null } | null;
+  pending?: { device: RemoteDevice; name: string | null; sas: string } | null;
 }
 
 export interface RelayLink {
@@ -153,7 +154,7 @@ export class TvRelay {
   private pending: 'soft' | 'force' | null = null;
   private lastDevices = '';
   private notice: string | null = null;
-  private admission: { record: RemotePairing; lan: LanConnection | null; reply: (message: unknown) => void } | null = null;
+  private admission: { record: RemotePairing; lan: LanConnection | null; reply: (message: unknown) => void; sas: string } | null = null;
   private claimTimer: { cancel: () => void } | null = null;
 
   constructor(
@@ -472,6 +473,17 @@ export class TvRelay {
       this.releaseClaim();
       return;
     }
+    const sas = comparisonCode(tvPrivate, controllerPublic, {
+      role: handshake.role,
+      nonce: handshake.watchNonce,
+      controllerPublic,
+      tvPublic,
+      pairingId: handshake.pairingId,
+    });
+    if (!sas) {
+      this.releaseClaim();
+      return;
+    }
     const record: RemotePairing = {
       pairingId: handshake.pairingId,
       secret: hexEncode(derived.sessionSecret),
@@ -482,7 +494,7 @@ export class TvRelay {
     if (handshake.name) record.name = handshake.name;
     this.claimTimer?.cancel();
     this.claimTimer = null;
-    this.admission = { record, lan, reply };
+    this.admission = { record, lan, reply, sas };
     this.refresh(true);
   }
 
@@ -723,11 +735,17 @@ export class TvRelay {
       paired: this.sessions.size > 0,
       notice: this.notice,
       pending: this.admission
-        ? { device: this.admission.record.device === 'phone' ? 'phone' : 'watch', name: this.admission.record.name ?? null }
+        ? {
+            device: this.admission.record.device === 'phone' ? 'phone' : 'watch',
+            name: this.admission.record.name ?? null,
+            sas: this.admission.sas,
+          }
         : null,
     };
-    const pendingKey = next.pending ? `${next.pending.device}:${next.pending.name ?? ''}` : '';
-    const previousPending = this.snapshot.pending ? `${this.snapshot.pending.device}:${this.snapshot.pending.name ?? ''}` : '';
+    const pendingKey = next.pending ? `${next.pending.device}:${next.pending.name ?? ''}:${next.pending.sas}` : '';
+    const previousPending = this.snapshot.pending
+      ? `${this.snapshot.pending.device}:${this.snapshot.pending.name ?? ''}:${this.snapshot.pending.sas}`
+      : '';
     const changed =
       next.phase !== this.snapshot.phase ||
       next.code !== this.snapshot.code ||

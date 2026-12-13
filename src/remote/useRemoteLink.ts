@@ -34,6 +34,7 @@ import {
   type RemoteCommand,
   type RemotePeer,
 } from './protocol';
+import { allowControlLabel } from './relay/exchange';
 import type { RemoteDevice } from './relay/pairing';
 import type { RelaySnapshot, RemoteDeviceStatus, RemoteSource } from './relay/session';
 import { useRemoteHub } from './useRemoteHub';
@@ -460,7 +461,10 @@ export function useRemoteLink(input: UseRemoteLinkInput) {
       hubRef.current?.stopPairing();
     },
     pendingLabel: hub.snapshot.pending
-      ? `Allow ${hub.snapshot.pending.name ?? (hub.snapshot.pending.device === 'phone' ? 'this phone' : 'this Apple Watch')} to control this TV?`
+      ? allowControlLabel(
+          hub.snapshot.pending.name ?? (hub.snapshot.pending.device === 'phone' ? 'this phone' : 'this Apple Watch'),
+          hub.snapshot.pending.sas,
+        )
       : null,
     allowPairing: () => hubRef.current?.confirmPending(true),
     denyPairing: () => hubRef.current?.confirmPending(false),
