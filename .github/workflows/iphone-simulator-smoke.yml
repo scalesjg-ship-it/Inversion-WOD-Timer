@@ -223,10 +223,12 @@ jobs:
               id: round-count-value
               text: "1"
           - takeScreenshot: 08-round
-          - tapOn:
-              id: timer-pause
-          - assertVisible:
-              id: timer-paused
+          # The phone hides Pause while the clock is running. The clock itself pauses.
+          - tapOn: "Tap the clock to pause"
+          - extendedWaitUntil:
+              visible:
+                id: timer-paused
+              timeout: 10000
           - takeScreenshot: 09-paused
           - tapOn:
               id: timer-reset
@@ -247,7 +249,7 @@ jobs:
           status=$?
           set -e
           if kill -0 "$rec_pid" 2>/dev/null; then
-            kill -TERM "$rec_pid" 2>/dev/null || true
+            kill -INT "$rec_pid" 2>/dev/null || true
             wait "$rec_pid" 2>/dev/null || true
           fi
           xcrun simctl io "$UDID" screenshot artifacts/final.png || true
