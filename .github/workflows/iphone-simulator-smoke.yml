@@ -203,19 +203,38 @@ jobs:
           - extendedWaitUntil:
               visible:
                 id: timer-phase
-                text: "Get ready"
               timeout: 20000
-          - copyTextFrom:
-              id: timer-clock
-          - evalScript: ${output.leadClock = maestro.copiedText}
-          - takeScreenshot: 06-get-ready
+          # The 10 second lead-in can finish before this assertion runs.
+          # Catch Get ready when it is still on screen, then require the work clock to change.
+          - runFlow:
+              when:
+                visible:
+                  id: timer-phase
+                  text: "Get ready"
+              commands:
+                - copyTextFrom:
+                    id: timer-clock
+                - evalScript: ${output.leadClock = maestro.copiedText}
+                - takeScreenshot: 06-get-ready
+                - extendedWaitUntil:
+                    visible:
+                      id: timer-phase
+                      text: "AMRAP"
+                    timeout: 25000
+                - assertNotVisible:
+                    text: ${output.leadClock}
           - extendedWaitUntil:
               visible:
                 id: timer-phase
                 text: "AMRAP"
-              timeout: 25000
-          - assertNotVisible:
-              text: ${output.leadClock}
+              timeout: 15000
+          - copyTextFrom:
+              id: timer-clock
+          - evalScript: ${output.workClock = maestro.copiedText}
+          - extendedWaitUntil:
+              notVisible:
+                text: ${output.workClock}
+              timeout: 8000
           - takeScreenshot: 07-clock-advanced
           - tapOn:
               id: round-count
