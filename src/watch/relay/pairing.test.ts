@@ -86,7 +86,8 @@ describe('pairing codes', () => {
       nonce,
     });
     expect(parseHandshake({ v: 1, kind: 'hello', nonce: 'nope' })).toBeNull();
-    expect(parseHandshake({ v: 2, kind: 'hello', nonce })).toBeNull();
+    expect(parseHandshake({ v: 2, kind: 'hello', nonce })).toEqual({ v: 2, kind: 'hello', nonce });
+    expect(parseHandshake({ v: 9, kind: 'hello', nonce })).toBeNull();
     expect(parseHandshake({ v: 1, kind: 'command', nonce })).toBeNull();
   });
 

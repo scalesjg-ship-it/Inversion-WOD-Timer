@@ -21,7 +21,7 @@ import {
   type RemoteState,
 } from '../remote/protocol';
 
-export { decodeMessage, encodeMessage, takeFrames } from '../remote/protocol';
+export { decodeMessage, encodeMessage, readMessage, takeFrames } from '../remote/protocol';
 
 export const WATCH_PROTOCOL_VERSION = REMOTE_PROTOCOL_VERSION;
 export const WATCH_SERVICE_NAME = REMOTE_SERVICE_NAME;

@@ -6,7 +6,15 @@
  * workout should be doing. It only carries lines and reports what came back.
  */
 
-import { decodeMessage, encodeMessage, type RemoteMessage, type RemotePresetItem, type RemoteState } from '../protocol';
+import {
+  encodeMessage,
+  outdatedPeer,
+  readMessage,
+  updateAppMessage,
+  type RemoteMessage,
+  type RemotePresetItem,
+  type RemoteState,
+} from '../protocol';
 import { openRelay, sealRelay } from '../relay/envelope';
 import { hexEncode } from '../relay/crypto';
 import { relayBackoffMs, sessionChannel } from '../relay/pairing';
@@ -356,8 +364,15 @@ export class TvLink {
   private onEnvelope(payload: unknown): void {
     const body = openRelay(this.pairing.secret, payload, this.deps.now(), this.seen);
     if (!body) return;
-    const message = decodeMessage(body);
-    if (!message) return;
+    const read = readMessage(body);
+    if (!read.ok) {
+      if (read.reason === 'version') {
+        this.message = updateAppMessage(outdatedPeer(read.version, 'phone', 'tv'));
+        this.hooks.onChange();
+      }
+      return;
+    }
+    const message = read.message;
     this.heardAt = this.deps.now();
     if (this.message === PHONE_SILENT_MESSAGE) this.message = null;
     switch (message.type) {
@@ -383,6 +398,10 @@ export class TvLink {
       case 'beat':
       case 'event':
       case 'command':
+        return;
+      case 'notice':
+        this.message = updateAppMessage(message.device);
+        this.hooks.onChange();
         return;
       default: {
         const unexpected: never = message;

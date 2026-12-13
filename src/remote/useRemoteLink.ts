@@ -22,7 +22,18 @@ import { mapRemoteCommand, type RemoteClockAction } from './commands';
 import { relaySnapshotFor } from './deviceStatus';
 import { buildRemoteState, watchEvents, type RemoteStateExtras } from './face';
 import { remotePresetItems } from './presets';
-import { decodeMessage, encodeMessage, presetsMessage, WATCH_COMMAND_NAMES, type RemoteCommand } from './protocol';
+import {
+  encodeForPeer,
+  encodeMessage,
+  outdatedPeer,
+  presetsMessage,
+  readMessage,
+  updateAppMessage,
+  updateNotice,
+  WATCH_COMMAND_NAMES,
+  type RemoteCommand,
+  type RemotePeer,
+} from './protocol';
 import type { RemoteDevice } from './relay/pairing';
 import type { RelaySnapshot, RemoteDeviceStatus, RemoteSource } from './relay/session';
 import { useRemoteHub } from './useRemoteHub';
@@ -124,10 +135,13 @@ export function useRemoteLink(input: UseRemoteLinkInput) {
     return { snapshot, state };
   }, []);
 
-  const stateLine = useCallback(() => {
-    const { state } = readState();
-    return encodeMessage({ ...state, seq: nextSeq() });
-  }, [nextSeq, readState]);
+  const stateLine = useCallback(
+    (peerVersion = 1) => {
+      const { state } = readState();
+      return encodeForPeer({ ...state, seq: nextSeq() }, peerVersion);
+    },
+    [nextSeq, readState],
+  );
 
   /** Hub controllers that should get a line now. A watch on the direct link skips the relay. */
   const hubTargets = useCallback(
@@ -148,9 +162,25 @@ export function useRemoteLink(input: UseRemoteLinkInput) {
     hubRef.current?.sendTo(pairingId, encodeMessage(presetsMessage(nextSeq(), remotePresetItems(saved))));
   }, [nextSeq]);
 
+  const [commandNotice, setCommandNotice] = useState<string | null>(null);
+  const directProtoRef = useRef(1);
+
   const handleCommand = useCallback(
     (line: string, origin: Origin) => {
-      const message = decodeMessage(line);
+      const read = readMessage(line);
+      if (!read.ok) {
+        if (read.reason === 'version') {
+          const other: RemotePeer = origin.kind === 'direct' || origin.from.device === 'watch' ? 'watch' : 'phone';
+          const device = outdatedPeer(read.version, 'tv', other);
+          setCommandNotice(updateAppMessage(device));
+          const notice = encodeMessage(updateNotice(device));
+          if (origin.kind === 'direct') watchNative()?.send(notice);
+          else hubRef.current?.sendTo(origin.from.pairingId, notice);
+        }
+        return;
+      }
+      const message = read.message;
+      if (message.v >= 2 && origin.kind === 'direct') directProtoRef.current = message.v;
       if (message?.type === 'beat') {
         if (origin.kind === 'hub' && origin.from.device === 'phone') {
           emitBeat({ origin: 'remote', t: beatOnReceiverClock(message.t, Date.now()), bpm: message.bpm });
@@ -169,12 +199,16 @@ export function useRemoteLink(input: UseRemoteLinkInput) {
         return;
       }
       if (message?.type === 'pong') return;
-      if (!message || message.type !== 'command') return;
-      const reply = (ok: boolean, action: RemoteCommand['name'] | 'ignore') => {
+      if (message.type !== 'command') return;
+      const reply = (ok: boolean, action: 'ignore' | Exclude<RemoteCommand['name'], 'unknown'>) => {
         const ack = encodeMessage({ v: 1, type: 'ack', id: message.id, ok, action });
         if (origin.kind === 'direct') watchNative()?.send(ack);
         else hubRef.current?.sendTo(origin.from.pairingId, ack);
       };
+      if (message.name === 'unknown') {
+        reply(false, 'ignore');
+        return;
+      }
       // An Apple Watch can only ask for its four commands, on either link.
       const fromWatch = origin.kind === 'direct' || origin.from.device === 'watch';
       if (fromWatch && !WATCH_COMMANDS.has(message.name)) {
@@ -184,7 +218,8 @@ export function useRemoteLink(input: UseRemoteLinkInput) {
       if (message.name === 'sync') {
         reply(true, 'sync');
         if (origin.kind === 'hub') {
-          hubRef.current?.sendTo(origin.from.pairingId, stateLine());
+          const proto = devicesRef.current.find((item) => item.pairingId === origin.from.pairingId)?.proto ?? 1;
+          hubRef.current?.sendTo(origin.from.pairingId, stateLine(proto));
           void sendPresets(origin.from.pairingId);
         }
         return;
@@ -263,14 +298,20 @@ export function useRemoteLink(input: UseRemoteLinkInput) {
       if (!due) return;
       lastKeyRef.current = key;
       lastAtRef.current = now;
-      const line = encodeMessage({ ...state, seq: nextSeq() });
-      native?.send(line);
+      const stamped = { ...state, seq: nextSeq() };
+      native?.send(encodeForPeer(stamped, directProtoRef.current));
       const targets = hubTargets();
-      for (const id of targets) hubRef.current?.sendTo(id, line);
+      for (const id of targets) {
+        const proto = devicesRef.current.find((item) => item.pairingId === id)?.proto ?? 1;
+        hubRef.current?.sendTo(id, encodeForPeer(stamped, proto));
+      }
       for (const event of watchEvents(previousRef.current, snapshot, nextSeq())) {
         const eventLine = encodeMessage(event);
         native?.send(eventLine);
-        for (const id of targets) hubRef.current?.sendTo(id, eventLine);
+        for (const id of targets) {
+          const proto = devicesRef.current.find((item) => item.pairingId === id)?.proto ?? 1;
+          hubRef.current?.sendTo(id, encodeForPeer(event, proto));
+        }
       }
       previousRef.current = snapshot;
     };
@@ -385,12 +426,14 @@ export function useRemoteLink(input: UseRemoteLinkInput) {
   const watchJoining = hub.snapshot.phase === 'joining' && codeFor === null && hub.devices.some((item) => item.device === 'watch' && !item.connected);
   const watches = hub.devices.filter((item) => item.device === 'watch');
   const phones = hub.devices.filter((item) => item.device === 'phone');
+  const protocolNotice = commandNotice ?? hub.snapshot.notice ?? null;
 
   return {
     // Apple Watch pane
     connected: directConnected || watches.some((item) => item.connected),
     phase,
-    message: watchJoining ? 'Connecting to Apple Watch…' : watchLinkMessage(phase, hub.configured),
+    protocolNotice,
+    message: protocolNotice ?? (watchJoining ? 'Connecting to Apple Watch…' : watchLinkMessage(phase, hub.configured)),
     watchControlVisible: watchButtonVisible(phase),
     pairingCode: watchRelay.code,
     offerPairCode: watchPairOfferVisible(phase, watchRelay.paired),
@@ -412,7 +455,9 @@ export function useRemoteLink(input: UseRemoteLinkInput) {
       startCode('phone', true);
     },
     stopPhonePairing: () => {
-      if (codeFor === 'phone') hubRef.current?.stopPairing();
+      // The Remote page shows the phone code and the watch code. Leaving it
+      // ends whichever handshake is up, so a watch code is not reissued forever.
+      hubRef.current?.stopPairing();
     },
     unpairDevice: (pairingId: string) => hubRef.current?.forget(pairingId),
     // Timer screen

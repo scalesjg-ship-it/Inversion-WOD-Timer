@@ -30,13 +30,21 @@
  * single-TV behavior it already had. It does not receive `adopt`.
  */
 
-import { encodeMessage, REMOTE_MAX_REPS, type RemoteCommandName, type RemotePresetItem, type RemoteState } from '../protocol';
+import {
+  encodeMessage,
+  outdatedPeer,
+  REMOTE_MAX_REPS,
+  updateAppMessage,
+  type RemoteCommandName,
+  type RemotePresetItem,
+  type RemoteState,
+} from '../protocol';
 import { hexEncode } from '../relay/crypto';
 import {
   acceptMessage,
   handshakeChannel,
   helloMessage,
-  parseHandshake,
+  readHandshake,
   PAIRING_CODE_MESSAGE,
   PAIRING_NETWORK_MESSAGE,
   secretFromOffer,
@@ -385,8 +393,18 @@ export class PhoneRemote {
   }
 
   private onOffer(hs: Handshake, payload: unknown, reply: (message: unknown) => void): void {
-    const message = parseHandshake(payload);
-    if (!message || message.kind !== 'offer') return;
+    const read = readHandshake(payload);
+    if (!read.ok) {
+      if (read.reason !== 'version') return;
+      this.failHandshake(updateAppMessage(outdatedPeer(read.version, 'phone', 'tv')));
+      return;
+    }
+    const message = read.message;
+    if (message.kind === 'reject' && message.reason === 'version') {
+      this.failHandshake(updateAppMessage(message.device));
+      return;
+    }
+    if (message.kind !== 'offer') return;
     const secret = secretFromOffer(message, hs.nonce, hs.target.token);
     if (!secret) return;
     if (this.links.has(message.pairingId) || this.links.size >= MAX_PHONE_TVS) {
@@ -415,6 +433,13 @@ export class PhoneRemote {
     hs.owner = link;
     link.start(adopted);
     this.persist();
+    this.emit();
+  }
+
+  private failHandshake(banner: string): void {
+    this.cancelHandshake();
+    this.pairing = false;
+    this.banner = banner;
     this.emit();
   }
 

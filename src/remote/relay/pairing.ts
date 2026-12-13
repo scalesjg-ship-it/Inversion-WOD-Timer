@@ -6,8 +6,20 @@
  * A phone that scanned the TV's QR code also knows a one-time 128-bit token.
  * It proves that in its hello, and the TV then sends the secret wrapped with a
  * key derived from the token instead of in the clear. A typed code (and every
- * Apple Watch) gets the plain offer the watch has always understood.
+ * Apple Watch that still speaks version 1) gets the plain offer the watch has
+ * always understood.
+ *
+ * Hello and offer carry the protocol number and a capabilities list. Version 1
+ * is still accepted. A version outside 1...2 is a mismatch, not a silent drop:
+ * the TV answers with `reject` and the controller shows the update line.
  */
+
+import {
+  ourCapabilities,
+  protocolInRange,
+  REMOTE_PROTOCOL_VERSION,
+  type RemotePeer,
+} from '../protocol';
 
 import { hexDecode, hexEncode, hmacHex, macEqual } from './crypto';
 
@@ -49,6 +61,8 @@ export interface RemotePairing {
   pairedAt: number;
   device?: 'phone';
   name?: string;
+  /** Protocol number announced at pairing. Absent means version 1. */
+  proto?: number;
 }
 
 /** The Apple Watch name for a pairing record. Same shape. */
@@ -67,12 +81,16 @@ export interface HandshakeSession {
   name?: string;
   /** The hello proved the QR token, so the offer was wrapped. */
   proven?: boolean;
+  /** Protocol number from the hello that claimed this handshake. Absent means 1. */
+  peerVersion?: number;
 }
 
 export interface HelloMessage {
-  v: 1;
+  v: 1 | 2;
   kind: 'hello';
   nonce: string;
+  /** Capabilities this controller implements. Version 2 sends the full list. */
+  cap?: string[];
   /** Phone only. A watch hello has none of these. */
   device?: 'phone';
   name?: string;
@@ -81,23 +99,40 @@ export interface HelloMessage {
 }
 
 export interface OfferMessage {
-  v: 1;
+  v: 1 | 2;
   kind: 'offer';
   pairingId: string;
-  /** Plain secret. What the watch reads. */
+  /** Capabilities this TV implements. Present on a version-2 offer. */
+  cap?: string[];
+  /** Plain secret. What a version-1 watch reads. */
   secret?: string;
   /** Secret XOR HMAC-SHA256(token, "wrap." + pairingId + "." + nonce), hex. */
   sealed?: string;
 }
 
 export interface AcceptMessage {
-  v: 1;
+  v: 1 | 2;
   kind: 'accept';
   pairingId: string;
   nonce: string;
 }
 
-export type HandshakeMessage = HelloMessage | OfferMessage | AcceptMessage;
+/** The peer's protocol number is outside the range this build runs. */
+export interface RejectMessage {
+  v: 1 | 2;
+  kind: 'reject';
+  reason: 'version';
+  proto: number;
+  /** The device the person should update. */
+  device: RemotePeer;
+}
+
+export type HandshakeMessage = HelloMessage | OfferMessage | AcceptMessage | RejectMessage;
+
+export type HandshakeRead =
+  | { ok: true; message: HandshakeMessage }
+  | { ok: false; reason: 'version'; version: number }
+  | { ok: false; reason: 'malformed' };
 
 /**
  * The channel name is the six digits only. A space in "814 947" is display
@@ -219,6 +254,7 @@ export function parsePairingRecord(value: unknown): RemotePairing | null {
   if (record.device === 'phone') parsed.device = 'phone';
   const name = cleanDeviceName(record.name);
   if (name) parsed.name = name;
+  if (record.proto === 2) parsed.proto = 2;
   return parsed;
 }
 
@@ -281,36 +317,76 @@ function isHex(value: unknown, length: number): value is string {
   return typeof value === 'string' && value.length === length && /^[0-9a-f]+$/.test(value);
 }
 
-export function parseHandshake(value: unknown): HandshakeMessage | null {
-  if (!value || typeof value !== 'object') return null;
+function handshakeVersion(value: unknown): 1 | 2 | null {
+  if (value !== 1 && value !== 2) return null;
+  return value;
+}
+
+function readCap(value: unknown): string[] | undefined {
+  if (!Array.isArray(value) || value.length === 0 || value.length > 16) return undefined;
+  const out: string[] = [];
+  for (const item of value) {
+    if (typeof item !== 'string' || !/^[a-z][a-z0-9-]{0,31}$/.test(item) || out.includes(item)) return undefined;
+    out.push(item);
+  }
+  return out;
+}
+
+export function readHandshake(value: unknown): HandshakeRead {
+  if (!value || typeof value !== 'object') return { ok: false, reason: 'malformed' };
   const record = value as Record<string, unknown>;
-  if (record.v !== 1) return null;
+  if (typeof record.v !== 'number' || !Number.isInteger(record.v)) return { ok: false, reason: 'malformed' };
+  if (!protocolInRange(record.v)) return { ok: false, reason: 'version', version: record.v };
+  const version = handshakeVersion(record.v);
+  if (!version) return { ok: false, reason: 'malformed' };
   switch (record.kind) {
     case 'hello': {
-      if (!isHex(record.nonce, PAIRING_NONCE_HEX)) return null;
-      const hello: HelloMessage = { v: 1, kind: 'hello', nonce: record.nonce };
+      if (!isHex(record.nonce, PAIRING_NONCE_HEX)) return { ok: false, reason: 'malformed' };
+      const hello: HelloMessage = { v: version, kind: 'hello', nonce: record.nonce };
+      const cap = readCap(record.cap);
+      if (cap) hello.cap = cap;
       if (record.device === 'phone') hello.device = 'phone';
       const name = cleanDeviceName(record.name);
       if (name) hello.name = name;
       if (isHex(record.proof, 64)) hello.proof = record.proof;
-      return hello;
+      return { ok: true, message: hello };
     }
     case 'offer': {
-      if (!isHex(record.pairingId, PAIRING_ID_HEX)) return null;
+      if (!isHex(record.pairingId, PAIRING_ID_HEX)) return { ok: false, reason: 'malformed' };
+      const cap = readCap(record.cap);
       if (isHex(record.secret, PAIRING_SECRET_HEX)) {
-        return { v: 1, kind: 'offer', pairingId: record.pairingId, secret: record.secret };
+        return { ok: true, message: { v: version, kind: 'offer', pairingId: record.pairingId, secret: record.secret, ...(cap ? { cap } : {}) } };
       }
       if (isHex(record.sealed, PAIRING_SECRET_HEX)) {
-        return { v: 1, kind: 'offer', pairingId: record.pairingId, sealed: record.sealed };
+        return { ok: true, message: { v: version, kind: 'offer', pairingId: record.pairingId, sealed: record.sealed, ...(cap ? { cap } : {}) } };
       }
-      return null;
+      return { ok: false, reason: 'malformed' };
     }
     case 'accept':
-      if (!isHex(record.pairingId, PAIRING_ID_HEX) || !isHex(record.nonce, PAIRING_NONCE_HEX)) return null;
-      return { v: 1, kind: 'accept', pairingId: record.pairingId, nonce: record.nonce };
+      if (!isHex(record.pairingId, PAIRING_ID_HEX) || !isHex(record.nonce, PAIRING_NONCE_HEX)) {
+        return { ok: false, reason: 'malformed' };
+      }
+      return { ok: true, message: { v: version, kind: 'accept', pairingId: record.pairingId, nonce: record.nonce } };
+    case 'reject': {
+      if (record.reason !== 'version') return { ok: false, reason: 'malformed' };
+      if (record.device !== 'tv' && record.device !== 'phone' && record.device !== 'watch') {
+        return { ok: false, reason: 'malformed' };
+      }
+      const proto = typeof record.proto === 'number' && Number.isInteger(record.proto) ? record.proto : 0;
+      return { ok: true, message: { v: version, kind: 'reject', reason: 'version', proto, device: record.device } };
+    }
     default:
-      return null;
+      return { ok: false, reason: 'malformed' };
   }
+}
+
+export function parseHandshake(value: unknown): HandshakeMessage | null {
+  const read = readHandshake(value);
+  return read.ok ? read.message : null;
+}
+
+export function rejectMessage(device: RemotePeer, peerVersion: number): RejectMessage {
+  return { v: 1, kind: 'reject', reason: 'version', proto: peerVersion, device };
 }
 
 /**
@@ -318,15 +394,17 @@ export function parseHandshake(value: unknown): HandshakeMessage | null {
  * so a listener on the 6-digit channel or the gym Wi-Fi does not see the key.
  */
 export function offerMessage(session: HandshakeSession): OfferMessage {
+  const version: 1 | 2 = session.peerVersion != null && session.peerVersion >= 2 ? 2 : 1;
+  const cap = version >= 2 ? ourCapabilities() : undefined;
   if (session.proven && session.token && session.watchNonce) {
     const sealed = wrapSecret(session.token, session.pairingId, session.watchNonce, session.secret);
-    if (sealed) return { v: 1, kind: 'offer', pairingId: session.pairingId, sealed };
+    if (sealed) return { v: version, kind: 'offer', pairingId: session.pairingId, sealed, ...(cap ? { cap } : {}) };
   }
-  return { v: 1, kind: 'offer', pairingId: session.pairingId, secret: session.secret };
+  return { v: version, kind: 'offer', pairingId: session.pairingId, secret: session.secret, ...(cap ? { cap } : {}) };
 }
 
 export function helloMessage(nonce: string, phone?: { name?: string; token?: string }): HelloMessage {
-  const hello: HelloMessage = { v: 1, kind: 'hello', nonce };
+  const hello: HelloMessage = { v: REMOTE_PROTOCOL_VERSION, kind: 'hello', nonce, cap: ourCapabilities() };
   if (!phone) return hello;
   hello.device = 'phone';
   const name = cleanDeviceName(phone.name);
@@ -346,7 +424,7 @@ export function secretFromOffer(offer: OfferMessage, nonce: string, token: strin
 }
 
 export function acceptMessage(pairingId: string, nonce: string): AcceptMessage {
-  return { v: 1, kind: 'accept', pairingId, nonce };
+  return { v: REMOTE_PROTOCOL_VERSION, kind: 'accept', pairingId, nonce };
 }
 
 /** First retry waits 500ms, then doubles, and stays at 15s. */
