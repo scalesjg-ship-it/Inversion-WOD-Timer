@@ -223,11 +223,12 @@ jobs:
               id: round-count-value
               text: "1"
           - takeScreenshot: 08-round
-          # The phone hides Pause while the clock is running. The clock itself pauses.
-          - tapOn: "Tap the clock to pause"
+          # The phone hides Pause while the clock is running. The digits sit on the
+          # pressable; the hint text under them does not receive the tap.
+          - tapOn:
+              id: timer-clock
           - extendedWaitUntil:
-              visible:
-                id: timer-paused
+              visible: "Paused.*"
               timeout: 10000
           - takeScreenshot: 09-paused
           - tapOn:
@@ -270,3 +271,4 @@ jobs:
             artifacts/maestro/**
             artifacts/xcodebuild.log
           if-no-files-found: warn
+          include-hidden-files: true
