@@ -56,7 +56,6 @@ export function BeatProvider({ children }: { children: ReactNode }) {
   const savedBpm = preferences.beatRingBpm;
   const enabled = preferences.beatRing;
   const sendBeat = useOptionalPhoneSendBeat();
-  const lastBeatLog = useRef(0);
   const restarts = useRef(0);
   const lastRestartAt = useRef(0);
   const appActive = useRef(AppState.currentState === 'active');
@@ -85,13 +84,6 @@ export function BeatProvider({ children }: { children: ReactNode }) {
     if (!enabled || !plan.listen) return undefined;
     const detector = createOnsetDetector(sensitivity);
     return subscribeLevels((level) => {
-      if (__DEV__) {
-        const now = Date.now();
-        if (now - lastBeatLog.current >= 500) {
-          lastBeatLog.current = now;
-          console.log(`[beat] level ${level.toFixed(3)}`);
-        }
-      }
       const sample = detector.push(level, Date.now());
       if (!sample.beat) return;
       emitBeat({ origin: 'mic', t: Date.now(), bpm: sample.bpm });

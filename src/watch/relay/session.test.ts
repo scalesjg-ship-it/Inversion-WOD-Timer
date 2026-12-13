@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import { decodeMessage } from '../protocol';
 
-import { sealRelay } from './envelope';
-import { formatPairingCode, handshakeChannel, type WatchPairing } from './pairing';
-import { parseRealtimeFrame, type RealtimeListener } from './realtime';
-import { TvRelay, type RelayLink, type RelaySnapshot } from './session';
+import { sealRelay } from '../../remote/relay/envelope';
+import { formatPairingCode, handshakeChannel, type WatchPairing } from '../../remote/relay/pairing';
+import { parseRealtimeFrame, type RealtimeListener } from '../../remote/relay/realtime';
+import { TvRelay, type RelayLink, type RelaySnapshot } from '../../remote/relay/session';
 
 class FakeLink implements RelayLink {
   sent: unknown[] = [];

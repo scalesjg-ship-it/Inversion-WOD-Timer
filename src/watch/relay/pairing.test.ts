@@ -17,7 +17,7 @@ import {
   parsePairingRecord,
   relayBackoffMs,
   sessionChannel,
-} from './pairing';
+} from '../../remote/relay/pairing';
 
 function sequence(bytes: number[]): (count: number) => Uint8Array {
   let index = 0;

@@ -21,7 +21,6 @@ interface TvSetupFocusApi {
   bindLast: (tag: TvFocusTag | null) => void;
   bindStart: (node: Host | null) => void;
   bindPreset: (node: Host | null) => void;
-  bindBridge: (node: Host | null) => void;
   setExitHosts: (hosts: (Host | null)[]) => void;
   /** Left control of one setup row. Down follows these in slot order to Start. */
   bindRail: (slot: number, node: Host | null) => void;
@@ -87,9 +86,6 @@ export function TvSetupFocus({ children }: { children: ReactNode }) {
   const bindPreset = useCallback((node: Host | null) => {
     publishTag(node, setPresetTag);
   }, []);
-  const bindBridge = useCallback((node: Host | null) => {
-    void node;
-  }, []);
   const setExitHosts = useCallback((hosts: (Host | null)[]) => {
     setExitHostsState((current) => (sameHosts(current, hosts) ? current : hosts.filter((host): host is Host => host != null)));
   }, []);
@@ -128,13 +124,12 @@ export function TvSetupFocus({ children }: { children: ReactNode }) {
       bindLast,
       bindStart,
       bindPreset,
-      bindBridge,
       setExitHosts,
       bindRail,
       railDown: (slot: number) => railStep(rail, slot, 'down', startTag),
       railUp: (slot: number) => railStep(rail, slot, 'up', startTag),
     }),
-    [bindBridge, bindLast, bindPreset, bindRail, bindStart, exitHosts, lastEntry, presetTag, rail, setExitHosts, startHost, startTag],
+    [bindLast, bindPreset, bindRail, bindStart, exitHosts, lastEntry, presetTag, rail, setExitHosts, startHost, startTag],
   );
 
   return <TvSetupFocusContext.Provider value={api}>{children}</TvSetupFocusContext.Provider>;

@@ -701,7 +701,6 @@ export function Chip({
       onHost={(node) => {
         if (linked && railHead) setup.bindRail(railSlot, node);
         if (onHost) onHost(node);
-        else if (tv && bridge === 'entry') setup?.bindBridge(node);
       }}
       focusUp={up}
       focusDown={down}
