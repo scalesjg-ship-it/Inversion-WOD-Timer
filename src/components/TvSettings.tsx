@@ -856,8 +856,7 @@ function DetailBody({
           {watch ? (
             <>
               {heading('Apple Watch')}
-            {heading('Apple Watch')}
-            <Text testID="watch-status" style={[styles.header, { fontSize: metricsBody, lineHeight: metricsBody + 6, color: chrome.text }]}>
+              <Text testID="watch-status" style={[styles.header, { fontSize: metricsBody, lineHeight: metricsBody + 6, color: chrome.text }]}>
               {watch?.message ?? 'Open this page to pair. The timer stays clear.'}
             </Text>
             <TvFocusPressable
