@@ -26,6 +26,7 @@ import {
   partLabel,
   roundLabel,
   snapshotPhaseLabel,
+  warningAnnounceSeconds,
 } from '@/src/timer/labels';
 import {
   canCount,
@@ -831,7 +832,7 @@ function TimerScreen() {
             ) : null}
             {timer.snapshot.warningActive ? (
               <Text style={[styles.warning, { color: attention }]} testID="timer-warning">
-                Last {config.warningSeconds} seconds
+                Last {warningAnnounceSeconds(config, timer.snapshot.part)} seconds
               </Text>
             ) : null}
             {timer.snapshot.paused ? (
