@@ -12,6 +12,7 @@ import { RouteErrorBoundary } from '@/src/components/RouteErrorBoundary';
 import { PreferencesProvider, usePreferences } from '@/src/preferences/PreferencesProvider';
 import { PhoneRemoteProvider } from '@/src/remote/phone/PhoneRemoteProvider';
 import { RemoteLinkProvider } from '@/src/remote/RemoteLinkProvider';
+import { StoreReviewLaunch } from '@/src/review/StoreReviewLaunch';
 import { TimerSessionProvider } from '@/src/session/TimerSession';
 import { chrome } from '@/src/theme/chrome';
 
@@ -38,6 +39,7 @@ export default function RootLayout() {
           <RemoteLinkProvider>
             <PhoneRemoteProvider>
               <BeatProvider>
+                <StoreReviewLaunch />
                 <RootGate fontsLoaded={loaded} />
               </BeatProvider>
             </PhoneRemoteProvider>
