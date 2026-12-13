@@ -239,6 +239,14 @@ body:not(.home) footer {
   color: var(--bg);
 }
 
+.devices {
+  max-width: 36rem;
+  margin: 0.9rem auto 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+
 .features {
   padding-bottom: 3.25rem;
 }
