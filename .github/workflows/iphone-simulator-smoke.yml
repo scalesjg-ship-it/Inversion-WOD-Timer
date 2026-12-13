@@ -1,0 +1,270 @@
+# Unsigned iPhone simulator smoke test. No signing secrets and no store upload.
+# The flow is written here so a branch can run it from this file alone.
+name: iPhone simulator smoke
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "app/**"
+      - "src/**"
+      - "modules/**"
+      - "plugins/**"
+      - "targets/**"
+      - "package.json"
+      - "app.json"
+      # This file is not under those trees. Include it so the pull request that
+      # adds the workflow runs the smoke test against main.
+      - ".github/workflows/iphone-simulator-smoke.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-simulator-smoke-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  iphone-simulator-smoke:
+    name: iPhone simulator smoke
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      EXPO_NO_TELEMETRY: "1"
+      CI: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          set -euo pipefail
+          if DEVELOPER_DIR=$(python3 scripts/ci-select-xcode.py); then
+            echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+            sudo xcode-select -s "$DEVELOPER_DIR"
+          fi
+          xcodebuild -version
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Prebuild the iPhone app
+        run: |
+          set -euo pipefail
+          unset EXPO_TV || true
+          if [ -d ios ]; then
+            echo "ios/ already exists; this job expects a generated project"
+            exit 1
+          fi
+          npx expo prebuild --platform ios --no-install
+          if ! grep -q 'SDKROOT = iphoneos;' ios/*.xcodeproj/project.pbxproj; then
+            echo "expo prebuild did not produce an iPhone project"
+            exit 1
+          fi
+          (cd ios && pod install)
+
+      - name: Boot an iPhone simulator
+        id: sim
+        run: |
+          set -euo pipefail
+          UDID=$(python3 - << 'PY'
+          import json, subprocess, sys
+          raw = subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"], text=True)
+          devices = json.loads(raw)["devices"]
+          found = []
+          for runtime, entries in devices.items():
+              if "iOS" not in runtime:
+                  continue
+              for device in entries:
+                  name = device.get("name", "")
+                  if device.get("isAvailable") and name.startswith("iPhone"):
+                      found.append((name, device["udid"]))
+          if not found:
+              sys.exit("No available iPhone simulator")
+          def rank(item):
+              name = item[0]
+              score = 0
+              if "Pro" in name:
+                  score += 2
+              if "SE" in name or "mini" in name:
+                  score -= 3
+              return (score, name)
+          found.sort(key=rank)
+          print(found[-1][1])
+          print("Using " + found[-1][0], file=sys.stderr)
+          PY
+          )
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+
+      - name: Build and install
+        run: |
+          set -euo pipefail
+          UDID="${{ steps.sim.outputs.udid }}"
+          WORKSPACE=$(ls -d ios/*.xcworkspace | grep -v '/Pods' | head -n 1)
+          SCHEME_FILE=$(ls ios/*.xcodeproj/xcshareddata/xcschemes/*.xcscheme | head -n 1)
+          SCHEME=$(basename "$SCHEME_FILE" .xcscheme)
+          echo "workspace=$WORKSPACE scheme=$SCHEME udid=$UDID"
+          mkdir -p artifacts
+          FORCE_BUNDLING=1 RCT_NO_LAUNCH_PACKAGER=1 \
+            xcodebuild \
+              -workspace "$WORKSPACE" \
+              -scheme "$SCHEME" \
+              -configuration Release \
+              -sdk iphonesimulator \
+              -destination "id=$UDID" \
+              -derivedDataPath "$PWD/build" \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY=- \
+              COMPILER_INDEX_STORE_ENABLE=NO \
+              | tee artifacts/xcodebuild.log
+          APP=$(find build/Build/Products -type d -name '*.app' -path '*iphonesimulator*' ! -name '*UITests*' ! -name '*Watch*' | head -n 1)
+          if [ -z "$APP" ]; then
+            echo "iPhone simulator build did not produce an .app"
+            exit 1
+          fi
+          echo "app=$APP"
+          xcrun simctl install "$UDID" "$APP"
+
+      - name: Install Maestro
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Record and run the smoke flow
+        run: |
+          set -euo pipefail
+          UDID="${{ steps.sim.outputs.udid }}"
+          mkdir -p artifacts/maestro
+          cat > artifacts/iphone-smoke.yaml << 'EOF'
+          appId: com.garrettscales.americana
+          ---
+          - launchApp
+          - takeScreenshot: 01-launch
+          - extendedWaitUntil:
+              visible:
+                id: screen-wod
+              timeout: 30000
+          - tapOn:
+              id: tab-brand
+          - scrollUntilVisible:
+              element:
+                id: beat-ring
+              direction: DOWN
+              timeout: 20000
+          - tapOn:
+              id: beat-ring
+          - runFlow:
+              when:
+                visible: "Allow"
+              commands:
+                - tapOn: "Allow"
+          - assertNotVisible: "Off\\. The clock stays as it is\\."
+          - takeScreenshot: 02-beat-ring-on
+          - tapOn:
+              id: tab-wod
+          - tapOn:
+              id: tab-remote
+          - takeScreenshot: 03-remote
+          - tapOn:
+              id: tab-help
+          - takeScreenshot: 04-help
+          - tapOn:
+              id: tab-wod
+          - tapOn:
+              id: mode-forTime
+          - tapOn: "Back"
+          - tapOn:
+              id: mode-emom
+          - tapOn: "Back"
+          - tapOn:
+              id: mode-intervals
+          - tapOn: "Back"
+          - tapOn:
+              id: mode-countdown
+          - tapOn: "Back"
+          - tapOn:
+              id: mode-multi
+          - tapOn: "Back"
+          - tapOn:
+              id: mode-amrap
+          - takeScreenshot: 05-amrap-setup
+          - tapOn:
+              id: start-timer
+          - extendedWaitUntil:
+              visible:
+                id: timer-phase
+                text: "Get ready"
+              timeout: 20000
+          - copyTextFrom:
+              id: timer-clock
+          - evalScript: ${output.leadClock = maestro.copiedText}
+          - takeScreenshot: 06-get-ready
+          - extendedWaitUntil:
+              visible:
+                id: timer-phase
+                text: "AMRAP"
+              timeout: 25000
+          - assertNotVisible:
+              text: ${output.leadClock}
+          - takeScreenshot: 07-clock-advanced
+          - tapOn:
+              id: round-count
+          - assertVisible:
+              id: round-count-value
+              text: "1"
+          - takeScreenshot: 08-round
+          - tapOn:
+              id: timer-pause
+          - assertVisible:
+              id: timer-paused
+          - takeScreenshot: 09-paused
+          - tapOn:
+              id: timer-reset
+          - tapOn:
+              id: confirm-reset-yes
+          - extendedWaitUntil:
+              visible:
+                id: timer-start
+              timeout: 10000
+          - takeScreenshot: 10-reset
+          EOF
+          VIDEO="$PWD/artifacts/iphone.mp4"
+          xcrun simctl io "$UDID" recordVideo --codec h264 --force "$VIDEO" &
+          rec_pid=$!
+          sleep 2
+          set +e
+          maestro --device "$UDID" test --debug-output "$PWD/artifacts/maestro" artifacts/iphone-smoke.yaml
+          status=$?
+          set -e
+          if kill -0 "$rec_pid" 2>/dev/null; then
+            kill -TERM "$rec_pid" 2>/dev/null || true
+            wait "$rec_pid" 2>/dev/null || true
+          fi
+          xcrun simctl io "$UDID" screenshot artifacts/final.png || true
+          if [ -f "$VIDEO" ]; then
+            ls -lh "$VIDEO"
+          fi
+          exit "$status"
+
+      - name: Upload recording and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-simulator-smoke
+          path: |
+            artifacts/iphone.mp4
+            artifacts/final.png
+            artifacts/iphone-smoke.yaml
+            artifacts/maestro/**
+            artifacts/xcodebuild.log
+          if-no-files-found: warn
