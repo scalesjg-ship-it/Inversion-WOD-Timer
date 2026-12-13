@@ -62,6 +62,10 @@ final class WatchRelayClient {
   private var mode: Mode = .idle
   private var topic = ""
   private var helloNonce = ""
+  private var helloCode = ""
+  private var helloKeys: Curve25519.KeyAgreement.PrivateKey?
+  private var agreedSecret: String?
+  private var agreedPairingId: String?
   private var generation = 0
   private var attempt = 0
   private var seq = 0
@@ -94,6 +98,15 @@ final class WatchRelayClient {
   }
 
   /// Digits only. "814 947" and "814947" join the same channel. Matches normalizePairingCode.
+  func cancelPairing() {
+    guard mode == .handshake else { return }
+    generation += 1
+    closeSocket()
+    mode = .idle
+    isConnected = false
+    helloKeys = nil
+  }
+
   func pair(code: String) {
     let digits = code.filter(\.isNumber)
     guard digits.count == 6 else { return }
@@ -102,6 +115,10 @@ final class WatchRelayClient {
       return
     }
     helloNonce = WatchRelayHex.random(16)
+    helloCode = digits
+    helloKeys = Curve25519.KeyAgreement.PrivateKey()
+    agreedSecret = nil
+    agreedPairingId = nil
     attempt = 0
     connect(channel: "americana-pair-\(digits)", mode: .handshake, status: "Connecting…")
   }
@@ -251,11 +268,14 @@ final class WatchRelayClient {
   }
 
   private func sendHello() {
+    guard let helloKeys else { return }
     sendPayload([
       "v": WatchWire.version,
       "kind": "hello",
       "nonce": helloNonce,
       "cap": WatchWire.capabilities,
+      "role": "watch",
+      "eph": WatchRelayHex.encode(helloKeys.publicKey.rawRepresentation),
     ])
   }
 
@@ -280,32 +300,88 @@ final class WatchRelayClient {
     }
   }
 
+  /// The offer checked out. The person at the TV still has to tap Allow.
+  private func armReadyWait() {
+    offerWait?.cancel()
+    offerWait = Task { @MainActor [weak self] in
+      try? await Task.sleep(nanoseconds: 60_000_000_000)
+      guard let self, self.mode == .handshake, self.record == nil, self.agreedSecret != nil else { return }
+      self.report(PairingCopy.denied, connected: false)
+    }
+  }
+
   private func noteOffer(_ payload: [String: Any]) {
-    if (payload["kind"] as? String) == "reject", (payload["reason"] as? String) == "version" {
-      let device = payload["device"] as? String ?? "TV"
-      report(WatchWire.updateMessage(device: device), connected: false)
+    let kind = payload["kind"] as? String
+    if kind == "reject" {
+      let reason = payload["reason"] as? String
+      if reason == "denied" {
+        report(PairingCopy.denied, connected: false)
+      } else {
+        report(WatchWire.updateMessage(device: payload["device"] as? String ?? "TV"), connected: false)
+      }
       cancelHandshakeWaits()
       return
     }
+    if kind == "ready" {
+      guard let pairingId = payload["pairingId"] as? String, pairingId == agreedPairingId, let secret = agreedSecret else { return }
+      finishPair(pairingId: pairingId, secret: secret)
+      return
+    }
     if let version = jsonInt(payload["v"]), version < WatchWire.oldestVersion || version > WatchWire.version {
-      // A newer TV means this watch is the one to update. An older offer means the TV is.
       let device = version > WatchWire.version ? "watch" : "TV"
       report(WatchWire.updateMessage(device: device), connected: false)
       cancelHandshakeWaits()
       return
     }
-    guard let offerVersion = jsonInt(payload["v"]), offerVersion >= WatchWire.oldestVersion, offerVersion <= WatchWire.version,
-          (payload["kind"] as? String) == "offer",
-          let pairingId = payload["pairingId"] as? String, isHex(pairingId, count: 32),
-          let secret = payload["secret"] as? String, isHex(secret, count: 64) else {
+    guard kind == "offer",
+          let pairingId = payload["pairingId"] as? String, isHex(pairingId, count: 32) else {
       return
     }
+    if payload["secret"] is String {
+      report(WatchWire.updateMessage(device: "TV"), connected: false)
+      cancelHandshakeWaits()
+      return
+    }
+    guard let helloKeys,
+          let eph = payload["eph"] as? String, let tvPublic = WatchRelayHex.decode(eph), tvPublic.count == 32,
+          let conf = payload["conf"] as? String else {
+      return
+    }
+    let controllerPublic = WatchRelayHex.encode(helloKeys.publicKey.rawRepresentation)
+    let transcript = WatchExchange.transcript(
+      code: helloCode,
+      role: "watch",
+      nonce: helloNonce,
+      controllerPublic: controllerPublic,
+      tvPublic: eph,
+      pairingId: pairingId,
+      token: ""
+    )
+    guard let derived = WatchExchange.derive(privateKey: helloKeys, peerPublic: tvPublic, code: helloCode, transcript: transcript),
+          WatchExchange.confirmMatches(macKey: derived.macKey, label: "offer", transcript: transcript, tag: conf) else {
+      return
+    }
+    agreedSecret = WatchRelayHex.encode(derived.sessionSecret)
+    agreedPairingId = pairingId
+    sendPayload([
+      "v": WatchWire.version,
+      "kind": "accept",
+      "pairingId": pairingId,
+      "nonce": helloNonce,
+      "conf": WatchExchange.confirm(macKey: derived.macKey, label: "accept", transcript: transcript),
+    ])
+    armReadyWait()
+  }
+
+  private func finishPair(pairingId: String, secret: String) {
     cancelHandshakeWaits()
     let saved = WatchRelayRecord(pairingId: pairingId, secret: secret, pairedAt: Date().timeIntervalSince1970)
     record = saved
     hasPairing = true
+    helloKeys = nil
+    agreedSecret = nil
+    agreedPairingId = nil
     WatchRelayStore.save(saved)
-    sendPayload(["v": offerVersion, "kind": "accept", "pairingId": pairingId, "nonce": helloNonce])
     Task { @MainActor [weak self] in
       try? await Task.sleep(nanoseconds: 250_000_000)
       self?.connect(channel: "americana-session-\(pairingId)", mode: .session, status: "Connecting…")
@@ -447,6 +523,7 @@ private enum PairingCopy {
   static let network = "Can't reach the pairing server. Check the internet."
   static let server = "The pairing server refused the connection."
   static let code = "That code was not accepted. It may be wrong or expired."
+  static let denied = "The TV did not allow this pairing."
 }
 
 private func jsonInt(_ value: Any?) -> Int? {
@@ -585,7 +662,7 @@ private enum WatchRelayMac {
   }
 }
 
-private enum WatchRelayHex {
+enum WatchRelayHex {
   static func encode(_ data: Data) -> String {
     data.map { String(format: "%02x", $0) }.joined()
   }

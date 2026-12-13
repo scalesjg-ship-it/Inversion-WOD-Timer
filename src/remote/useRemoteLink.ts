@@ -459,6 +459,11 @@ export function useRemoteLink(input: UseRemoteLinkInput) {
       // ends whichever handshake is up, so a watch code is not reissued forever.
       hubRef.current?.stopPairing();
     },
+    pendingLabel: hub.snapshot.pending
+      ? `Allow ${hub.snapshot.pending.name ?? (hub.snapshot.pending.device === 'phone' ? 'this phone' : 'this Apple Watch')} to control this TV?`
+      : null,
+    allowPairing: () => hubRef.current?.confirmPending(true),
+    denyPairing: () => hubRef.current?.confirmPending(false),
     unpairDevice: (pairingId: string) => hubRef.current?.forget(pairingId),
     // Timer screen
     bindTimer: (live: RemoteTimerBinding | null) => {

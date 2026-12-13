@@ -21,6 +21,7 @@ const WATCH_SOURCES = [
   'TimerFace.swift',
   'PairingPad.swift',
   'WatchRelay.swift',
+  'WatchExchange.swift',
 ];
 
 function isTvBuild(env = process.env) {

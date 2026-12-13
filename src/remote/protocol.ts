@@ -12,8 +12,7 @@
  * so an older peer's `v === 1` check still passes.
  *
  * What an older peer sees
- * - A version-1 hello still gets a version-1 offer, and version-1 commands
- *   and acks still run. State is rewritten to version 1 for a peer that
+ * - Version-1 commands and acks still run. State is rewritten to version 1 for a peer that
  *   announced version 1 (a saved pairing with no version counts as 1). The
  *   capabilities list is left on that object; an older decoder ignores fields
  *   it does not know, so the clock still updates.
@@ -22,8 +21,9 @@
  *   An older TV therefore never answers a version-2 hello. The new phone or
  *   watch waits, then shows "That code was not accepted". It cannot tell an
  *   older TV from a wrong code, because the older TV stays silent.
- * - An older watch drops a version-2 offer. This build answers a version-1
- *   hello with a version-1 offer, so that watch still pairs.
+ * - A version-1 hello is too old for the key exchange. This build does not
+ *   send a secret. It shows the update line and sends `reject`. An older
+ *   watch ignores `reject` and then shows "That code was not accepted".
  * - A version outside 1...2 is not dropped quietly. This build shows
  *   "Update Anthem Gym Timer on your TV / phone / Apple Watch" and sends
  *   `{v:1, kind:"reject", reason:"version", device}`. An older peer ignores

@@ -113,6 +113,10 @@ export interface TvRemotePane {
   onPair: () => void;
   onStop: () => void;
   onUnpair: (pairingId: string) => void;
+  /** Set after the key exchange, until someone at the TV allows the controller. */
+  pendingLabel?: string | null;
+  onAllow?: () => void;
+  onDeny?: () => void;
 }
 
 function settingsRows(includeWatch: boolean, phoneIds: readonly string[]): SettingsRow[][] {
@@ -799,8 +803,38 @@ function DetailBody({
           {remote ? <StopPairingOnLeave onStop={remote.onStop} /> : null}
           {heading('Phone')}
           <Text testID="phone-status" style={[styles.header, { fontSize: metricsBody, lineHeight: metricsBody + 6, color: chrome.text }]}>
-            {remote?.message ?? 'Pair a phone to run this clock from the gym floor.'}
+            {remote?.pendingLabel ?? remote?.message ?? 'Pair a phone to run this clock from the gym floor.'}
           </Text>
+          {remote?.pendingLabel ? (
+            <View style={{ flexDirection: 'row', gap }}>
+              <TvFocusPressable
+                testID="pair-allow"
+                accessibilityRole="button"
+                accessibilityLabel="Allow this controller"
+                accent={accent}
+                onHost={(node) => bind('pair-allow', node)}
+                onPress={() => remote.onAllow?.()}
+                onFocus={() => onDetail('pair-allow')}
+                {...optionLinks('pair-allow')}
+                style={rowStyle}
+              >
+                <Text style={{ fontFamily: 'OswaldMedium', fontSize: metricsBody, lineHeight: metricsBody + 4, color: chrome.text }}>Allow</Text>
+              </TvFocusPressable>
+              <TvFocusPressable
+                testID="pair-deny"
+                accessibilityRole="button"
+                accessibilityLabel="Do not allow this controller"
+                accent={accent}
+                onHost={(node) => bind('pair-deny', node)}
+                onPress={() => remote.onDeny?.()}
+                onFocus={() => onDetail('pair-deny')}
+                {...optionLinks('pair-deny')}
+                style={rowStyle}
+              >
+                <Text style={{ fontFamily: 'OswaldMedium', fontSize: metricsBody, lineHeight: metricsBody + 4, color: chrome.text }}>Not now</Text>
+              </TvFocusPressable>
+            </View>
+          ) : null}
           {phoneCode && remote?.pairUrl ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: gap * 2 }} testID="phone-pair-card">
               <QrMark value={remote.pairUrl} testID="phone-pair-qr" />

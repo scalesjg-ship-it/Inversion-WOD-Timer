@@ -83,6 +83,7 @@ final class WatchSession: ObservableObject {
   }
 
   func cancelPairing() {
+    relay.cancelPairing()
     screen = .face
   }
 

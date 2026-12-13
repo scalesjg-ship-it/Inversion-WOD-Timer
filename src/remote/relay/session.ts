@@ -16,15 +16,28 @@ import { decodeMessage, encodeMessage, outdatedPeer, updateAppMessage, type Remo
 
 import { openRelay, relayVersionFault, sealRelay, type RelayEnvelope } from './envelope';
 import {
-  acceptMessage,
+  confirmTag,
+  confirmTagMatches,
+  derivePairKeys,
+  exchangeKeyPair,
+  pairTranscript,
+  publicKeyFromHex,
+  type PairTranscriptFields,
+} from './exchange';
+import { hexEncode } from './crypto';
+import {
+  PAIRING_ATTEMPT_LIMIT,
+  PAIRING_ATTEMPT_MESSAGE,
+  PAIRING_CLAIM_MS,
   createHandshake,
   deviceOf,
   handshakeChannel,
   helloMessage,
-  offerMessage,
   readHandshake,
+  readyMessage,
   rejectMessage,
   relayBackoffMs,
+  secureOffer,
   sessionChannel,
   upsertPairing,
   verifyHelloProof,
@@ -44,6 +57,8 @@ export interface RelaySnapshot {
   paired: boolean;
   /** Set when a peer's protocol number is outside the range this build runs. */
   notice?: string | null;
+  /** Set after the key exchange checks out, until the person at the TV allows it. */
+  pending?: { device: RemoteDevice; name: string | null } | null;
 }
 
 export interface RelayLink {
@@ -138,6 +153,8 @@ export class TvRelay {
   private pending: 'soft' | 'force' | null = null;
   private lastDevices = '';
   private notice: string | null = null;
+  private admission: { record: RemotePairing; lan: LanConnection | null; reply: (message: unknown) => void } | null = null;
+  private claimTimer: { cancel: () => void } | null = null;
 
   constructor(
     private readonly deps: TvRelayDeps,
@@ -198,12 +215,34 @@ export class TvRelay {
   }
 
   /** Watch-side helper used by tests: build a hello the TV session understands. */
-  static hello(nonce: string) {
-    return helloMessage(nonce);
+  static hello(nonce: string, eph: string, role: 'phone' | 'watch' = 'watch') {
+    return helloMessage(nonce, { role, eph });
   }
 
-  static accept(pairingId: string, nonce: string) {
-    return acceptMessage(pairingId, nonce);
+  /** The person at the TV allows or refuses the controller that just finished the exchange. */
+  confirmPending(allow: boolean): void {
+    const pending = this.admission;
+    if (!pending || this.stopped) return;
+    this.admission = null;
+    if (!allow) {
+      pending.reply(rejectMessage('tv', 2, 'denied'));
+      this.releaseClaim();
+      this.notice = null;
+      this.refresh(true);
+      return;
+    }
+    const lan = pending.lan;
+    pending.reply(readyMessage(pending.record.pairingId));
+    this.closeHandshake();
+    this.admit(pending.record);
+    if (lan) {
+      const session = this.sessions.get(pending.record.pairingId);
+      if (session) {
+        lan.pairingId = pending.record.pairingId;
+        session.lan.add(lan);
+      }
+    }
+    this.refresh(true);
   }
 
   /** Send one line to every paired controller that is connected. */
@@ -319,7 +358,7 @@ export class TvRelay {
     lan: LanConnection | null,
   ): void {
     const handshake = this.handshake;
-    if (!handshake || handshake.expiresAt <= this.deps.now()) return;
+    if (!handshake || handshake.expiresAt <= this.deps.now() || this.admission) return;
     const read = readHandshake(payload);
     if (!read.ok) {
       if (read.reason === 'version') {
@@ -332,53 +371,144 @@ export class TvRelay {
       return;
     }
     const message = read.message;
-    if (message.kind === 'reject') return;
+    if (message.kind === 'reject' || message.kind === 'ready') return;
     if (message.kind === 'hello') {
-      if (handshake.watchNonce) {
-        // The same controller saying hello again lost the first offer. Anyone else is ignored.
-        if (message.nonce === handshake.watchNonce) reply(offerMessage(handshake));
-        return;
-      }
-      let proven = false;
-      if (message.proof) {
-        // A wrong proof never claims the code.
-        if (!handshake.token || !verifyHelloProof(handshake.token, message.nonce, message.proof)) return;
-        proven = true;
-      }
-      if (requireProof && !proven) return;
-      this.notice = null;
-      this.handshake = {
-        ...handshake,
-        watchNonce: message.nonce,
-        peerVersion: message.v,
-        proven,
-        ...(message.device === 'phone' ? { device: 'phone' as const } : {}),
-        ...(message.name ? { name: message.name } : {}),
-      };
-      reply(offerMessage(this.handshake));
+      this.onHello(handshake, message, reply, requireProof);
       return;
     }
     if (message.kind !== 'accept') return;
+    this.onAccept(handshake, message, reply, lan);
+  }
+
+  private onHello(
+    handshake: HandshakeSession,
+    message: Extract<ReturnType<typeof readHandshake>, { ok: true }>['message'] & { kind: 'hello' },
+    reply: (message: unknown) => void,
+    requireProof: boolean,
+  ): void {
+    if (!message.eph || !message.role) return;
+    if (handshake.watchNonce) {
+      if (message.nonce === handshake.watchNonce && handshake.cachedOffer) reply(handshake.cachedOffer);
+      return;
+    }
+    if (handshake.attempts >= PAIRING_ATTEMPT_LIMIT) {
+      this.notice = PAIRING_ATTEMPT_MESSAGE;
+      this.refresh(true);
+      this.startPairing(true);
+      this.notice = PAIRING_ATTEMPT_MESSAGE;
+      this.refresh(true);
+      return;
+    }
+    let proven = false;
+    if (message.proof) {
+      if (!handshake.token || !verifyHelloProof(handshake.token, message.nonce, message.proof, message.eph)) return;
+      proven = true;
+    }
+    if (requireProof && !proven) return;
+    const controllerPublic = publicKeyFromHex(message.eph);
+    const keys = controllerPublic ? exchangeKeyPair(this.deps.randomBytes) : null;
+    if (!controllerPublic || !keys) return;
+    const claimToken = proven ? (handshake.token ?? null) : null;
+    const fields: PairTranscriptFields = {
+      code: handshake.code,
+      role: message.role,
+      nonce: message.nonce,
+      controllerPublic,
+      tvPublic: keys.publicKey,
+      pairingId: handshake.pairingId,
+      token: claimToken,
+    };
+    const derived = derivePairKeys(keys.privateKey, controllerPublic, fields);
+    if (!derived) return;
+    const transcript = pairTranscript(fields);
+    const offer = secureOffer(handshake.pairingId, hexEncode(keys.publicKey), confirmTag(derived.macKey, 'offer', transcript));
+    const secret = hexEncode(derived.sessionSecret);
+    this.notice = null;
+    this.handshake = {
+      ...handshake,
+      watchNonce: message.nonce,
+      peerVersion: message.v,
+      proven,
+      attempts: handshake.attempts + 1,
+      role: message.role,
+      device: message.role === 'phone' ? 'phone' : undefined,
+      name: message.name,
+      controllerPublic: message.eph,
+      tvPublic: hexEncode(keys.publicKey),
+      tvPrivate: hexEncode(keys.privateKey),
+      claimToken,
+      cachedOffer: offer,
+      secret,
+    };
+    this.armClaim();
+    reply(offer);
+  }
+
+  private onAccept(
+    handshake: HandshakeSession,
+    message: Extract<ReturnType<typeof readHandshake>, { ok: true }>['message'] & { kind: 'accept' },
+    reply: (message: unknown) => void,
+    lan: LanConnection | null,
+  ): void {
     if (!handshake.watchNonce || message.nonce !== handshake.watchNonce) return;
-    if (message.pairingId !== handshake.pairingId) return;
+    if (message.pairingId !== handshake.pairingId || !message.conf) return;
+    if (!handshake.tvPrivate || !handshake.controllerPublic || !handshake.role || !handshake.tvPublic) return;
+    const tvPrivate = publicKeyFromHex(handshake.tvPrivate);
+    const controllerPublic = publicKeyFromHex(handshake.controllerPublic);
+    const tvPublic = publicKeyFromHex(handshake.tvPublic);
+    // publicKeyFromHex only checks length. The TV private key is 32 bytes too.
+    if (!tvPrivate || !controllerPublic || !tvPublic) return;
+    const fields: PairTranscriptFields = {
+      code: handshake.code,
+      role: handshake.role,
+      nonce: handshake.watchNonce,
+      controllerPublic,
+      tvPublic,
+      pairingId: handshake.pairingId,
+      token: handshake.claimToken ?? null,
+    };
+    const derived = derivePairKeys(tvPrivate, controllerPublic, fields);
+    if (!derived || !confirmTagMatches(derived.macKey, 'accept', pairTranscript(fields), message.conf)) {
+      this.releaseClaim();
+      return;
+    }
     const record: RemotePairing = {
       pairingId: handshake.pairingId,
-      secret: handshake.secret,
+      secret: hexEncode(derived.sessionSecret),
       pairedAt: this.deps.now(),
+      proto: 2,
     };
-    if (handshake.device === 'phone') record.device = 'phone';
+    if (handshake.role === 'phone') record.device = 'phone';
     if (handshake.name) record.name = handshake.name;
-    if (handshake.peerVersion === 2) record.proto = 2;
-    this.closeHandshake();
-    this.admit(record);
-    if (lan) {
-      const session = this.sessions.get(record.pairingId);
-      if (session) {
-        lan.pairingId = record.pairingId;
-        session.lan.add(lan);
-      }
-    }
+    this.claimTimer?.cancel();
+    this.claimTimer = null;
+    this.admission = { record, lan, reply };
     this.refresh(true);
+  }
+
+  private armClaim(): void {
+    this.claimTimer?.cancel();
+    this.claimTimer = this.deps.schedule(PAIRING_CLAIM_MS, () => {
+      this.claimTimer = null;
+      if (this.admission || !this.handshake?.watchNonce) return;
+      this.releaseClaim();
+    });
+  }
+
+  private releaseClaim(): void {
+    this.claimTimer?.cancel();
+    this.claimTimer = null;
+    if (!this.handshake) return;
+    this.handshake = {
+      ...this.handshake,
+      watchNonce: null,
+      controllerPublic: undefined,
+      tvPublic: undefined,
+      tvPrivate: undefined,
+      claimToken: undefined,
+      cachedOffer: undefined,
+      role: undefined,
+    };
   }
 
   private admit(record: RemotePairing): void {
@@ -541,6 +671,9 @@ export class TvRelay {
 
   private closeHandshake(): void {
     this.handshake = null;
+    this.admission = null;
+    this.claimTimer?.cancel();
+    this.claimTimer = null;
     this.handshakeGeneration += 1;
     this.handshakeRetry?.cancel();
     this.handshakeRetry = null;
@@ -589,13 +722,19 @@ export class TvRelay {
       expiresAt: this.handshake?.expiresAt ?? null,
       paired: this.sessions.size > 0,
       notice: this.notice,
+      pending: this.admission
+        ? { device: this.admission.record.device === 'phone' ? 'phone' : 'watch', name: this.admission.record.name ?? null }
+        : null,
     };
+    const pendingKey = next.pending ? `${next.pending.device}:${next.pending.name ?? ''}` : '';
+    const previousPending = this.snapshot.pending ? `${this.snapshot.pending.device}:${this.snapshot.pending.name ?? ''}` : '';
     const changed =
       next.phase !== this.snapshot.phase ||
       next.code !== this.snapshot.code ||
       next.expiresAt !== this.snapshot.expiresAt ||
       next.paired !== this.snapshot.paired ||
-      next.notice !== this.snapshot.notice;
+      next.notice !== this.snapshot.notice ||
+      pendingKey !== previousPending;
     this.snapshot = next;
     if (changed || force) this.onChange({ ...next });
     if (this.onDevices) {

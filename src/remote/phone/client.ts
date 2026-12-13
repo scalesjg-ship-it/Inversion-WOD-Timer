@@ -41,13 +41,25 @@ import {
 } from '../protocol';
 import { hexEncode } from '../relay/crypto';
 import {
+  confirmTag,
+  confirmTagMatches,
+  derivePairKeys,
+  exchangeKeyPair,
+  pairTranscript,
+  publicKeyFromHex,
+  type ExchangeKeyPair,
+  type PairTranscriptFields,
+} from '../relay/exchange';
+import {
   acceptMessage,
+  controllerOfferDecision,
   handshakeChannel,
   helloMessage,
   readHandshake,
   PAIRING_CODE_MESSAGE,
+  PAIRING_CONFIRM_MS,
+  PAIRING_DENIED_MESSAGE,
   PAIRING_NETWORK_MESSAGE,
-  secretFromOffer,
 } from '../relay/pairing';
 import type { RelayConfig } from '../relay/realtime';
 import type { RelayLink } from '../relay/session';
@@ -146,12 +158,15 @@ const CLOCK_AT = new Set<RemoteCommandName>([
 interface Handshake {
   target: RemotePairTarget;
   nonce: string;
+  keys: ExchangeKeyPair;
   via: 'lan' | 'relay';
   lan: LanSocket | null;
   link: RelayLink | null;
   timers: { cancel: () => void }[];
   done: boolean;
   owner: TvLink | null;
+  /** Set once the offer tag checks out. Saved only after the TV sends ready. */
+  agreed: { pairingId: string; secret: string } | null;
 }
 
 export class PhoneRemote {
@@ -200,11 +215,18 @@ export class PhoneRemote {
     this.pairing = true;
     this.emit();
     const nonce = hexEncode(this.deps.randomBytes(16));
-    if (target.lan && target.token) {
-      this.lanHandshake(target, nonce);
+    const keys = exchangeKeyPair(this.deps.randomBytes);
+    if (!keys) {
+      this.pairing = false;
+      this.banner = PAIRING_NETWORK_MESSAGE;
+      this.emit();
       return;
     }
-    this.relayHandshake(target, nonce);
+    if (target.lan && target.token) {
+      this.lanHandshake(target, nonce, keys);
+      return;
+    }
+    this.relayHandshake(target, nonce, keys);
   }
 
   /**
@@ -307,10 +329,19 @@ export class PhoneRemote {
 
   // Pairing
 
-  private lanHandshake(target: RemotePairTarget, nonce: string): void {
+  private helloFor(hs: Handshake) {
+    return helloMessage(hs.nonce, {
+      role: 'phone',
+      eph: hexEncode(hs.keys.publicKey),
+      name: this.deps.deviceName,
+      token: hs.target.token ?? undefined,
+    });
+  }
+
+  private lanHandshake(target: RemotePairTarget, nonce: string, keys: ExchangeKeyPair): void {
     const lan = target.lan;
     if (!lan) return;
-    const hs: Handshake = { target, nonce, via: 'lan', lan: null, link: null, timers: [], done: false, owner: null };
+    const hs: Handshake = { target, nonce, keys, via: 'lan', lan: null, link: null, timers: [], done: false, owner: null, agreed: null };
     this.handshake = hs;
     const fallback = () => {
       if (this.handshake !== hs || hs.done) return;
@@ -322,13 +353,13 @@ export class PhoneRemote {
       hs.lan = null;
       for (const timer of hs.timers) timer.cancel();
       hs.timers = [];
-      this.relayHandshake(target, nonce);
+      this.relayHandshake(target, nonce, keys);
     };
     hs.timers.push(this.deps.schedule(LAN_CONNECT_MS, fallback));
     const socket = this.deps.connectLan(lan.host, lan.port, {
       connected: () => {
         if (this.handshake !== hs || hs.done) return;
-        socket.send(helloMessage(nonce, { name: this.deps.deviceName, token: target.token ?? undefined }));
+        socket.send(this.helloFor(hs));
       },
       message: (payload) => {
         if (hs.done) {
@@ -350,7 +381,7 @@ export class PhoneRemote {
     hs.lan = socket;
   }
 
-  private relayHandshake(target: RemotePairTarget, nonce: string): void {
+  private relayHandshake(target: RemotePairTarget, nonce: string, keys?: ExchangeKeyPair): void {
     if (!this.deps.config) {
       this.handshake = null;
       this.pairing = false;
@@ -358,10 +389,22 @@ export class PhoneRemote {
       this.emit();
       return;
     }
-    const hs: Handshake = this.handshake ?? { target, nonce, via: 'relay', lan: null, link: null, timers: [], done: false, owner: null };
+    const hs: Handshake = this.handshake ?? {
+      target,
+      nonce,
+      keys: keys ?? exchangeKeyPair(this.deps.randomBytes) ?? { privateKey: new Uint8Array(32), publicKey: new Uint8Array(32) },
+      via: 'relay',
+      lan: null,
+      link: null,
+      timers: [],
+      done: false,
+      owner: null,
+      agreed: null,
+    };
+    if (keys) hs.keys = keys;
     hs.via = 'relay';
     this.handshake = hs;
-    const hello = () => hs.link?.send(helloMessage(nonce, { name: this.deps.deviceName, token: target.token ?? undefined }));
+    const hello = () => hs.link?.send(this.helloFor(hs));
     hs.link = this.deps.open(handshakeChannel(target.code), {
       joined: () => {
         if (this.handshake !== hs || hs.done) return;
@@ -400,13 +443,35 @@ export class PhoneRemote {
       return;
     }
     const message = read.message;
-    if (message.kind === 'reject' && message.reason === 'version') {
-      this.failHandshake(updateAppMessage(message.device));
+    if (message.kind === 'reject') {
+      this.failHandshake(message.reason === 'denied' ? PAIRING_DENIED_MESSAGE : updateAppMessage(message.device));
+      return;
+    }
+    if (message.kind === 'ready') {
+      if (!hs.agreed || message.pairingId !== hs.agreed.pairingId) return;
+      this.finishPair(hs, hs.agreed.secret, message.pairingId);
       return;
     }
     if (message.kind !== 'offer') return;
-    const secret = secretFromOffer(message, hs.nonce, hs.target.token);
-    if (!secret) return;
+    const decision = controllerOfferDecision(message);
+    if (decision !== 'exchange' || !message.eph || !message.conf) {
+      // A QR token must not accept a raw secret, and neither does a typed code.
+      this.failHandshake(updateAppMessage('tv'));
+      return;
+    }
+    const tvPublic = publicKeyFromHex(message.eph);
+    if (!tvPublic) return;
+    const fields: PairTranscriptFields = {
+      code: hs.target.code,
+      role: 'phone',
+      nonce: hs.nonce,
+      controllerPublic: hs.keys.publicKey,
+      tvPublic,
+      pairingId: message.pairingId,
+      token: hs.target.token,
+    };
+    const derived = derivePairKeys(hs.keys.privateKey, tvPublic, fields);
+    if (!derived || !confirmTagMatches(derived.macKey, 'offer', pairTranscript(fields), message.conf)) return;
     if (this.links.has(message.pairingId) || this.links.size >= MAX_PHONE_TVS) {
       hs.done = true;
       this.cancelHandshake();
@@ -415,12 +480,31 @@ export class PhoneRemote {
       this.emit();
       return;
     }
+    hs.agreed = { pairingId: message.pairingId, secret: hexEncode(derived.sessionSecret) };
+    for (const timer of hs.timers) timer.cancel();
+    hs.timers = [
+      this.deps.schedule(PAIRING_CONFIRM_MS, () => {
+        if (this.handshake !== hs || hs.done) return;
+        this.failHandshake(PAIRING_DENIED_MESSAGE);
+      }),
+    ];
+    reply(acceptMessage(message.pairingId, hs.nonce, confirmTag(derived.macKey, 'accept', pairTranscript(fields))));
+  }
+
+  private finishPair(hs: Handshake, secret: string, pairingId: string): void {
+    if (this.links.has(pairingId) || this.links.size >= MAX_PHONE_TVS) {
+      hs.done = true;
+      this.cancelHandshake();
+      this.pairing = false;
+      this.banner = this.links.size >= MAX_PHONE_TVS ? PHONE_TV_LIMIT_MESSAGE : null;
+      this.emit();
+      return;
+    }
     hs.done = true;
-    reply(acceptMessage(message.pairingId, hs.nonce));
     for (const timer of hs.timers) timer.cancel();
     hs.timers = [];
     const lan = hs.target.lan ? `${hs.target.lan.host}:${hs.target.lan.port}` : undefined;
-    const record: PhonePairing = { pairingId: message.pairingId, secret, pairedAt: this.deps.now(), ...(lan ? { lan } : {}) };
+    const record: PhonePairing = { pairingId, secret, pairedAt: this.deps.now(), ...(lan ? { lan } : {}) };
     const adopted = hs.via === 'lan' ? hs.lan : null;
     if (!adopted && hs.link) {
       const relay = hs.link;
