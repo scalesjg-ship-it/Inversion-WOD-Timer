@@ -4,6 +4,7 @@ import { AppState, Platform } from 'react-native';
 import { clearScheduledCues, syncScheduledCues } from '@/src/audio/cueScheduler';
 import { playCueBatch, stopSounds } from '@/src/audio/sounds';
 
+import { openCueClock, stepCueClock } from './cueClock';
 import {
   adoptClock,
   complete,
@@ -12,10 +13,8 @@ import {
   elapsedMs,
   pause,
   project,
-  reconcile,
   reset,
   seekBy,
-  start,
   stepRound,
 } from './engine';
 import { nextResyncElapsedMs, notificationPlan, pendingLimitFor } from './notificationPlan';
@@ -101,13 +100,17 @@ export function useTimer(config: TimerConfig, options: UseTimerOptions) {
       const current = stateRef.current;
       if (current.status !== 'running') return;
       setNow(wall);
-      const next = reconcile(current, wall);
-      const elapsed = elapsedMs(next, wall);
-      if (AppState.currentState === 'active') {
-        const cues = cuesBetween(current, lastElapsedRef.current, elapsed, cueOptions());
-        if (cues.length > 0) void playCueBatch(cues);
-      }
-      lastElapsedRef.current = elapsed;
+      const step = stepCueClock(
+        current,
+        lastElapsedRef.current,
+        wall,
+        AppState.currentState === 'active',
+        cueOptions(),
+      );
+      if (step.cuesToPlay.length > 0) void playCueBatch(step.cuesToPlay);
+      lastElapsedRef.current = step.lastElapsed;
+      const next = step.next;
+      const elapsed = step.lastElapsed;
       if (next.status !== current.status) {
         stateRef.current = next;
         setState(next);
@@ -121,13 +124,11 @@ export function useTimer(config: TimerConfig, options: UseTimerOptions) {
   }, [clearCues, scheduleCues]);
 
   const startTimer = useCallback((wall = Date.now()) => {
-    const next = start(stateRef.current, wall);
-    lastElapsedRef.current = 0;
-    publish(next, wall);
-    if (AppState.currentState === 'active') {
-      void playCueBatch(cuesBetween(next, -1, 0, cueOptions()));
-    }
-    scheduleCues(next, wall);
+    const step = openCueClock(stateRef.current, wall, AppState.currentState === 'active', cueOptions());
+    lastElapsedRef.current = step.lastElapsed;
+    publish(step.next, wall);
+    if (step.cuesToPlay.length > 0) void playCueBatch(step.cuesToPlay);
+    scheduleCues(step.next, wall);
   }, [publish, scheduleCues]);
 
   const pauseTimer = useCallback((wall = Date.now()) => {
