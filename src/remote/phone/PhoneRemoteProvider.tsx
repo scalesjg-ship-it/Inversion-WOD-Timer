@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, type ReactNode } from 'react';
 import { Platform } from 'react-native';
 
+import { usePhoneRemoteReview } from '@/src/review/usePhoneRemoteReview';
+
 import { usePhoneRemote } from './usePhoneRemote';
 
 type PhoneRemoteValue = ReturnType<typeof usePhoneRemote>;
@@ -14,7 +16,8 @@ const PhoneRemoteContext = createContext<PhoneRemoteValue | null>(null);
  */
 export function PhoneRemoteProvider({ children }: { children: ReactNode }) {
   const remote = usePhoneRemote(Platform.isTV !== true);
-  return <PhoneRemoteContext.Provider value={remote}>{children}</PhoneRemoteContext.Provider>;
+  const send = usePhoneRemoteReview(remote.send, remote.snapshot.state?.phase ?? null);
+  return <PhoneRemoteContext.Provider value={{ ...remote, send }}>{children}</PhoneRemoteContext.Provider>;
 }
 
 export function usePhoneRemoteContext(): PhoneRemoteValue {

@@ -16,6 +16,7 @@ import { TvFocusPressable } from '@/src/components/TvFocus';
 import { RoundSummaryCard, RoundTapBar } from '@/src/components/RoundCounter';
 import { BigButton } from '@/src/components/ui';
 import { usePreferences } from '@/src/preferences/PreferencesProvider';
+import { usePhoneTimerReview } from '@/src/review/usePhoneTimerReview';
 import { useTimerSession } from '@/src/session/TimerSession';
 import { chrome } from '@/src/theme/chrome';
 import { TRANSPORT_MAX_WIDTH, centeredInset } from '@/src/theme/layout';
@@ -144,6 +145,7 @@ function TimerScreen() {
   const counting = countsRounds(partMode) && timer.snapshot.betweenParts !== true;
   const phase = timer.snapshot.phase;
   const finished = phase === 'finished';
+  usePhoneTimerReview(Platform.OS === 'ios' && !tv, timer.snapshot.running, phase);
   const workNow = workoutMs(timer.snapshot, config);
   const roundsShown = counting && phase !== 'idle' && phase !== 'leadIn';
   const countOpen = counting && canCount(phase, partMode);
