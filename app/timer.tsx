@@ -1173,9 +1173,6 @@ const styles = StyleSheet.create({
     height: 64,
     justifyContent: 'center',
   },
-  topTv: {
-    height: 96,
-  },
   backButton: {
     position: 'absolute',
     left: 18,

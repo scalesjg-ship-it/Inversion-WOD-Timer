@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { relayConfigFromExtra } from './config';
+import { relayConfigFromExtra } from '../../remote/relay/config';
 import {
   broadcastMessage,
   connectRealtime,
@@ -8,7 +8,7 @@ import {
   joinMessage,
   parseRealtimeFrame,
   realtimeWebSocketUrl,
-} from './realtime';
+} from '../../remote/relay/realtime';
 
 class FakeSocket {
   static last: FakeSocket | null = null;

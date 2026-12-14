@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { mapWatchCommand } from '../commands';
 import { decodeMessage, type WatchCommand } from '../protocol';
 
-import { hexEncode, hmacHex, hmacSha256, sha256, utf8Bytes } from './crypto';
-import { RELAY_SKEW_MS, openRelay, relayCanonical, sealRelay } from './envelope';
+import { hexEncode, hmacHex, hmacSha256, sha256, utf8Bytes } from '../../remote/relay/crypto';
+import { RELAY_SKEW_MS, openRelay, relayCanonical, sealRelay } from '../../remote/relay/envelope';
 
 const SECRET = '11'.repeat(32);
 
