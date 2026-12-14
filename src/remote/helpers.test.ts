@@ -83,8 +83,8 @@ describe('presets a phone can start', () => {
 
 describe('TV device status', () => {
   const hub: RelaySnapshot = { phase: 'pairing', code: '123456', expiresAt: 99, paired: true };
-  const phone: RemoteDeviceStatus = { pairingId: 'ab'.repeat(16), device: 'phone', name: 'iPhone', pairedAt: 1, connected: true, via: 'lan' };
-  const watch: RemoteDeviceStatus = { pairingId: 'cd'.repeat(16), device: 'watch', name: null, pairedAt: 1, connected: false, via: null };
+  const phone: RemoteDeviceStatus = { pairingId: 'ab'.repeat(16), device: 'phone', name: 'iPhone', pairedAt: 1, connected: true, via: 'lan', proto: 2 };
+  const watch: RemoteDeviceStatus = { pairingId: 'cd'.repeat(16), device: 'watch', name: null, pairedAt: 1, connected: false, via: null, proto: 1 };
 
   it('keeps the watch pane about watches and the phone pane about phones', () => {
     expect(relaySnapshotFor('watch', hub, [phone], 'phone', true)).toEqual({ phase: 'off', code: null, expiresAt: null, paired: false });

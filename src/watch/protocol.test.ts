@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   decodeMessage,
   encodeMessage,
+  readMessage,
   takeFrames,
   WATCH_MAX_BYTES,
   WATCH_PROTOCOL_VERSION,
@@ -50,7 +51,7 @@ function roundTrip(message: WatchMessage) {
 
 describe('watch protocol', () => {
   it('uses version 1 and the Americana-Timer service name', () => {
-    expect(WATCH_PROTOCOL_VERSION).toBe(1);
+    expect(WATCH_PROTOCOL_VERSION).toBe(2);
     expect(WATCH_SERVICE_NAME).toBe('Americana-Timer');
   });
 
@@ -80,7 +81,8 @@ describe('watch protocol', () => {
     expect(decodeMessage('')).toBeNull();
     expect(decodeMessage('not-json')).toBeNull();
     expect(decodeMessage('[]')).toBeNull();
-    expect(decodeMessage(JSON.stringify({ ...command, v: 2 }))).toBeNull();
+    expect(decodeMessage(JSON.stringify({ ...command, v: 2 }))).toMatchObject({ v: 2, type: 'command', name: 'pause' });
+    expect(readMessage(JSON.stringify({ ...command, v: 9 }))).toEqual({ ok: false, reason: 'version', version: 9 });
     expect(decodeMessage(JSON.stringify({ v: 1, type: 'command', id: 'x', name: 'exit' }))).toBeNull();
     expect(decodeMessage(JSON.stringify({ v: 1, type: 'command', id: 'x', name: 'menu' }))).toBeNull();
     expect(decodeMessage(JSON.stringify({ v: 1, type: 'command', id: 'x', name: 'back' }))).toBeNull();

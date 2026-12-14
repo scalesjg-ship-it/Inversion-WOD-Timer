@@ -251,7 +251,12 @@ final class WatchRelayClient {
   }
 
   private func sendHello() {
-    sendPayload(["v": 1, "kind": "hello", "nonce": helloNonce])
+    sendPayload([
+      "v": WatchWire.version,
+      "kind": "hello",
+      "nonce": helloNonce,
+      "cap": WatchWire.capabilities,
+    ])
   }
 
   /// The TV may still be joining. Broadcast is not stored, so a single hello
@@ -276,7 +281,21 @@ final class WatchRelayClient {
   }
 
   private func noteOffer(_ payload: [String: Any]) {
-    guard jsonInt(payload["v"]) == 1, (payload["kind"] as? String) == "offer",
+    if (payload["kind"] as? String) == "reject", (payload["reason"] as? String) == "version" {
+      let device = payload["device"] as? String ?? "TV"
+      report(WatchWire.updateMessage(device: device), connected: false)
+      cancelHandshakeWaits()
+      return
+    }
+    if let version = jsonInt(payload["v"]), version < WatchWire.oldestVersion || version > WatchWire.version {
+      // A newer TV means this watch is the one to update. An older offer means the TV is.
+      let device = version > WatchWire.version ? "watch" : "TV"
+      report(WatchWire.updateMessage(device: device), connected: false)
+      cancelHandshakeWaits()
+      return
+    }
+    guard let offerVersion = jsonInt(payload["v"]), offerVersion >= WatchWire.oldestVersion, offerVersion <= WatchWire.version,
+          (payload["kind"] as? String) == "offer",
           let pairingId = payload["pairingId"] as? String, isHex(pairingId, count: 32),
           let secret = payload["secret"] as? String, isHex(secret, count: 64) else {
       return
@@ -286,7 +305,7 @@ final class WatchRelayClient {
     record = saved
     hasPairing = true
     WatchRelayStore.save(saved)
-    sendPayload(["v": 1, "kind": "accept", "pairingId": pairingId, "nonce": helloNonce])
+    sendPayload(["v": offerVersion, "kind": "accept", "pairingId": pairingId, "nonce": helloNonce])
     Task { @MainActor [weak self] in
       try? await Task.sleep(nanoseconds: 250_000_000)
       self?.connect(channel: "americana-session-\(pairingId)", mode: .session, status: "Connecting…")
@@ -294,8 +313,13 @@ final class WatchRelayClient {
   }
 
   private func noteEnvelope(_ payload: [String: Any]) {
+    if (payload["type"] as? String) == "relay", let version = jsonInt(payload["v"]),
+       version < WatchWire.oldestVersion || version > WatchWire.version {
+      report(WatchWire.updateMessage(device: version > WatchWire.version ? "watch" : "TV"), connected: isConnected)
+      return
+    }
     guard let record,
-          jsonInt(payload["v"]) == 1,
+          let version = jsonInt(payload["v"]), version >= WatchWire.oldestVersion, version <= WatchWire.version,
           (payload["type"] as? String) == "relay",
           let seq = (payload["seq"] as? NSNumber)?.int64Value, seq >= 1,
           let ts = (payload["ts"] as? NSNumber)?.int64Value,
@@ -305,7 +329,7 @@ final class WatchRelayClient {
     }
     let now = Int64(Date().timeIntervalSince1970 * 1000)
     if abs(now - ts) > 60_000 { return }
-    guard WatchRelayMac.valid(secretHex: record.secret, seq: seq, ts: ts, body: body, mac: mac) else { return }
+    guard WatchRelayMac.valid(secretHex: record.secret, version: version, seq: seq, ts: ts, body: body, mac: mac) else { return }
     pruneSeen(now: now)
     if seen[mac] != nil { return }
     seen[mac] = now
@@ -554,9 +578,9 @@ private enum WatchRelayMac {
     return WatchRelayHex.encode(Data(code))
   }
 
-  static func valid(secretHex: String, seq: Int64, ts: Int64, body: String, mac: String) -> Bool {
+  static func valid(secretHex: String, version: Int, seq: Int64, ts: Int64, body: String, mac: String) -> Bool {
     guard let key = WatchRelayHex.decode(secretHex), let macData = WatchRelayHex.decode(mac) else { return false }
-    let canonical = Data("1.\(seq).\(ts).\(body)".utf8)
+    let canonical = Data("\(version).\(seq).\(ts).\(body)".utf8)
     return HMAC<SHA256>.isValidAuthenticationCode(macData, authenticating: canonical, using: SymmetricKey(data: key))
   }
 }

@@ -4,11 +4,16 @@ import { canSeek, canStepRound, mapRemoteCommand, primaryCommand } from './comma
 import { buildRemoteState } from './face';
 import {
   decodeMessage,
+  encodeForPeer,
   encodeMessage,
   presetsMessage,
+  readMessage,
+  REMOTE_CAPABILITIES,
   REMOTE_MAX_BYTES,
   REMOTE_PRESET_LIMIT,
+  REMOTE_PROTOCOL_MIN,
   REMOTE_PROTOCOL_VERSION,
+  updateAppMessage,
   WATCH_COMMAND_NAMES,
   utf8Size,
   type RemoteMessage,
@@ -45,19 +50,60 @@ describe('shared remote protocol', () => {
     expect(decodeWatch(line)).toEqual(decodeMessage(line));
   });
 
-  it('stays on version 1 so an older TV still runs a plain command', () => {
-    expect(REMOTE_PROTOCOL_VERSION).toBe(1);
+  it('runs version 1 and version 2, and names a version it will not run', () => {
+    expect(REMOTE_PROTOCOL_VERSION).toBe(2);
+    expect(REMOTE_PROTOCOL_MIN).toBe(1);
     const legacy = '{"v":1,"type":"command","id":"abc","name":"pause"}';
     expect(decodeMessage(legacy)).toEqual({ v: 1, type: 'command', id: 'abc', name: 'pause' });
     const stamped = decodeMessage(JSON.stringify({ v: 1, type: 'command', id: 'abc', name: 'pause', at: 1_700_000_000_000 }));
     expect(stamped).toMatchObject({ v: 1, type: 'command', id: 'abc', name: 'pause', at: 1_700_000_000_000 });
-    expect(decodeMessage(JSON.stringify({ v: 2, type: 'command', id: 'abc', name: 'pause' }))).toBeNull();
+    expect(decodeMessage(JSON.stringify({ v: 2, type: 'command', id: 'abc', name: 'pause' }))).toEqual({
+      v: 2,
+      type: 'command',
+      id: 'abc',
+      name: 'pause',
+    });
+    expect(decodeMessage(JSON.stringify({ v: 3, type: 'command', id: 'abc', name: 'pause' }))).toBeNull();
+    expect(readMessage(JSON.stringify({ v: 3, type: 'command', id: 'abc', name: 'pause' }))).toEqual({
+      ok: false,
+      reason: 'version',
+      version: 3,
+    });
+    expect(readMessage(JSON.stringify({ v: 0, type: 'state' }))).toEqual({ ok: false, reason: 'version', version: 0 });
     const oldState = decodeMessage(JSON.stringify({ ...base, seq: 1 }));
     expect(oldState).toMatchObject({ type: 'state', phase: 'rest' });
     expect(oldState).not.toHaveProperty('sync');
     expect(oldState).not.toHaveProperty('elapsedMs');
     const watch = decodeWatch(JSON.stringify({ ...base, elapsedMs: 1200, wall: 1_700_000_000_000, sync: true, echo: 'abc', tvName: 'Northside' }));
     expect(watch).toMatchObject({ type: 'state', phase: 'rest', primary: 'pause', timeText: '00:51' });
+  });
+
+  it('puts capabilities on state and rewrites version 2 down to 1 for an older peer', () => {
+    const state: RemoteState = { ...base, v: 2, cap: [...REMOTE_CAPABILITIES] };
+    expect(decodeMessage(encodeMessage(state))).toEqual(state);
+    const legacy = JSON.parse(encodeForPeer(state, 1).trim()) as RemoteState;
+    expect(legacy.v).toBe(1);
+    expect(legacy.cap).toEqual([...REMOTE_CAPABILITIES]);
+    expect(decodeMessage(encodeForPeer(state, 1))).toMatchObject({ v: 1, phase: 'rest', cap: [...REMOTE_CAPABILITIES] });
+    expect(updateAppMessage('tv')).toBe('Update Anthem Gym Timer on your TV');
+    expect(updateAppMessage('phone')).toBe('Update Anthem Gym Timer on your phone');
+    expect(updateAppMessage('watch')).toBe('Update Anthem Gym Timer on your Apple Watch');
+  });
+
+  it('acknowledges an unknown command and still drops TV remote keys', () => {
+    expect(decodeMessage(JSON.stringify({ v: 1, type: 'command', id: 'x', name: 'skip' }))).toEqual({
+      v: 1,
+      type: 'command',
+      id: 'x',
+      name: 'unknown',
+      unknown: 'skip',
+    });
+    expect(decodeMessage(JSON.stringify({ v: 2, type: 'notice', code: 'update', device: 'phone' }))).toEqual({
+      v: 2,
+      type: 'notice',
+      code: 'update',
+      device: 'phone',
+    });
   });
 
   it('round-trips the phone commands, presets, and bye', () => {
@@ -77,7 +123,7 @@ describe('shared remote protocol', () => {
   it('rejects a preset command without a usable id and still rejects TV keys', () => {
     expect(decodeMessage(JSON.stringify({ v: 1, type: 'command', id: 'x', name: 'preset' }))).toBeNull();
     expect(decodeMessage(JSON.stringify({ v: 1, type: 'command', id: 'x', name: 'preset', presetId: 'has space' }))).toBeNull();
-    for (const name of ['back', 'menu', 'exit', 'skip']) {
+    for (const name of ['back', 'menu', 'exit']) {
       expect(decodeMessage(JSON.stringify({ v: 1, type: 'command', id: 'x', name }))).toBeNull();
     }
   });

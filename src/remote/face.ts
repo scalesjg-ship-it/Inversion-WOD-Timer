@@ -2,13 +2,15 @@ import { formatSnapshot, roundLabel } from '../timer/labels';
 import type { Phase, TimerConfig, TimerSnapshot } from '../timer/types';
 
 import { canSeek, canStepRound } from './commands';
-import type {
-  RemoteEvent as WatchEvent,
-  RemoteEventName as WatchEventName,
-  RemotePhase as WatchPhase,
-  RemotePrimary as WatchPrimary,
-  RemoteState,
-  RemoteState as WatchState,
+import {
+  ourCapabilities,
+  REMOTE_PROTOCOL_VERSION,
+  type RemoteEvent as WatchEvent,
+  type RemoteEventName as WatchEventName,
+  type RemotePhase as WatchPhase,
+  type RemotePrimary as WatchPrimary,
+  type RemoteState,
+  type RemoteState as WatchState,
 } from './protocol';
 
 export function watchPhase(phase: Phase): WatchPhase {
@@ -84,8 +86,9 @@ export function buildWatchState(
 ): WatchState {
   const primary = watchPrimary(snapshot);
   return {
-    v: 1,
+    v: REMOTE_PROTOCOL_VERSION,
     type: 'state',
+    cap: ourCapabilities(),
     seq,
     phase: watchPhase(snapshot.phase),
     running: snapshot.running,

@@ -35,7 +35,7 @@ describe('relay signatures', () => {
     const opened = openRelay(SECRET, sealed, 5_100, new Map());
     const message = opened ? decodeMessage(opened) : null;
     expect(message?.type).toBe('command');
-    if (!message || message.type !== 'command') return;
+    if (!message || message.type !== 'command' || message.name === 'unknown') return;
     expect(message).toEqual(command);
     expect(mapWatchCommand(message.name, { phase: 'work', running: true, paused: false })).toBe('reset');
     expect(mapWatchCommand('start', { phase: 'work', running: true, paused: false })).toBe('ignore');

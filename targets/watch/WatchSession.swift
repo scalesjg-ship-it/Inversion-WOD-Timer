@@ -292,18 +292,28 @@ final class WatchSession: ObservableObject {
   }
 
   private func apply(_ line: String) {
-    guard let object = WatchWire.decodeObject(line), let type = object["type"] as? String else { return }
-    switch type {
-    case "state":
-      applyState(object)
-    case "event":
-      play(object["name"] as? String)
-    case "ack":
-      if object["ok"] as? Bool == false {
-        model.status = "Not now"
+    switch WatchWire.read(line) {
+    case .version(let version):
+      let device = version > WatchWire.version ? "watch" : "TV"
+      model.status = WatchWire.updateMessage(device: device)
+    case .malformed:
+      return
+    case .object(let object):
+      guard let type = object["type"] as? String else { return }
+      switch type {
+      case "state":
+        applyState(object)
+      case "event":
+        play(object["name"] as? String)
+      case "ack":
+        if object["ok"] as? Bool == false {
+          model.status = "Not now"
+        }
+      case "notice":
+        model.status = WatchWire.updateMessage(device: object["device"] as? String ?? "TV")
+      default:
+        break
       }
-    default:
-      break
     }
   }
 

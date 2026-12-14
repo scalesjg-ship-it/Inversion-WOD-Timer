@@ -144,7 +144,9 @@ export default function BrandScreen() {
           pairUrl: watchLink.phoneCode
             ? remotePairUrl({ code: watchLink.phoneCode, token: watchLink.phoneToken, lan: watchLink.lanEndpoint })
             : null,
-          message: phonePaneMessage(watchLink.phoneCode !== null, watchLink.relayConfigured, watchLink.lanEndpoint),
+          message:
+            watchLink.protocolNotice ??
+            phonePaneMessage(watchLink.phoneCode !== null, watchLink.relayConfigured, watchLink.lanEndpoint),
           phones: watchLink.phones.map((phone) => ({
             pairingId: phone.pairingId,
             label: deviceLabel(phone),

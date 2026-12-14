@@ -1,22 +1,85 @@
 /**
- * Version 1 of the remote-control link between a TV and a controller.
- * The controller is an Apple Watch or a phone. The TV is always the clock.
+ * Remote-control link between a TV and a controller (Apple Watch or phone).
+ * The TV is always the clock.
  *
  * One JSON object per line. The same lines travel over the Apple TV 4K watch
  * link, the local-network socket, and inside signed relay envelopes.
  *
- * The version stays 1. A phone that drives several TVs adds optional fields
- * (`at` on a command, `elapsedMs` / `wall` / `sync` on state, and the `ping`,
- * `pong`, and `adopt` messages). An older TV ignores fields and message types
- * it does not know and still runs start, pause, resume, and reset when it is
- * the only TV. The watch only knows `state`, `event`, `ack`, and the four
- * watch commands. Swift mirrors that subset in
+ * `v` is the protocol number. This build speaks `REMOTE_PROTOCOL_VERSION` and
+ * still runs every in-range message down to `REMOTE_PROTOCOL_MIN`. Hello,
+ * offer, and state carry `cap`, the capabilities the sender implements.
+ * Command, ack, event, presets, bye, beat, ping, and pong stay on version 1
+ * so an older peer's `v === 1` check still passes.
+ *
+ * What an older peer sees
+ * - A version-1 hello still gets a version-1 offer, and version-1 commands
+ *   and acks still run. State is rewritten to version 1 for a peer that
+ *   announced version 1 (a saved pairing with no version counts as 1). The
+ *   capabilities list is left on that object; an older decoder ignores fields
+ *   it does not know, so the clock still updates.
+ * - Hello, offer, and state from this build are version 2. An older peer
+ *   requires `v === 1` and drops a version-2 line with no message of its own.
+ *   An older TV therefore never answers a version-2 hello. The new phone or
+ *   watch waits, then shows "That code was not accepted". It cannot tell an
+ *   older TV from a wrong code, because the older TV stays silent.
+ * - An older watch drops a version-2 offer. This build answers a version-1
+ *   hello with a version-1 offer, so that watch still pairs.
+ * - A version outside 1...2 is not dropped quietly. This build shows
+ *   "Update Anthem Gym Timer on your TV / phone / Apple Watch" and sends
+ *   `{v:1, kind:"reject", reason:"version", device}`. An older peer ignores
+ *   `reject` (it is not a kind it knows) and does not show that line.
+ *
+ * An unknown command name with a real id is a command, and the TV answers
+ * `{ok:false, action:"ignore"}`. `back`, `menu`, and `exit` are TV remote
+ * keys and are still not commands. Swift mirrors the watch subset in
  * modules/americana-watch-link/ios/WatchWire.swift.
  */
 
-export const REMOTE_PROTOCOL_VERSION = 1;
+import { PRODUCT_NAME } from '../productName';
+
+/** Highest protocol number this build writes on hello, offer, and state. */
+export const REMOTE_PROTOCOL_VERSION = 2;
+/** Oldest protocol number whose timer messages this build still runs. */
+export const REMOTE_PROTOCOL_MIN = 1;
 export const REMOTE_SERVICE_NAME = 'Americana-Timer';
 export const REMOTE_MAX_BYTES = 4096;
+
+/**
+ * Capabilities advertised on hello, offer, and state. An older peer omits
+ * the list; treat that as the legacy clock (state + the four watch commands).
+ */
+export const REMOTE_CAPABILITIES = [
+  'state',
+  'watch-commands',
+  'phone-commands',
+  'presets',
+  'sync',
+  'beat',
+] as const;
+export type RemoteCapability = (typeof REMOTE_CAPABILITIES)[number];
+
+export type RemotePeer = 'tv' | 'phone' | 'watch';
+
+const CAPABILITY_NAME = /^[a-z][a-z0-9-]{0,31}$/;
+
+export function protocolInRange(version: number): boolean {
+  return Number.isInteger(version) && version >= REMOTE_PROTOCOL_MIN && version <= REMOTE_PROTOCOL_VERSION;
+}
+
+/** The side that has to be updated. A peer above our max means this build is the old one. */
+export function outdatedPeer(peerVersion: number, local: RemotePeer, other: RemotePeer): RemotePeer {
+  if (peerVersion > REMOTE_PROTOCOL_VERSION) return local;
+  return other;
+}
+
+export function updateAppMessage(device: RemotePeer): string {
+  const label = device === 'watch' ? 'Apple Watch' : device === 'phone' ? 'phone' : 'TV';
+  return `Update ${PRODUCT_NAME} on your ${label}`;
+}
+
+export function ourCapabilities(): RemoteCapability[] {
+  return [...REMOTE_CAPABILITIES];
+}
 
 export const REMOTE_PHASES = ['idle', 'getReady', 'work', 'rest', 'finished'] as const;
 export type RemotePhase = (typeof REMOTE_PHASES)[number];
@@ -60,7 +123,7 @@ export const REMOTE_MAX_REPS = 999;
 export const REMOTE_PRESET_LIMIT = 24;
 
 export interface RemoteState {
-  v: 1;
+  v: 1 | 2;
   type: 'state';
   seq: number;
   phase: RemotePhase;
@@ -103,10 +166,12 @@ export interface RemoteState {
   sync?: boolean;
   /** Phone only. Gym name, so the phone can label the row. */
   tvName?: string;
+  /** Capabilities this sender implements. Absent on a legacy version-1 peer. */
+  cap?: string[];
 }
 
 export interface RemoteEvent {
-  v: 1;
+  v: 1 | 2;
   type: 'event';
   seq: number;
   name: RemoteEventName;
@@ -116,10 +181,15 @@ export interface RemoteEvent {
 }
 
 export interface RemoteCommand {
-  v: 1;
+  v: 1 | 2;
   type: 'command';
   id: string;
-  name: RemoteCommandName;
+  name: RemoteCommandName | 'unknown';
+  /**
+   * Set when `name` is `unknown`: the command token the peer sent.
+   * The TV acknowledges it with `ok: false` instead of dropping the line.
+   */
+  unknown?: string;
   /** Only with `preset`. */
   presetId?: string;
   /** Only with `setReps`. 0 clears. */
@@ -141,7 +211,7 @@ export interface RemoteCommand {
 export type RemoteAckAction = RemoteCommandName | 'ignore';
 
 export interface RemoteAck {
-  v: 1;
+  v: 1 | 2;
   type: 'ack';
   id: string;
   ok: boolean;
@@ -156,7 +226,7 @@ export interface RemotePresetItem {
 
 /** The TV's one-tap setups. Built-in interval presets first, then saved ones. */
 export interface RemotePresets {
-  v: 1;
+  v: 1 | 2;
   type: 'presets';
   seq: number;
   items: RemotePresetItem[];
@@ -164,8 +234,16 @@ export interface RemotePresets {
 
 /** Either side is unpairing. The other side forgets the pairing. */
 export interface RemoteBye {
-  v: 1;
+  v: 1 | 2;
   type: 'bye';
+}
+
+/** Ask the peer to show the update line. Version 1 so a peer that reads `v` can see the type. */
+export interface RemoteNotice {
+  v: 1 | 2;
+  type: 'notice';
+  code: 'update';
+  device: RemotePeer;
 }
 
 /**
@@ -174,7 +252,7 @@ export interface RemoteBye {
  * This is timing only. Audio is never put on the link. The watch ignores it.
  */
 export interface RemoteBeat {
-  v: 1;
+  v: 1 | 2;
   type: 'beat';
   t: number;
   bpm: number;
@@ -182,7 +260,7 @@ export interface RemoteBeat {
 
 /** Phone → TV. `t` is the phone clock. The TV answers with `pong`. An older TV ignores this. */
 export interface RemotePing {
-  v: 1;
+  v: 1 | 2;
   type: 'ping';
   id: string;
   t: number;
@@ -190,7 +268,7 @@ export interface RemotePing {
 
 /** TV → phone. `echo` is the ping's `t`. `recv` and `t` are the TV clock. */
 export interface RemotePong {
-  v: 1;
+  v: 1 | 2;
   type: 'pong';
   id: string;
   echo: number;
@@ -207,7 +285,17 @@ export type RemoteMessage =
   | RemoteBye
   | RemoteBeat
   | RemotePing
-  | RemotePong;
+  | RemotePong
+  | RemoteNotice;
+
+export type MessageRead =
+  | { ok: true; message: RemoteMessage }
+  | { ok: false; reason: 'version'; version: number }
+  | { ok: false; reason: 'malformed' };
+
+export function updateNotice(device: RemotePeer): RemoteNotice {
+  return { v: 1, type: 'notice', code: 'update', device };
+}
 
 const PHASES = new Set<string>(REMOTE_PHASES);
 const COMMANDS = new Set<string>(REMOTE_COMMANDS);
@@ -261,18 +349,41 @@ export function encodeMessage(message: RemoteMessage): string {
   return `${JSON.stringify(message)}\n`;
 }
 
-export function decodeMessage(line: string): RemoteMessage | null {
+/**
+ * A version-1 peer drops any line whose `v` is not 1. Rewrite newer messages
+ * before sending them to one. Capabilities stay on the object; that peer
+ * ignores fields it does not know.
+ */
+export function encodeForPeer(message: RemoteMessage, peerVersion: number): string {
+  if (peerVersion >= REMOTE_PROTOCOL_VERSION || message.v === 1) return encodeMessage(message);
+  return encodeMessage({ ...message, v: 1 });
+}
+
+export function readMessage(line: string): MessageRead {
   const text = line.endsWith('\n') ? line.slice(0, -1) : line;
-  if (text.length === 0) return null;
-  if (utf8Size(text) > REMOTE_MAX_BYTES) return null;
+  if (text.length === 0) return { ok: false, reason: 'malformed' };
+  if (utf8Size(text) > REMOTE_MAX_BYTES) return { ok: false, reason: 'malformed' };
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
-    return null;
+    return { ok: false, reason: 'malformed' };
   }
-  if (!isRecord(parsed)) return null;
-  if (parsed.v !== REMOTE_PROTOCOL_VERSION) return null;
+  if (!isRecord(parsed) || typeof parsed.v !== 'number' || !Number.isInteger(parsed.v)) {
+    return { ok: false, reason: 'malformed' };
+  }
+  if (!protocolInRange(parsed.v)) return { ok: false, reason: 'version', version: parsed.v };
+  const message = decodeRecord(parsed);
+  if (!message) return { ok: false, reason: 'malformed' };
+  return { ok: true, message };
+}
+
+export function decodeMessage(line: string): RemoteMessage | null {
+  const read = readMessage(line);
+  return read.ok ? read.message : null;
+}
+
+function decodeRecord(parsed: Record<string, unknown>): RemoteMessage | null {
   switch (parsed.type) {
     case 'state':
       return decodeState(parsed);
@@ -285,16 +396,32 @@ export function decodeMessage(line: string): RemoteMessage | null {
     case 'presets':
       return decodePresets(parsed);
     case 'bye':
-      return { v: 1, type: 'bye' };
+      return { v: wireVersion(parsed), type: 'bye' };
     case 'beat':
       return decodeBeat(parsed);
     case 'ping':
       return decodePing(parsed);
     case 'pong':
       return decodePong(parsed);
+    case 'notice':
+      return decodeNotice(parsed);
     default:
       return null;
   }
+}
+
+function wireVersion(value: Record<string, unknown>): 1 | 2 {
+  return value.v === 2 ? 2 : 1;
+}
+
+function readCapabilities(value: unknown): string[] | undefined {
+  if (!Array.isArray(value) || value.length === 0 || value.length > 16) return undefined;
+  const out: string[] = [];
+  for (const item of value) {
+    if (typeof item !== 'string' || !CAPABILITY_NAME.test(item) || out.includes(item)) return undefined;
+    out.push(item);
+  }
+  return out;
 }
 
 function decodeState(value: Record<string, unknown>): RemoteState | null {
@@ -305,7 +432,7 @@ function decodeState(value: Record<string, unknown>): RemoteState | null {
   if (typeof value.primary !== 'string' || !PRIMARIES.has(value.primary)) return null;
   if (typeof value.canReset !== 'boolean') return null;
   const state: RemoteState = {
-    v: 1,
+    v: wireVersion(value),
     type: 'state',
     seq: value.seq,
     phase: value.phase,
@@ -336,6 +463,8 @@ function decodeState(value: Record<string, unknown>): RemoteState | null {
   if (isCommandId(value.echo)) state.echo = value.echo;
   if (value.sync === true) state.sync = true;
   if (isShortText(value.tvName, 40)) state.tvName = value.tvName;
+  const cap = readCapabilities(value.cap);
+  if (cap) state.cap = cap;
   return state;
 }
 
@@ -343,7 +472,7 @@ function decodeEvent(value: Record<string, unknown>): RemoteEvent | null {
   if (!isCount(value.seq) || typeof value.name !== 'string' || !EVENTS.has(value.name)) return null;
   if (!isPhase(value.phase) || !isCount(value.round) || !isCount(value.totalRounds)) return null;
   return {
-    v: 1,
+    v: wireVersion(value),
     type: 'event',
     seq: value.seq,
     name: value.name as RemoteEventName,
@@ -358,21 +487,30 @@ function attachAt(command: RemoteCommand, value: Record<string, unknown>): Remot
   return command;
 }
 
+/** TV remote keys. They are never commands, so they get no acknowledgement. */
+const NOT_COMMANDS = new Set(['back', 'menu', 'exit']);
+const COMMAND_TOKEN = /^[A-Za-z][A-Za-z0-9]{0,31}$/;
+
 function decodeCommand(value: Record<string, unknown>): RemoteCommand | null {
-  if (!isCommandId(value.id) || !isCommandName(value.name)) return null;
+  if (!isCommandId(value.id) || typeof value.name !== 'string') return null;
+  const version = wireVersion(value);
+  if (!isCommandName(value.name)) {
+    if (NOT_COMMANDS.has(value.name) || !COMMAND_TOKEN.test(value.name)) return null;
+    return { v: version, type: 'command', id: value.id, name: 'unknown', unknown: value.name };
+  }
   if (value.name === 'preset') {
     if (!isPresetId(value.presetId)) return null;
-    return attachAt({ v: 1, type: 'command', id: value.id, name: 'preset', presetId: value.presetId }, value);
+    return attachAt({ v: version, type: 'command', id: value.id, name: 'preset', presetId: value.presetId }, value);
   }
   if (value.name === 'setReps') {
     if (!isCount(value.reps) || value.reps > REMOTE_MAX_REPS) return null;
-    return attachAt({ v: 1, type: 'command', id: value.id, name: 'setReps', reps: value.reps }, value);
+    return attachAt({ v: version, type: 'command', id: value.id, name: 'setReps', reps: value.reps }, value);
   }
   if (value.name === 'adopt') {
     if (!isElapsed(value.elapsedMs) || typeof value.running !== 'boolean' || typeof value.paused !== 'boolean') return null;
     if (!isBeatTime(value.at)) return null;
     return {
-      v: 1,
+      v: version,
       type: 'command',
       id: value.id,
       name: 'adopt',
@@ -382,13 +520,19 @@ function decodeCommand(value: Record<string, unknown>): RemoteCommand | null {
       at: value.at,
     };
   }
-  return attachAt({ v: 1, type: 'command', id: value.id, name: value.name }, value);
+  return attachAt({ v: version, type: 'command', id: value.id, name: value.name }, value);
 }
 
 function decodeAck(value: Record<string, unknown>): RemoteAck | null {
   const action = value.action === 'ignore' ? 'ignore' : isCommandName(value.action) ? value.action : null;
   if (!isCommandId(value.id) || typeof value.ok !== 'boolean' || action === null) return null;
-  return { v: 1, type: 'ack', id: value.id, ok: value.ok, action };
+  return { v: wireVersion(value), type: 'ack', id: value.id, ok: value.ok, action };
+}
+
+function decodeNotice(value: Record<string, unknown>): RemoteNotice | null {
+  if (value.code !== 'update') return null;
+  if (value.device !== 'tv' && value.device !== 'phone' && value.device !== 'watch') return null;
+  return { v: wireVersion(value), type: 'notice', code: 'update', device: value.device };
 }
 
 function isBeatTime(value: unknown): value is number {
@@ -402,18 +546,18 @@ function isElapsed(value: unknown): value is number {
 
 function decodePing(value: Record<string, unknown>): RemotePing | null {
   if (!isCommandId(value.id) || !isBeatTime(value.t)) return null;
-  return { v: 1, type: 'ping', id: value.id, t: value.t };
+  return { v: wireVersion(value), type: 'ping', id: value.id, t: value.t };
 }
 
 function decodePong(value: Record<string, unknown>): RemotePong | null {
   if (!isCommandId(value.id) || !isBeatTime(value.echo) || !isBeatTime(value.recv) || !isBeatTime(value.t)) return null;
-  return { v: 1, type: 'pong', id: value.id, echo: value.echo, recv: value.recv, t: value.t };
+  return { v: wireVersion(value), type: 'pong', id: value.id, echo: value.echo, recv: value.recv, t: value.t };
 }
 
 function decodeBeat(value: Record<string, unknown>): RemoteBeat | null {
   if (!isBeatTime(value.t)) return null;
   if (!isCount(value.bpm) || value.bpm > 220) return null;
-  return { v: 1, type: 'beat', t: value.t, bpm: value.bpm };
+  return { v: wireVersion(value), type: 'beat', t: value.t, bpm: value.bpm };
 }
 
 function decodePresets(value: Record<string, unknown>): RemotePresets | null {
@@ -425,7 +569,7 @@ function decodePresets(value: Record<string, unknown>): RemotePresets | null {
     const detail = typeof item.detail === 'string' && item.detail.length <= 60 ? item.detail : '';
     items.push({ id: item.id, name: item.name, detail });
   }
-  return { v: 1, type: 'presets', seq: value.seq, items };
+  return { v: wireVersion(value), type: 'presets', seq: value.seq, items };
 }
 
 /**

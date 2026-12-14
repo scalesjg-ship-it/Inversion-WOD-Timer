@@ -154,7 +154,7 @@ describe('tv relay session', () => {
     handshake?.deliver(TvRelay.accept('ff'.repeat(16), nonce));
     expect(rig.saved).toHaveLength(0);
     handshake?.deliver(TvRelay.accept(offer.pairingId, nonce));
-    expect(rig.saved).toEqual([{ pairingId: offer.pairingId, secret: offer.secret, pairedAt: 1_700_000_000_000 }]);
+    expect(rig.saved).toEqual([{ pairingId: offer.pairingId, secret: offer.secret, pairedAt: 1_700_000_000_000, proto: 2 }]);
     expect(handshake?.closed).toBe(true);
     const session = rig.links[1];
     expect(session?.channel).toBe(`americana-session-${offer.pairingId}`);
@@ -182,7 +182,7 @@ describe('tv relay session', () => {
     rig.fire('retry');
     expect(rig.links[1]?.channel).toBe(rig.links[0]?.channel);
     rig.relay.forget();
-    expect(rig.snapshot).toEqual({ phase: 'off', code: null, expiresAt: null, paired: false });
+    expect(rig.snapshot).toEqual({ phase: 'off', code: null, expiresAt: null, paired: false, notice: null });
     expect(rig.saved).toHaveLength(0);
   });
 

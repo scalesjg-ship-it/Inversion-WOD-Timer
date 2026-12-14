@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { encodeMessage } from '../protocol';
+import { encodeMessage, updateAppMessage } from '../protocol';
 import { Bus, Clock, counterBytes, Queue } from '../testing/rig';
 
 import { sealRelay } from './envelope';
@@ -8,7 +8,9 @@ import {
   MAX_PAIRINGS,
   cleanDeviceName,
   helloMessage,
+  handshakeChannel,
   parseHandshake,
+  readHandshake,
   parsePairingList,
   parsePairingRecord,
   secretFromOffer,
@@ -63,8 +65,35 @@ describe('pairing records and proofs', () => {
     expect(secretFromOffer({ v: 1, kind: 'offer', pairingId: 'ee'.repeat(16), sealed }, NONCE, TOKEN)).toBe(secret);
     expect(secretFromOffer({ v: 1, kind: 'offer', pairingId: 'ee'.repeat(16), sealed }, NONCE, null)).toBeNull();
     expect(secretFromOffer({ v: 1, kind: 'offer', pairingId: 'ee'.repeat(16), secret }, NONCE, null)).toBe(secret);
-    // A watch hello is unchanged.
-    expect(helloMessage(NONCE)).toEqual({ v: 1, kind: 'hello', nonce: NONCE });
+    expect(helloMessage(NONCE)).toMatchObject({ v: 2, kind: 'hello', nonce: NONCE, cap: expect.any(Array) });
+    expect(readHandshake({ v: 9, kind: 'hello', nonce: NONCE, device: 'phone' })).toEqual({
+      ok: false,
+      reason: 'version',
+      version: 9,
+    });
+    expect(readHandshake({ v: 1, kind: 'hello', nonce: NONCE })).toEqual({
+      ok: true,
+      message: { v: 1, kind: 'hello', nonce: NONCE },
+    });
+  });
+
+  it('answers a too-new hello with the update line and does not hand over the secret', () => {
+    const rig = hub();
+    rig.tv.startPairing(true);
+    rig.queue.flush();
+    const code = rig.tv.snapshot.code ?? '';
+    const watcher = rig.bus.open(handshakeChannel(code), {
+      joined: () => undefined,
+      message: () => undefined,
+      closed: () => undefined,
+    });
+    rig.queue.flush();
+    watcher.send({ v: 9, kind: 'hello', nonce: NONCE, device: 'phone' });
+    rig.queue.flush();
+    expect(rig.tv.snapshot.notice).toBe(updateAppMessage('tv'));
+    expect(rig.bus.log.at(-1)?.payload).toMatchObject({ kind: 'reject', reason: 'version', device: 'tv' });
+    expect(rig.saved).toHaveLength(0);
+    expect(JSON.stringify(rig.bus.log)).not.toContain(rig.tv.pairingToken());
   });
 });
 

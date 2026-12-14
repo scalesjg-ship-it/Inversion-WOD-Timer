@@ -12,9 +12,9 @@
  *    one is up, the TV sends that pairing's lines there instead of the relay.
  */
 
-import { decodeMessage, encodeMessage } from '../protocol';
+import { decodeMessage, encodeMessage, outdatedPeer, updateAppMessage, type RemotePeer } from '../protocol';
 
-import { openRelay, sealRelay, type RelayEnvelope } from './envelope';
+import { openRelay, relayVersionFault, sealRelay, type RelayEnvelope } from './envelope';
 import {
   acceptMessage,
   createHandshake,
@@ -22,7 +22,8 @@ import {
   handshakeChannel,
   helloMessage,
   offerMessage,
-  parseHandshake,
+  readHandshake,
+  rejectMessage,
   relayBackoffMs,
   sessionChannel,
   upsertPairing,
@@ -41,6 +42,8 @@ export interface RelaySnapshot {
   code: string | null;
   expiresAt: number | null;
   paired: boolean;
+  /** Set when a peer's protocol number is outside the range this build runs. */
+  notice?: string | null;
 }
 
 export interface RelayLink {
@@ -68,6 +71,8 @@ export interface RemoteDeviceStatus {
   pairedAt: number;
   connected: boolean;
   via: RemoteVia | null;
+  /** Protocol number from pairing. 1 when the record was saved by an older build. */
+  proto: number;
 }
 
 /** Who sent a command. Acks go back to the same controller. */
@@ -132,6 +137,7 @@ export class TvRelay {
   private stopped = false;
   private pending: 'soft' | 'force' | null = null;
   private lastDevices = '';
+  private notice: string | null = null;
 
   constructor(
     private readonly deps: TvRelayDeps,
@@ -165,6 +171,7 @@ export class TvRelay {
     if (!force && live) return;
     if (!force && this.sessions.size > 0 && !this.handshake) return;
     this.closeHandshake();
+    this.notice = null;
     const created = createHandshake(this.deps.now(), this.deps.randomBytes);
     if (!created) {
       this.refresh(true, 'unconfigured');
@@ -220,6 +227,7 @@ export class TvRelay {
         pairedAt: session.pairing.pairedAt,
         connected: lan || session.joined,
         via: lan ? 'lan' : session.joined ? 'relay' : null,
+        proto: session.pairing.proto ?? 1,
       };
     });
   }
@@ -285,6 +293,11 @@ export class TvRelay {
       this.onHandshake(payload, (message) => conn.peer.send(message), true, conn);
       return;
     }
+    const version = relayVersionFault(payload);
+    if (version != null) {
+      this.notePeerVersion(version, 'phone');
+      return;
+    }
     if (!isRecord(payload) || typeof payload.pid !== 'string') return;
     const session = this.sessions.get(payload.pid);
     if (!session) return;
@@ -307,8 +320,19 @@ export class TvRelay {
   ): void {
     const handshake = this.handshake;
     if (!handshake || handshake.expiresAt <= this.deps.now()) return;
-    const message = parseHandshake(payload);
-    if (!message) return;
+    const read = readHandshake(payload);
+    if (!read.ok) {
+      if (read.reason === 'version') {
+        const other: RemotePeer = handshakePeer(payload);
+        const device = outdatedPeer(read.version, 'tv', other);
+        this.notice = updateAppMessage(device);
+        reply(rejectMessage(device, read.version));
+        this.refresh(true);
+      }
+      return;
+    }
+    const message = read.message;
+    if (message.kind === 'reject') return;
     if (message.kind === 'hello') {
       if (handshake.watchNonce) {
         // The same controller saying hello again lost the first offer. Anyone else is ignored.
@@ -322,9 +346,11 @@ export class TvRelay {
         proven = true;
       }
       if (requireProof && !proven) return;
+      this.notice = null;
       this.handshake = {
         ...handshake,
         watchNonce: message.nonce,
+        peerVersion: message.v,
         proven,
         ...(message.device === 'phone' ? { device: 'phone' as const } : {}),
         ...(message.name ? { name: message.name } : {}),
@@ -342,6 +368,7 @@ export class TvRelay {
     };
     if (handshake.device === 'phone') record.device = 'phone';
     if (handshake.name) record.name = handshake.name;
+    if (handshake.peerVersion === 2) record.proto = 2;
     this.closeHandshake();
     this.admit(record);
     if (lan) {
@@ -397,6 +424,11 @@ export class TvRelay {
       },
       message: (payload) => {
         if (!this.live(session, gen)) return;
+        const version = relayVersionFault(payload);
+        if (version != null) {
+          this.notePeerVersion(version, deviceOf(session.pairing));
+          return;
+        }
         const body = openRelay(session.pairing.secret, payload, this.deps.now(), session.seen);
         if (body) this.onBody(session, body, 'relay');
       },
@@ -533,6 +565,12 @@ export class TvRelay {
     this.expiry = null;
   }
 
+  private notePeerVersion(peerVersion: number, other: RemoteDevice): void {
+    const peer: RemotePeer = other === 'phone' ? 'phone' : 'watch';
+    this.notice = updateAppMessage(outdatedPeer(peerVersion, 'tv', peer));
+    this.refresh(true);
+  }
+
   private phase(): RelayPhase {
     const configured = this.deps.config !== null;
     if (this.handshake) return configured ? 'pairing' : 'unconfigured';
@@ -550,12 +588,14 @@ export class TvRelay {
       code: this.handshake?.code ?? null,
       expiresAt: this.handshake?.expiresAt ?? null,
       paired: this.sessions.size > 0,
+      notice: this.notice,
     };
     const changed =
       next.phase !== this.snapshot.phase ||
       next.code !== this.snapshot.code ||
       next.expiresAt !== this.snapshot.expiresAt ||
-      next.paired !== this.snapshot.paired;
+      next.paired !== this.snapshot.paired ||
+      next.notice !== this.snapshot.notice;
     this.snapshot = next;
     if (changed || force) this.onChange({ ...next });
     if (this.onDevices) {
@@ -574,6 +614,12 @@ export { TvRelay as RemoteHub };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function handshakePeer(payload: unknown): RemotePeer {
+  if (!isRecord(payload)) return 'watch';
+  if (payload.device === 'phone' || payload.role === 'phone') return 'phone';
+  return 'watch';
 }
 
 function safeClose(peer: { close: () => void }): void {
