@@ -1,5 +1,6 @@
-import { cueTimeline, elapsedMs, soundsForCues } from './engine';
-import type { Cue, CueScheduleOptions, EngineState, SoundName, TimerConfig } from './types';
+import { cueTimeline, elapsedMs, snapshotFromElapsed, soundsForCues } from './engine';
+import { warningAnnounceSeconds } from './labels';
+import type { Cue, CueScheduleOptions, EngineState, SoundName } from './types';
 
 export interface NotificationPlanItem {
   atElapsedMs: number;
@@ -66,7 +67,7 @@ function primarySound(sounds: SoundName[]): SoundName {
   return 'tick';
 }
 
-function titleFor(sound: SoundName, cues: Cue[], config: TimerConfig): string {
+function titleFor(sound: SoundName, cues: Cue[], state: EngineState, atElapsedMs: number): string {
   if (cues.some((cue) => cue.type === 'finished')) return 'Done';
   const part = cues.find((cue): cue is Extract<Cue, { type: 'part' }> => cue.type === 'part');
   if (part) return `Part ${part.part + 1}: ${part.name}`;
@@ -78,7 +79,7 @@ function titleFor(sound: SoundName, cues: Cue[], config: TimerConfig): string {
         ? 'Get ready'
         : 'Countdown';
     case 'warning':
-      return warningTitle(cues, config);
+      return warningTitle(state, atElapsedMs);
     case 'start':
       return 'Go';
     case 'bell':
@@ -96,10 +97,11 @@ function titleFor(sound: SoundName, cues: Cue[], config: TimerConfig): string {
   }
 }
 
-/** A multi-part workout has no warning of its own; each part may have one. */
-function warningTitle(cues: Cue[], config: TimerConfig): string {
-  if (config.mode !== 'multi') return `${config.warningSeconds}s warning`;
-  return cues.some((cue) => cue.type === 'warning') ? 'Warning' : 'Countdown';
+/** The seconds left when this warning fires, from the part that owns the phase. */
+function warningTitle(state: EngineState, atElapsedMs: number): string {
+  const snapshot = snapshotFromElapsed(state, atElapsedMs);
+  const seconds = warningAnnounceSeconds(state.config, snapshot.part, snapshot.remainingInPhaseMs);
+  return `${seconds}s warning`;
 }
 
 export function notificationPlan(
@@ -114,7 +116,7 @@ export function notificationPlan(
     const sound = primarySound(sounds);
     items.push({
       atElapsedMs: group.atElapsedMs,
-      title: titleFor(sound, group.cues, state.config),
+      title: titleFor(sound, group.cues, state, group.atElapsedMs),
       body: gymName,
       sound,
     });

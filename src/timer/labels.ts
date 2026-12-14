@@ -70,6 +70,29 @@ export function activeMode(snapshot: Pick<TimerSnapshot, 'part' | 'phase'>, conf
   return configForPart(config, snapshot.part).mode;
 }
 
+/**
+ * The number of seconds the warning banner and the warning notification name.
+ * Countdown and multi-part workouts store that on the active part (a warning
+ * length, or the shortest mark of at least ten seconds). A notification can
+ * pass the seconds left in the phase so a 60 second mark is not labeled 10.
+ */
+export function warningAnnounceSeconds(
+  config: TimerConfig,
+  part?: number,
+  remainingMs?: number,
+): number {
+  const active = configForPart(config, part);
+  if (active.warningSeconds > 0) return active.warningSeconds;
+  if (remainingMs != null && Number.isFinite(remainingMs) && remainingMs > 0) {
+    return Math.max(1, Math.round(remainingMs / 1000));
+  }
+  const marks = (active.warningMarksSeconds ?? []).filter((mark) => mark > 0 && mark < active.workSeconds);
+  const longMarks = marks.filter((mark) => mark >= 10);
+  if (longMarks.length > 0) return Math.min(...longMarks);
+  if (marks.length === 0) return 0;
+  return Math.max(...marks);
+}
+
 export function snapshotPhaseLabel(snapshot: TimerSnapshot, config: TimerConfig): string {
   if (config.mode === 'multi' && snapshot.phase === 'idle') return modeTitle('multi');
   return phaseLabel(snapshot.phase, activeMode(snapshot, config));
