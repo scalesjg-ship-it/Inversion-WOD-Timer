@@ -28,6 +28,24 @@ function resolveWithExtension(base) {
 const rnWeb = {
   name: 'rn-web',
   setup(build) {
+    build.onResolve({ filter: /^expo-modules-core$/ }, () => ({
+      path: path.join(root, 'scripts/stub-expo-modules-core.ts'),
+    }));
+    build.onResolve({ filter: /^expo$/ }, () => ({
+      path: path.join(root, 'scripts/stub-expo-modules-core.ts'),
+    }));
+    build.onResolve({ filter: /^expo-router$/ }, () => ({
+      path: path.join(root, 'scripts/stub-expo-router.tsx'),
+    }));
+    build.onResolve({ filter: /^expo-audio$|^expo-haptics$|^expo-keep-awake$|^expo-notifications$/ }, () => ({
+      path: path.join(root, 'scripts/stub-native-extras.ts'),
+    }));
+    build.onResolve({ filter: /^expo-constants$/ }, () => ({
+      path: path.join(root, 'scripts/stub-expo-constants.ts'),
+    }));
+    build.onResolve({ filter: /^react-native-tcp-socket$/ }, () => ({
+      path: path.join(root, 'scripts/stub-native-extras.ts'),
+    }));
     build.onResolve({ filter: /^expo-image-picker$/ }, () => ({
       path: path.join(root, 'scripts/stub-image-picker.ts'),
     }));
@@ -86,7 +104,7 @@ await esbuild.build({
     'process.env.NODE_ENV': '"development"',
     __DEV__: 'true',
   },
-  loader: { '.ttf': 'empty' },
+  loader: { '.ttf': 'empty', '.png': 'dataurl', '.wav': 'empty' },
 });
 
 const frameWidth = Number(process.env.FRAME_WIDTH ?? 1920);

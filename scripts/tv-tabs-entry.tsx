@@ -10,8 +10,8 @@ import { BrandingProvider } from '../src/branding/BrandingProvider';
 import { TvTabBar } from '../src/components/TvTabBar';
 import { TvTabFocusProvider } from '../src/components/TvTabFocus';
 import { PreferencesProvider } from '../src/preferences/PreferencesProvider';
+import { RemoteLinkProvider } from '../src/remote/RemoteLinkProvider';
 import { TimerSessionProvider } from '../src/session/TimerSession';
-import { WatchLinkProvider } from '../src/watch/WatchLinkProvider';
 import { chrome } from '../src/theme/chrome';
 
 Object.defineProperty(Platform, 'isTV', {
@@ -51,14 +51,14 @@ function Frame() {
         <BrandingProvider>
           <PreferencesProvider>
           <TimerSessionProvider>
-            <WatchLinkProvider>
+            <RemoteLinkProvider>
             <TvTabFocusProvider>
               {stacked ? null : <TvTabBar />}
               <View style={{ flex: 1, width: frame.width, height: stacked ? frame.height : undefined }}>
                 <Screen />
               </View>
             </TvTabFocusProvider>
-            </WatchLinkProvider>
+            </RemoteLinkProvider>
           </TimerSessionProvider>
           </PreferencesProvider>
         </BrandingProvider>

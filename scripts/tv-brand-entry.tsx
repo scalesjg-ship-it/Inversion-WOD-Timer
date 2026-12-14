@@ -4,8 +4,9 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import BrandScreen from '../app/(tabs)/brand';
 import { BrandingProvider } from '../src/branding/BrandingProvider';
 import { PreferencesProvider } from '../src/preferences/PreferencesProvider';
+import { RemoteLinkProvider } from '../src/remote/RemoteLinkProvider';
+import { TimerSessionProvider } from '../src/session/TimerSession';
 import { chrome } from '../src/theme/chrome';
-import { WatchLinkProvider } from '../src/watch/WatchLinkProvider';
 import { tvTabBarHeight } from '../src/tv/controls';
 
 const previewTv = (globalThis as { __AMERICANA_PREVIEW_TV?: boolean }).__AMERICANA_PREVIEW_TV !== false;
@@ -21,9 +22,11 @@ function PhoneFrame() {
       <View style={{ flex: 1, backgroundColor: chrome.bg }}>
         <BrandingProvider>
           <PreferencesProvider>
-            <WatchLinkProvider>
-              <BrandScreen />
-            </WatchLinkProvider>
+            <TimerSessionProvider>
+              <RemoteLinkProvider>
+                <BrandScreen />
+              </RemoteLinkProvider>
+            </TimerSessionProvider>
           </PreferencesProvider>
         </BrandingProvider>
       </View>
@@ -41,9 +44,11 @@ function Frame() {
       <View style={{ height: height - tabBarHeight, overflow: 'hidden' }}>
         <BrandingProvider>
           <PreferencesProvider>
-            <WatchLinkProvider>
-              <BrandScreen />
-            </WatchLinkProvider>
+            <TimerSessionProvider>
+              <RemoteLinkProvider>
+                <BrandScreen />
+              </RemoteLinkProvider>
+            </TimerSessionProvider>
           </PreferencesProvider>
         </BrandingProvider>
       </View>
