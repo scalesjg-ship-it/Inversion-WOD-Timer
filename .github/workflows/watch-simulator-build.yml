@@ -6,9 +6,6 @@ name: Watch simulator build
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - cursor/secure-pairing-exchange-5ba3
 
 concurrency:
   group: watch-simulator-build-${{ github.ref }}
