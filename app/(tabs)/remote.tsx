@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -50,6 +50,14 @@ function PhoneRemoteScreen() {
   const [hiddenAck, setHiddenAck] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const { snapshot } = remote;
+  const cancelPairing = remote.cancelPairing;
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        cancelPairing();
+      };
+    }, [cancelPairing]),
+  );
   const connected = snapshot.status === 'connected';
   const controls = remoteControls(snapshot.state, connected);
   const roundControls = remoteRoundControls(snapshot.state, connected);

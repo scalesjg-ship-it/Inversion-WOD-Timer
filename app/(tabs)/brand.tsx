@@ -155,6 +155,9 @@ export default function BrandScreen() {
           onPair: watchLink.pairPhone,
           onStop: watchLink.stopPhonePairing,
           onUnpair: watchLink.unpairDevice,
+          pendingLabel: watchLink.pendingLabel,
+          onAllow: watchLink.allowPairing,
+          onDeny: watchLink.denyPairing,
         }}
       />
     );

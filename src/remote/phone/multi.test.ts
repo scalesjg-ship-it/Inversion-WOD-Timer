@@ -120,6 +120,8 @@ function gym() {
     const [host, port] = endpoint.split(':');
     phone.pair({ code, token: side.tv.pairingToken(), lan: { host: host ?? '', port: Number(port) } });
     flush();
+    side.tv.confirmPending(true);
+    flush();
     const pairingId = side.saved[0]?.pairingId ?? '';
     if (options?.pong === false) return pairingId;
     const ping = [...side.commands].reverse().map((item) => decodeMessage(item.line)).find((item) => item?.type === 'ping');

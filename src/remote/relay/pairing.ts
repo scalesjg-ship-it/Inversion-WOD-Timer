@@ -3,23 +3,15 @@
  * The 6-digit code only names the first channel. After the controller accepts,
  * both sides move to a long random channel and keep one shared secret.
  *
- * A phone that scanned the TV's QR code also knows a one-time 128-bit token.
- * It proves that in its hello, and the TV then sends the secret wrapped with a
- * key derived from the token instead of in the clear. A typed code (and every
- * Apple Watch that still speaks version 1) gets the plain offer the watch has
- * always understood.
- *
- * Hello and offer carry the protocol number and a capabilities list. Version 1
- * is still accepted. A version outside 1...2 is a mismatch, not a silent drop:
- * the TV answers with `reject` and the controller shows the update line.
+ * The session secret is derived by both sides and is never put on the wire.
+ * See src/remote/relay/exchange.ts. A version-1 hello is too old to finish
+ * this exchange: the TV answers with `reject` and shows the update line.
+ * An older controller ignores `reject` and then shows "That code was not
+ * accepted" after its offer wait. A phone that already holds a QR token
+ * refuses an offer that still carries a raw secret.
  */
 
-import {
-  ourCapabilities,
-  protocolInRange,
-  REMOTE_PROTOCOL_VERSION,
-  type RemotePeer,
-} from '../protocol';
+import { ourCapabilities, REMOTE_PROTOCOL_VERSION, type RemotePeer } from '../protocol';
 
 import { hexDecode, hexEncode, hmacHex, macEqual } from './crypto';
 
@@ -44,6 +36,23 @@ export const DEVICE_NAME_MAX = 32;
 export const PAIRING_ID_HEX = 32;
 export const PAIRING_SECRET_HEX = 64;
 export const PAIRING_NONCE_HEX = 32;
+/** Typed-code and QR pairing speak protocol 2. Version 1 hellos get the update line. */
+export const PAIRING_PROTOCOL_MIN = 2;
+/** New hellos after this many claims retire the code. */
+export const PAIRING_ATTEMPT_LIMIT = 5;
+/** A hello that never accepts stops blocking the code after this long. */
+export const PAIRING_CLAIM_MS = 15_000;
+export const PAIRING_ATTEMPT_MESSAGE = 'Too many tries. Here is a new code.';
+export const PAIRING_DENIED_MESSAGE = 'The TV did not allow this pairing.';
+/** How long the controller waits for the person at the TV to tap Allow. */
+export const PAIRING_CONFIRM_MS = 60_000;
+
+/** What a controller does with an offer. A raw secret is refused, including when a QR token is held. */
+export function controllerOfferDecision(offer: OfferMessage): 'reject-unsealed' | 'reject-old' | 'exchange' {
+  if (offer.secret) return 'reject-unsealed';
+  if (!offer.eph || !offer.conf) return 'reject-old';
+  return 'exchange';
+}
 
 const CODE_PATTERN = /^\d{6}$/;
 const ID_PATTERN = /^[0-9a-f]{32}$/;
@@ -83,6 +92,16 @@ export interface HandshakeSession {
   proven?: boolean;
   /** Protocol number from the hello that claimed this handshake. Absent means 1. */
   peerVersion?: number;
+  /** Hellos that have claimed this code. A repeat of the same nonce does not count. */
+  attempts: number;
+  /** Role taken from the authenticated hello, never from a separate device field. */
+  role?: 'phone' | 'watch';
+  controllerPublic?: string;
+  tvPublic?: string;
+  tvPrivate?: string;
+  /** QR token that was proved, bound into the key exchange. Null for a typed code. */
+  claimToken?: string | null;
+  cachedOffer?: OfferMessage;
 }
 
 export interface HelloMessage {
@@ -94,8 +113,12 @@ export interface HelloMessage {
   /** Phone only. A watch hello has none of these. */
   device?: 'phone';
   name?: string;
-  /** HMAC-SHA256(token, "hello." + nonce), hex. Present when the phone scanned the QR code. */
+  /** HMAC-SHA256(token, "hello." + nonce + "." + eph). Present when the phone scanned the QR code. */
   proof?: string;
+  /** Authenticated role. The TV admits this, not `device`. */
+  role?: 'phone' | 'watch';
+  /** Controller X25519 public key, 64 lowercase hex. */
+  eph?: string;
 }
 
 export interface OfferMessage {
@@ -108,6 +131,10 @@ export interface OfferMessage {
   secret?: string;
   /** Secret XOR HMAC-SHA256(token, "wrap." + pairingId + "." + nonce), hex. */
   sealed?: string;
+  /** TV X25519 public key, 64 lowercase hex. */
+  eph?: string;
+  /** HMAC of the offer transcript under the derived mac key. */
+  conf?: string;
 }
 
 export interface AcceptMessage {
@@ -115,19 +142,28 @@ export interface AcceptMessage {
   kind: 'accept';
   pairingId: string;
   nonce: string;
+  /** HMAC of the accept transcript. Required before the TV asks to admit. */
+  conf?: string;
 }
 
-/** The peer's protocol number is outside the range this build runs. */
+/** Sent after the person at the TV taps Allow. The controller saves the derived secret only then. */
+export interface ReadyMessage {
+  v: 2;
+  kind: 'ready';
+  pairingId: string;
+}
+
+/** The peer's protocol number is outside the range this build runs, or the TV refused. */
 export interface RejectMessage {
   v: 1 | 2;
   kind: 'reject';
-  reason: 'version';
+  reason: 'version' | 'denied';
   proto: number;
-  /** The device the person should update. */
+  /** The device the person should update. `tv` when the TV refused. */
   device: RemotePeer;
 }
 
-export type HandshakeMessage = HelloMessage | OfferMessage | AcceptMessage | RejectMessage;
+export type HandshakeMessage = HelloMessage | OfferMessage | AcceptMessage | ReadyMessage | RejectMessage;
 
 export type HandshakeRead =
   | { ok: true; message: HandshakeMessage }
@@ -222,6 +258,7 @@ export function createHandshake(now: number, randomBytes: (count: number) => Uin
     secret,
     expiresAt: now + PAIRING_TTL_MS,
     watchNonce: null,
+    attempts: 0,
   };
 }
 
@@ -289,13 +326,13 @@ export function upsertPairing(list: readonly RemotePairing[], next: RemotePairin
   return [...rest, next];
 }
 
-/** Proof that a hello came from a phone that read the QR token. */
-export function helloProof(token: string, nonce: string): string | null {
-  return hmacHex(token, `hello.${nonce}`);
+/** Proof that a hello came from a phone that read the QR token. The ephemeral key is bound in. */
+export function helloProof(token: string, nonce: string, eph: string): string | null {
+  return hmacHex(token, `hello.${nonce}.${eph}`);
 }
 
-export function verifyHelloProof(token: string, nonce: string, proof: string): boolean {
-  const expected = helloProof(token, nonce);
+export function verifyHelloProof(token: string, nonce: string, proof: string, eph: string): boolean {
+  const expected = helloProof(token, nonce, eph);
   return expected !== null && macEqual(expected, proof);
 }
 
@@ -336,13 +373,21 @@ export function readHandshake(value: unknown): HandshakeRead {
   if (!value || typeof value !== 'object') return { ok: false, reason: 'malformed' };
   const record = value as Record<string, unknown>;
   if (typeof record.v !== 'number' || !Number.isInteger(record.v)) return { ok: false, reason: 'malformed' };
-  if (!protocolInRange(record.v)) return { ok: false, reason: 'version', version: record.v };
+  if (record.v < 1 || record.v > REMOTE_PROTOCOL_VERSION) {
+    return { ok: false, reason: 'version', version: record.v };
+  }
+  if (record.kind === 'hello' && record.v < PAIRING_PROTOCOL_MIN) {
+    return { ok: false, reason: 'version', version: record.v };
+  }
   const version = handshakeVersion(record.v);
   if (!version) return { ok: false, reason: 'malformed' };
   switch (record.kind) {
     case 'hello': {
       if (!isHex(record.nonce, PAIRING_NONCE_HEX)) return { ok: false, reason: 'malformed' };
-      const hello: HelloMessage = { v: version, kind: 'hello', nonce: record.nonce };
+      // A hello with no ephemeral key or role cannot finish the exchange. Treat it as too old.
+      if (record.role !== 'phone' && record.role !== 'watch') return { ok: false, reason: 'version', version: record.v };
+      if (!isHex(record.eph, 64)) return { ok: false, reason: 'version', version: record.v };
+      const hello: HelloMessage = { v: version, kind: 'hello', nonce: record.nonce, role: record.role, eph: record.eph };
       const cap = readCap(record.cap);
       if (cap) hello.cap = cap;
       if (record.device === 'phone') hello.device = 'phone';
@@ -354,26 +399,32 @@ export function readHandshake(value: unknown): HandshakeRead {
     case 'offer': {
       if (!isHex(record.pairingId, PAIRING_ID_HEX)) return { ok: false, reason: 'malformed' };
       const cap = readCap(record.cap);
-      if (isHex(record.secret, PAIRING_SECRET_HEX)) {
-        return { ok: true, message: { v: version, kind: 'offer', pairingId: record.pairingId, secret: record.secret, ...(cap ? { cap } : {}) } };
-      }
-      if (isHex(record.sealed, PAIRING_SECRET_HEX)) {
-        return { ok: true, message: { v: version, kind: 'offer', pairingId: record.pairingId, sealed: record.sealed, ...(cap ? { cap } : {}) } };
-      }
-      return { ok: false, reason: 'malformed' };
+      const offer: OfferMessage = { v: version, kind: 'offer', pairingId: record.pairingId, ...(cap ? { cap } : {}) };
+      if (isHex(record.secret, PAIRING_SECRET_HEX)) offer.secret = record.secret;
+      if (isHex(record.sealed, PAIRING_SECRET_HEX)) offer.sealed = record.sealed;
+      if (isHex(record.eph, 64)) offer.eph = record.eph;
+      if (isHex(record.conf, 64)) offer.conf = record.conf;
+      if (!offer.secret && !offer.sealed && !(offer.eph && offer.conf)) return { ok: false, reason: 'malformed' };
+      return { ok: true, message: offer };
     }
-    case 'accept':
+    case 'accept': {
       if (!isHex(record.pairingId, PAIRING_ID_HEX) || !isHex(record.nonce, PAIRING_NONCE_HEX)) {
         return { ok: false, reason: 'malformed' };
       }
-      return { ok: true, message: { v: version, kind: 'accept', pairingId: record.pairingId, nonce: record.nonce } };
+      const accept: AcceptMessage = { v: version, kind: 'accept', pairingId: record.pairingId, nonce: record.nonce };
+      if (isHex(record.conf, 64)) accept.conf = record.conf;
+      return { ok: true, message: accept };
+    }
+    case 'ready':
+      if (!isHex(record.pairingId, PAIRING_ID_HEX)) return { ok: false, reason: 'malformed' };
+      return { ok: true, message: { v: 2, kind: 'ready', pairingId: record.pairingId } };
     case 'reject': {
-      if (record.reason !== 'version') return { ok: false, reason: 'malformed' };
+      if (record.reason !== 'version' && record.reason !== 'denied') return { ok: false, reason: 'malformed' };
       if (record.device !== 'tv' && record.device !== 'phone' && record.device !== 'watch') {
         return { ok: false, reason: 'malformed' };
       }
       const proto = typeof record.proto === 'number' && Number.isInteger(record.proto) ? record.proto : 0;
-      return { ok: true, message: { v: version, kind: 'reject', reason: 'version', proto, device: record.device } };
+      return { ok: true, message: { v: version, kind: 'reject', reason: record.reason, proto, device: record.device } };
     }
     default:
       return { ok: false, reason: 'malformed' };
@@ -385,46 +436,56 @@ export function parseHandshake(value: unknown): HandshakeMessage | null {
   return read.ok ? read.message : null;
 }
 
-export function rejectMessage(device: RemotePeer, peerVersion: number): RejectMessage {
-  return { v: 1, kind: 'reject', reason: 'version', proto: peerVersion, device };
+export function rejectMessage(device: RemotePeer, peerVersion: number, reason: 'version' | 'denied' = 'version'): RejectMessage {
+  return { v: 1, kind: 'reject', reason, proto: peerVersion, device };
 }
 
-/**
- * The watch reads `secret`. A phone that proved the QR token gets `sealed`,
- * so a listener on the 6-digit channel or the gym Wi-Fi does not see the key.
- */
-export function offerMessage(session: HandshakeSession): OfferMessage {
-  const version: 1 | 2 = session.peerVersion != null && session.peerVersion >= 2 ? 2 : 1;
-  const cap = version >= 2 ? ourCapabilities() : undefined;
-  if (session.proven && session.token && session.watchNonce) {
-    const sealed = wrapSecret(session.token, session.pairingId, session.watchNonce, session.secret);
-    if (sealed) return { v: version, kind: 'offer', pairingId: session.pairingId, sealed, ...(cap ? { cap } : {}) };
-  }
-  return { v: version, kind: 'offer', pairingId: session.pairingId, secret: session.secret, ...(cap ? { cap } : {}) };
+export function readyMessage(pairingId: string): ReadyMessage {
+  return { v: 2, kind: 'ready', pairingId };
 }
 
-export function helloMessage(nonce: string, phone?: { name?: string; token?: string }): HelloMessage {
-  const hello: HelloMessage = { v: REMOTE_PROTOCOL_VERSION, kind: 'hello', nonce, cap: ourCapabilities() };
-  if (!phone) return hello;
-  hello.device = 'phone';
-  const name = cleanDeviceName(phone.name);
+/** The offer carries public keys and a confirmation tag. The session secret is not in it. */
+export function secureOffer(pairingId: string, tvPublicHex: string, conf: string): OfferMessage {
+  return { v: 2, kind: 'offer', pairingId, cap: ourCapabilities(), eph: tvPublicHex, conf };
+}
+
+export function helloMessage(
+  nonce: string,
+  peer: { role: 'phone' | 'watch'; eph: string; name?: string; token?: string },
+): HelloMessage {
+  const hello: HelloMessage = {
+    v: REMOTE_PROTOCOL_VERSION,
+    kind: 'hello',
+    nonce,
+    cap: ourCapabilities(),
+    role: peer.role,
+    eph: peer.eph,
+  };
+  if (peer.role === 'phone') hello.device = 'phone';
+  const name = cleanDeviceName(peer.name);
   if (name) hello.name = name;
-  if (phone.token) {
-    const proof = helloProof(phone.token, nonce);
+  if (peer.token) {
+    const proof = helloProof(peer.token, nonce, peer.eph);
     if (proof) hello.proof = proof;
   }
   return hello;
 }
 
-/** Phone side: read the secret out of an offer, unwrapping it when it is sealed. */
+/**
+ * A plain `secret` is never accepted. A phone that scanned the QR code must
+ * ignore that downgrade. The sealed XOR form is also not the session key
+ * anymore; callers that still pass it get null when a token is held and the
+ * offer has a raw secret.
+ */
 export function secretFromOffer(offer: OfferMessage, nonce: string, token: string | null): string | null {
-  if (offer.secret) return offer.secret;
+  // A raw secret is a downgrade. A phone holding a QR token must refuse it.
+  if (offer.secret) return null;
   if (!offer.sealed || !token) return null;
   return wrapSecret(token, offer.pairingId, nonce, offer.sealed);
 }
 
-export function acceptMessage(pairingId: string, nonce: string): AcceptMessage {
-  return { v: REMOTE_PROTOCOL_VERSION, kind: 'accept', pairingId, nonce };
+export function acceptMessage(pairingId: string, nonce: string, conf: string): AcceptMessage {
+  return { v: REMOTE_PROTOCOL_VERSION, kind: 'accept', pairingId, nonce, conf };
 }
 
 /** First retry waits 500ms, then doubles, and stays at 15s. */

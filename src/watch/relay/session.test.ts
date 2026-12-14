@@ -1,11 +1,45 @@
 import { describe, expect, it } from 'vitest';
 
 import { decodeMessage } from '../protocol';
+import { hexEncode } from '../../remote/relay/crypto';
+import { confirmTag, derivePairKeys, exchangeKeyPair, pairTranscript, publicKeyFromHex } from '../../remote/relay/exchange';
 
 import { sealRelay } from '../../remote/relay/envelope';
 import { formatPairingCode, handshakeChannel, type WatchPairing } from '../../remote/relay/pairing';
 import { parseRealtimeFrame, type RealtimeListener } from '../../remote/relay/realtime';
 import { TvRelay, type RelayLink, type RelaySnapshot } from '../../remote/relay/session';
+
+function pairWatch(relay: TvRelay, link: FakeLink, code: string) {
+  const keys = exchangeKeyPair(() => new Uint8Array(32).fill(6));
+  if (!keys) throw new Error('keys');
+  const nonce = 'ab'.repeat(16);
+  link.deliver(TvRelay.hello(nonce, hexEncode(keys.publicKey), 'watch'));
+  const offer = link.sent.at(-1) as { kind: string; pairingId: string; eph: string; conf: string; secret?: string };
+  expect(offer.kind).toBe('offer');
+  expect(offer.secret).toBeUndefined();
+  const tvPublic = publicKeyFromHex(offer.eph);
+  if (!tvPublic) throw new Error('public key');
+  const fields = {
+    code,
+    role: 'watch' as const,
+    nonce,
+    controllerPublic: keys.publicKey,
+    tvPublic,
+    pairingId: offer.pairingId,
+    token: null,
+  };
+  const derived = derivePairKeys(keys.privateKey, tvPublic, fields);
+  if (!derived) throw new Error('derive');
+  link.deliver({
+    v: 2,
+    kind: 'accept',
+    pairingId: offer.pairingId,
+    nonce,
+    conf: confirmTag(derived.macKey, 'accept', pairTranscript(fields)),
+  });
+  relay.confirmPending(true);
+  return { pairingId: offer.pairingId, secret: hexEncode(derived.sessionSecret) };
+}
 
 class FakeLink implements RelayLink {
   sent: unknown[] = [];
@@ -108,7 +142,6 @@ describe('tv relay session', () => {
     expect(handshake?.channel).toBe(handshakeChannel(shown));
     expect(handshake?.channel).toBe(`americana-pair-${code}`);
 
-    const nonce = 'ab'.repeat(16);
     const live = JSON.stringify({
       ref: null,
       event: 'broadcast',
@@ -116,7 +149,7 @@ describe('tv relay session', () => {
       payload: {
         type: 'broadcast',
         event: 'americana',
-        payload: { v: 1, kind: 'hello', nonce },
+        payload: { v: 1, kind: 'hello', nonce: 'ab'.repeat(16) },
       },
     });
     const frame = parseRealtimeFrame(live);
@@ -124,12 +157,12 @@ describe('tv relay session', () => {
     if (frame.kind !== 'broadcast') return;
     handshake?.join();
     handshake?.deliver(frame.payload);
-    const offer = handshake?.sent[0] as { kind: string; pairingId: string; secret: string };
-    expect(offer.kind).toBe('offer');
-    handshake?.deliver(TvRelay.accept(offer.pairingId, nonce));
-    expect(rig.saved).toEqual([{ pairingId: offer.pairingId, secret: offer.secret, pairedAt: 1_700_000_000_000 }]);
+    expect(handshake?.sent[0]).toMatchObject({ kind: 'reject', reason: 'version', device: 'watch' });
+    if (!handshake) return;
+    const paired = pairWatch(rig.relay, handshake, code ?? '');
+    expect(rig.saved).toEqual([{ pairingId: paired.pairingId, secret: paired.secret, pairedAt: 1_700_000_000_000, proto: 2 }]);
     const session = rig.links[1];
-    expect(session?.channel).toBe(`americana-session-${offer.pairingId}`);
+    expect(session?.channel).toBe(`americana-session-${paired.pairingId}`);
     session?.join();
     expect(rig.snapshot.phase).toBe('connected');
     expect(rig.snapshot.paired).toBe(true);
@@ -145,25 +178,18 @@ describe('tv relay session', () => {
     const handshake = rig.links[0];
     expect(handshake?.channel).toBe(`americana-pair-${rig.snapshot.code}`);
     handshake?.join();
-    const nonce = 'ab'.repeat(16);
-    handshake?.deliver(TvRelay.hello(nonce));
-    handshake?.deliver(TvRelay.hello('cd'.repeat(16)));
-    expect(handshake?.sent).toHaveLength(1);
-    const offer = handshake?.sent[0] as { kind: string; pairingId: string; secret: string };
-    expect(offer.kind).toBe('offer');
-    handshake?.deliver(TvRelay.accept('ff'.repeat(16), nonce));
-    expect(rig.saved).toHaveLength(0);
-    handshake?.deliver(TvRelay.accept(offer.pairingId, nonce));
-    expect(rig.saved).toEqual([{ pairingId: offer.pairingId, secret: offer.secret, pairedAt: 1_700_000_000_000, proto: 2 }]);
+    if (!handshake) return;
+    const paired = pairWatch(rig.relay, handshake, rig.snapshot.code ?? '');
+    expect(rig.saved).toEqual([{ pairingId: paired.pairingId, secret: paired.secret, pairedAt: 1_700_000_000_000, proto: 2 }]);
     expect(handshake?.closed).toBe(true);
     const session = rig.links[1];
-    expect(session?.channel).toBe(`americana-session-${offer.pairingId}`);
+    expect(session?.channel).toBe(`americana-session-${paired.pairingId}`);
     session?.join();
     expect(rig.snapshot.phase).toBe('connected');
     expect(rig.snapshot.code).toBeNull();
 
     const command = '{"v":1,"type":"command","id":"cmd-1","name":"pause"}';
-    const sealed = sealRelay(offer.secret, command, 2, 1_700_000_000_100);
+    const sealed = sealRelay(paired.secret, command, 2, 1_700_000_000_100);
     session?.deliver(sealed);
     expect(decodeMessage(rig.commands[0] ?? '')).toMatchObject({ type: 'command', name: 'pause' });
     rig.relay.send('{"v":1,"type":"state","seq":1}\n');
@@ -182,7 +208,7 @@ describe('tv relay session', () => {
     rig.fire('retry');
     expect(rig.links[1]?.channel).toBe(rig.links[0]?.channel);
     rig.relay.forget();
-    expect(rig.snapshot).toEqual({ phase: 'off', code: null, expiresAt: null, paired: false, notice: null });
+    expect(rig.snapshot).toEqual({ phase: 'off', code: null, expiresAt: null, paired: false, notice: null, pending: null });
     expect(rig.saved).toHaveLength(0);
   });
 

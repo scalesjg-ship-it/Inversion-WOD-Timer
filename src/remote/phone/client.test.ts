@@ -162,6 +162,10 @@ function world(options: { relay?: boolean; lan?: boolean } = {}) {
       if (!code) throw new Error('no code');
       return { code, token: tv.pairingToken() };
     },
+    allow() {
+      tv.confirmPending(true);
+      flush();
+    },
   };
 }
 
@@ -172,6 +176,12 @@ describe('phone remote pairing', () => {
     expect(token).toMatch(/^[0-9a-f]{32}$/);
     w.phone.pair({ code, token, lan: { host: '192.168.1.20', port: 47820 } });
     w.flush();
+    const offerBefore = w.net.fromTv.find((frame) => (frame as { kind?: string }).kind === 'offer') as Record<string, unknown>;
+    expect(offerBefore.secret).toBeUndefined();
+    expect(offerBefore.sealed).toBeUndefined();
+    expect(offerBefore.eph).toMatch(/^[0-9a-f]{64}$/);
+    expect(offerBefore.conf).toMatch(/^[0-9a-f]{64}$/);
+    w.allow();
 
     expect(w.phoneSnapshot.status).toBe('connected');
     expect(w.phoneSnapshot.via).toBe('lan');
@@ -180,11 +190,7 @@ describe('phone remote pairing', () => {
     expect(w.phoneSaved).toMatchObject({ pairingId: w.tvSaved[0]?.pairingId, secret: w.tvSaved[0]?.secret, lan: TV_LAN });
     expect(w.tvSnapshot.code).toBeNull();
 
-    // The secret never crossed the wire in the clear.
-    const offer = w.net.fromTv.find((frame) => (frame as { kind?: string }).kind === 'offer') as Record<string, unknown>;
-    expect(offer.secret).toBeUndefined();
-    expect(offer.sealed).toMatch(/^[0-9a-f]{64}$/);
-    expect(offer.sealed).not.toBe(w.tvSaved[0]?.secret);
+    expect(JSON.stringify(w.net.fromTv)).not.toContain(w.tvSaved[0]?.secret);
 
     // The phone asked for a sync; the TV routes the command with its source.
     expect(w.tvCommands.map((item) => decodeMessage(item.line))).toContainEqual(
@@ -221,10 +227,12 @@ describe('phone remote pairing', () => {
     w.flush();
     expect(w.phoneSnapshot.status).toBe('pairing');
     w.advance(LAN_CONNECT_MS);
-    expect(w.tvSaved).toHaveLength(1);
     const offer = w.bus.log.find((entry) => (entry.payload as { kind?: string }).kind === 'offer')?.payload as Record<string, unknown>;
     expect(offer.secret).toBeUndefined();
-    expect(offer.sealed).toMatch(/^[0-9a-f]{64}$/);
+    expect(offer.sealed).toBeUndefined();
+    expect(offer.conf).toMatch(/^[0-9a-f]{64}$/);
+    w.allow();
+    expect(w.tvSaved).toHaveLength(1);
     w.advance(1000);
     expect(w.phoneSnapshot).toMatchObject({ status: 'connected', via: 'relay' });
     expect(w.phone.command('seekForward')).toBe(true);
@@ -239,7 +247,10 @@ describe('phone remote pairing', () => {
     w.phone.pair({ code, token: null, lan: null });
     w.flush();
     const offer = w.bus.log.find((entry) => (entry.payload as { kind?: string }).kind === 'offer')?.payload as Record<string, unknown>;
-    expect(offer.secret).toBe(w.tvSaved[0]?.secret);
+    expect(offer.secret).toBeUndefined();
+    expect(offer.eph).toMatch(/^[0-9a-f]{64}$/);
+    w.allow();
+    expect(JSON.stringify(offer)).not.toContain(w.tvSaved[0]?.secret);
     w.advance(1000);
     expect(w.phoneSnapshot).toMatchObject({ status: 'connected', via: 'relay' });
     expect(w.phoneSaved?.lan).toBeUndefined();
@@ -268,6 +279,7 @@ describe('phone remote pairing', () => {
     const { code, token } = w.showCode();
     w.phone.pair({ code, token, lan: { host: '192.168.1.20', port: 47820 } });
     w.flush();
+    w.allow();
     expect(w.phoneSnapshot).toMatchObject({ status: 'connected', via: 'lan' });
     expect(w.bus.log).toHaveLength(0);
   });
@@ -289,6 +301,7 @@ describe('phone remote session', () => {
     const { code, token } = w.showCode();
     w.phone.pair({ code, token, lan: { host: '192.168.1.20', port: 47820 } });
     w.flush();
+    w.allow();
     w.advance(1000);
     return { w, pairingId: w.tvSaved[0]?.pairingId ?? '' };
   }
@@ -313,6 +326,7 @@ describe('phone remote session', () => {
     w.flush();
     second.pair({ code: w.tvSnapshot.code ?? '', token: w.tv.pairingToken(), lan: null });
     w.flush();
+    w.allow();
     w.advance(1000);
     expect(w.tvSaved.map((item) => item.name)).toEqual(['iPhone', 'Android phone']);
     expect(w.tvDevices.filter((item) => item.connected)).toHaveLength(2);

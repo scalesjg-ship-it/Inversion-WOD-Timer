@@ -27,6 +27,7 @@ export interface RemoteHubValue {
   token: string | null;
   startPairing: (force?: boolean) => void;
   stopPairing: () => void;
+  confirmPending: (allow: boolean) => void;
   forget: (pairingId?: string) => void;
   send: (line: string) => void;
   sendTo: (pairingId: string, line: string) => void;
@@ -154,6 +155,7 @@ export function useRemoteHub(enabled: boolean, onCommand: (line: string, from: R
     token,
     startPairing: (force = false) => hubRef.current?.startPairing(force),
     stopPairing: () => hubRef.current?.stopPairing(),
+    confirmPending: (allow: boolean) => hubRef.current?.confirmPending(allow),
     forget: (pairingId) => hubRef.current?.forget(pairingId),
     send: (line) => hubRef.current?.send(line),
     sendTo: (pairingId, line) => hubRef.current?.sendTo(pairingId, line),
