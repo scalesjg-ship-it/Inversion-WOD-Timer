@@ -1,6 +1,5 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-
 import { BEAT_SENSITIVITY_DEFAULT, clampBpm, clampSensitivity, isBeatRingStyle, type BeatRingStyle } from '../beat/types';
+import { readDocument, writeDocument } from '../storage/documents';
 import { CLOCK_ZOOM_DEFAULT, clampClockZoom } from '../tv/clockZoom';
 
 /** Device preferences. Missing fields stay off so an older install is unchanged. */
@@ -51,7 +50,7 @@ export function sanitizePreferences(value: unknown): AppPreferences {
 
 export async function loadPreferences(): Promise<AppPreferences> {
   try {
-    const raw = await AsyncStorage.getItem(PREFERENCES_STORAGE_KEY);
+    const raw = await readDocument(PREFERENCES_STORAGE_KEY);
     if (!raw) return DEFAULT_PREFERENCES;
     return sanitizePreferences(JSON.parse(raw) as unknown);
   } catch {
@@ -60,5 +59,5 @@ export async function loadPreferences(): Promise<AppPreferences> {
 }
 
 export async function savePreferences(preferences: AppPreferences): Promise<void> {
-  await AsyncStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify(sanitizePreferences(preferences)));
+  await writeDocument(PREFERENCES_STORAGE_KEY, JSON.stringify(sanitizePreferences(preferences)));
 }
