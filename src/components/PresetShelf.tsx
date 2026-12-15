@@ -77,9 +77,13 @@ export function PresetShelf({
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      void listPresets(mode).then((next) => {
-        if (active) setPresets(next);
-      });
+      void listPresets(mode)
+        .then((next) => {
+          if (active) setPresets(next);
+        })
+        .catch(() => {
+          if (active) setNotice('Presets could not be loaded.');
+        });
       return () => {
         active = false;
       };
@@ -158,6 +162,11 @@ export function PresetShelf({
           else Alert.alert('Name already used', 'A preset for this timer already uses that name.');
           return;
         }
+        if (!result.ok && result.reason === 'unavailable') {
+          if (tv) setNotice('Presets on this device could not be changed.');
+          else Alert.alert('Presets not changed', 'The saved presets could not be read, so nothing was overwritten.');
+          return;
+        }
         if (!result.ok) {
           if (tv) setNotice('That preset is no longer on this device.');
           else Alert.alert('Preset not found', 'That preset is no longer on this device.');
@@ -186,6 +195,11 @@ export function PresetShelf({
           { text: 'Cancel', style: 'cancel' },
           { text: 'Update', onPress: () => void commit(true) },
         ]);
+        return;
+      }
+      if (!result.ok && result.reason === 'unavailable') {
+        if (tv) setNotice('Presets on this device could not be changed.');
+        else Alert.alert('Presets not changed', 'The saved presets could not be read, so nothing was overwritten.');
         return;
       }
       if (!result.ok) return;

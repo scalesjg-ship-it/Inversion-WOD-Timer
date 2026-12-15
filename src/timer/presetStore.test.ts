@@ -349,6 +349,46 @@ describe('preset migration', () => {
     expect(await AsyncStorage.getItem(PRESET_STORAGE_KEY)).toBe('{not json');
   });
 
+  it('does not overwrite an unknown version or a document that will not parse', async () => {
+    const unknown = JSON.stringify({ version: 99, presets: [{ id: 'keep', name: 'Keep me' }] });
+    await AsyncStorage.setItem(PRESET_STORAGE_KEY, unknown);
+    const saved = await savePreset({ name: 'New', config: config('amrap'), now: 3 });
+    expect(saved).toEqual({ ok: false, reason: 'unavailable' });
+    expect(await AsyncStorage.getItem(PRESET_STORAGE_KEY)).toBe(unknown);
+
+    await AsyncStorage.setItem(PRESET_STORAGE_KEY, '{not json');
+    await expect(deletePreset('keep')).rejects.toThrow();
+    expect(await AsyncStorage.getItem(PRESET_STORAGE_KEY)).toBe('{not json');
+  });
+
+  it('keeps an entry that will not parse under a quarantine key', async () => {
+    const good = {
+      id: 'preset-good',
+      name: 'AMRAP 12:00',
+      mode: 'amrap',
+      config: config('amrap', { workSeconds: 12 * 60 }),
+      updatedAt: 4,
+    };
+    await AsyncStorage.setItem(
+      PRESET_STORAGE_KEY,
+      JSON.stringify({ version: PRESET_DOCUMENT_VERSION, presets: [good, { id: 'broken' }] }),
+    );
+    const listed = await listPresets('amrap');
+    expect(listed.map((preset) => preset.id)).toEqual(['preset-good']);
+    const quarantine = await AsyncStorage.getItem('americana.presets.quarantine.v1');
+    expect(quarantine).toContain('broken');
+    const stored = JSON.parse((await AsyncStorage.getItem(PRESET_STORAGE_KEY)) ?? '') as { presets: { id: string }[] };
+    expect(stored.presets.map((preset) => preset.id)).toEqual(['preset-good']);
+  });
+
+  it('keeps both presets when two saves run together', async () => {
+    await Promise.all([
+      savePreset({ name: 'One', config: config('amrap', { workSeconds: 60 }), now: 1 }),
+      savePreset({ name: 'Two', config: config('amrap', { workSeconds: 120 }), now: 2 }),
+    ]);
+    expect((await listPresets('amrap')).map((preset) => preset.name).sort()).toEqual(['One', 'Two']);
+  });
+
   it('reads an existing versioned document', async () => {
     const preset: SavedPreset = {
       id: 'preset-existing',
@@ -362,7 +402,7 @@ describe('preset migration', () => {
       JSON.stringify({ version: PRESET_DOCUMENT_VERSION, presets: [preset] }),
     );
     expect(await listPresets('forTime')).toEqual([preset]);
-    expect(readStoredPresets(null)).toEqual({ presets: [], migrated: false });
+    expect(readStoredPresets(null)).toEqual({ presets: [], migrated: false, blocked: false, quarantine: [] });
   });
 });
 
