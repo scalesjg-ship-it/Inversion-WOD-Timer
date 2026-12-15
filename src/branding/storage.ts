@@ -1,3 +1,5 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
 import { readDocument, writeDocument } from '../storage/documents';
 import { brandingWithoutLogo } from '../storage/durable';
 import { normalizeHex } from './color';
@@ -13,6 +15,8 @@ import {
 
 /** Saved branding. The key stays put so a gym name already on the device is not dropped. */
 export const BRANDING_STORAGE_KEY = 'americana.branding.v1';
+/** The logo image, kept off the colour document so a colour change does not rewrite it. */
+export const BRANDING_LOGO_KEY = 'americana.branding.logo.v1';
 
 function placement(value: unknown): LogoPlacement {
   if (value === 'watermark' || value === 'fullBleed' || value === 'corner') return value;
@@ -61,14 +65,23 @@ export function sanitizeBranding(value: unknown): Branding {
 export async function loadBranding(): Promise<Branding> {
   try {
     const raw = await readDocument(BRANDING_STORAGE_KEY, brandingWithoutLogo);
-    if (!raw) return DEFAULT_BRANDING;
-    return sanitizeBranding(JSON.parse(raw) as unknown);
+    const logo = await AsyncStorage.getItem(BRANDING_LOGO_KEY);
+    const logoUri = logo && logo.length > 0 ? logo : null;
+    if (!raw) return logoUri ? { ...DEFAULT_BRANDING, logoUri } : DEFAULT_BRANDING;
+    const branding = sanitizeBranding(JSON.parse(raw) as unknown);
+    return logoUri ? { ...branding, logoUri } : branding;
   } catch {
     return DEFAULT_BRANDING;
   }
 }
 
 export async function saveBranding(branding: Branding): Promise<void> {
-  const payload = JSON.stringify(sanitizeBranding(branding));
-  await writeDocument(BRANDING_STORAGE_KEY, payload, brandingWithoutLogo);
+  const clean = sanitizeBranding(branding);
+  if (clean.logoUri) await AsyncStorage.setItem(BRANDING_LOGO_KEY, clean.logoUri);
+  else await AsyncStorage.removeItem(BRANDING_LOGO_KEY);
+  await writeDocument(
+    BRANDING_STORAGE_KEY,
+    JSON.stringify({ ...clean, logoUri: null }),
+    brandingWithoutLogo,
+  );
 }
