@@ -18,6 +18,7 @@ import {
   stepRound,
 } from './engine';
 import { catchUpForeground } from './foreground';
+import { clockFrameKey } from './labels';
 import { lockedPlayedThrough, nextResyncElapsedMs, notificationPlan, pendingLimitFor, type LockedReschedule } from './notificationPlan';
 import type { CueScheduleOptions, EngineState, TimerConfig, TimerSnapshot } from './types';
 
@@ -42,6 +43,7 @@ export function useTimer(config: TimerConfig, options: UseTimerOptions) {
   const restoredRef = useRef(restored);
   /** Timer time at which the capped notification plan needs to be scheduled again. */
   const resyncAtRef = useRef<number | null>(null);
+  const shownFrame = useRef('');
 
   useEffect(() => {
     stateRef.current = state;
@@ -127,7 +129,11 @@ export function useTimer(config: TimerConfig, options: UseTimerOptions) {
       const wall = Date.now();
       const current = stateRef.current;
       if (current.status !== 'running') return;
-      setNow(wall);
+      const frame = clockFrameKey(project(current, wall), current.config);
+      if (frame !== shownFrame.current) {
+        shownFrame.current = frame;
+        setNow(wall);
+      }
       const step = stepCueClock(
         current,
         lastElapsedRef.current,
