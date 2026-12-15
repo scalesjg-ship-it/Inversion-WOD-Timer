@@ -35,6 +35,7 @@ import {
   liveRoundLine,
   recentSplits,
   showsSplits,
+  shouldResetRounds,
   summarize,
   workoutMs,
 } from '@/src/timer/roundCounter';
@@ -242,11 +243,21 @@ function TimerScreen() {
 
   const acceptReset = () => {
     // Reset starts a new attempt, so the count goes with it.
-    rounds.resetCounter();
+    if (shouldResetRounds('reset', timer.readSnapshot().phase)) rounds.resetCounter();
     timer.resetTimer();
     clearConfirm();
     setPreferReset(false);
     setPreferPrimary(true);
+  };
+
+  const beginAttempt = (at?: number) => {
+    if (shouldResetRounds('start', timer.readSnapshot().phase)) rounds.resetCounter();
+    timer.startTimer(at);
+  };
+
+  const afterClockMove = (beforeWorkoutMs: number) => {
+    const after = workoutMs(timer.readSnapshot(), config);
+    if (after < beforeWorkoutMs) rounds.trimTo(after);
   };
 
   const askReset = () => {
@@ -351,10 +362,18 @@ function TimerScreen() {
         declineReset();
         break;
       case 'seek':
-        timer.seekTimer(command.seconds);
+        {
+          const before = workoutMs(timer.readSnapshot(), config);
+          timer.seekTimer(command.seconds);
+          afterClockMove(before);
+        }
         break;
       case 'stepRound':
-        timer.stepRoundTimer(command.direction);
+        {
+          const before = workoutMs(timer.readSnapshot(), config);
+          timer.stepRoundTimer(command.direction);
+          afterClockMove(before);
+        }
         break;
       case 'showControls':
         setControlsHeld(true);
@@ -422,7 +441,7 @@ function TimerScreen() {
       if (confirmKindRef.current) clearConfirm();
       switch (action) {
         case 'start':
-          timer.startTimer(at);
+          beginAttempt(at);
           return;
         case 'pause':
           timer.pauseTimer(at);
@@ -430,17 +449,27 @@ function TimerScreen() {
           return;
         case 'resume':
           // start() on a paused clock keeps the elapsed time and runs from `at`.
-          timer.startTimer(at);
+          // A finished clock treats start as Go again, which clears the count.
+          if (timer.readSnapshot().phase === 'finished') beginAttempt(at);
+          else timer.startTimer(at);
           setPreferPrimary(true);
           return;
         case 'seekBack':
-          timer.seekTimer(-REMOTE_SEEK_SECONDS, at);
+          {
+            const before = workoutMs(timer.readSnapshot(), config);
+            timer.seekTimer(-REMOTE_SEEK_SECONDS, at);
+            afterClockMove(before);
+          }
           return;
         case 'seekForward':
           timer.seekTimer(REMOTE_SEEK_SECONDS, at);
           return;
         case 'previousRound':
-          timer.stepRoundTimer(-1, at);
+          {
+            const before = workoutMs(timer.readSnapshot(), config);
+            timer.stepRoundTimer(-1, at);
+            afterClockMove(before);
+          }
           return;
         case 'nextRound':
           timer.stepRoundTimer(1, at);
@@ -502,15 +531,9 @@ function TimerScreen() {
     publishNow();
   }, [publishNow, rounds.counter, tv]);
 
-  // Go again (from any button, remote, watch, or phone) is a new attempt.
-  const lastPhase = useRef(phase);
-  useEffect(() => {
-    const before = lastPhase.current;
-    lastPhase.current = phase;
-    if (before === 'finished' && phase !== 'finished') rounds.resetCounter();
-  }, [phase, rounds]);
   // Each part counts on its own. Moving into the next part, or into the rest
   // between parts, clears the count from the part that just ended.
+  // Leaving the finish by seeking stays on this part and keeps the rounds.
   const partKey = `${timer.snapshot.part ?? -1}:${timer.snapshot.betweenParts === true ? 'between' : 'part'}`;
   const lastPartKey = useRef<string | null>(null);
   useEffect(() => {
@@ -609,7 +632,7 @@ function TimerScreen() {
         setPreferPrimary(true);
         return;
       case 'start':
-        timer.startTimer();
+        beginAttempt();
         return;
       case 'finish':
         timer.completeTimer();

@@ -6,6 +6,7 @@ import {
   countRound as countRoundPure,
   setReps as setRepsPure,
   undoRound as undoRoundPure,
+  trimCounterTo,
   type RoundCounter,
 } from '@/src/timer/roundCounter';
 import type { Phase, TimerConfig, TimerMode } from '@/src/timer/types';
@@ -29,6 +30,8 @@ export interface RoundCounterControls {
   setReps: (reps: number | null) => void;
   /** A new attempt: Reset or Go again. */
   resetCounter: () => void;
+  /** Drop rounds counted after this workout time. */
+  trimTo: (atMs: number) => void;
 }
 
 interface TimerSessionContextValue {
@@ -85,10 +88,14 @@ export function TimerSessionProvider({ children }: { children: ReactNode }) {
 
   const setReps = useCallback((reps: number | null) => commit(setRepsPure(counterRef.current, reps)), [commit]);
   const resetCounter = useCallback(() => commit(EMPTY_COUNTER), [commit]);
+  const trimTo = useCallback((atMs: number) => {
+    const next = trimCounterTo(counterRef.current, atMs);
+    if (next !== counterRef.current) commit(next);
+  }, [commit]);
 
   const rounds = useMemo<RoundCounterControls>(
-    () => ({ counter, countRound, undoRound, setReps, resetCounter }),
-    [counter, countRound, resetCounter, setReps, undoRound],
+    () => ({ counter, countRound, undoRound, setReps, resetCounter, trimTo }),
+    [counter, countRound, resetCounter, setReps, trimTo, undoRound],
   );
   const value = useMemo(
     () => ({ session: state.session, run: state.run, setSession, rounds }),

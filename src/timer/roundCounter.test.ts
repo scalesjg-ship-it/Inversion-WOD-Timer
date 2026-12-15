@@ -25,6 +25,8 @@ import {
   summarize,
   undoRound,
   workoutMs,
+  trimCounterTo,
+  shouldResetRounds,
   type RoundCounter,
 } from './roundCounter';
 import type { TimerConfig } from './types';
@@ -262,5 +264,22 @@ describe('TV remote and phone remote', () => {
     expect(remoteRoundControls(decoded, true)).toMatchObject({ visible: true, canCount: true, canUndo: true, counted: 3, finished: false });
     expect(remoteRoundControls(decoded, false)).toMatchObject({ canCount: false, canUndo: false });
     expect(remoteRoundControls({ ...decoded, canCount: undefined }, true).visible).toBe(false);
+  });
+});
+
+describe('seeking with counted rounds', () => {
+  it('keeps rounds up to the new time and drops later ones', () => {
+    const counter = { marks: [1_000, 2_000, 3_500], reps: 4, tapWallMs: [10, 20, 30] };
+    expect(trimCounterTo(counter, 2_000)).toEqual({ marks: [1_000, 2_000], reps: null, tapWallMs: [10, 20] });
+    expect(trimCounterTo(counter, 3_500)).toBe(counter);
+    expect(trimCounterTo(counter, 4_000)).toBe(counter);
+  });
+
+  it('clears the count for Go again and reset, not for a seek off the finish', () => {
+    expect(shouldResetRounds('start', 'finished')).toBe(true);
+    expect(shouldResetRounds('reset', 'work')).toBe(true);
+    expect(shouldResetRounds('seek', 'finished')).toBe(false);
+    expect(shouldResetRounds('resume', 'work')).toBe(false);
+    expect(shouldResetRounds('start', 'idle')).toBe(false);
   });
 });
