@@ -1,5 +1,5 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-
+import { readDocument, writeDocument } from '../storage/documents';
+import { brandingWithoutLogo } from '../storage/durable';
 import { normalizeHex } from './color';
 import {
   DEFAULT_BRANDING,
@@ -57,7 +57,7 @@ export function sanitizeBranding(value: unknown): Branding {
 
 export async function loadBranding(): Promise<Branding> {
   try {
-    const raw = await AsyncStorage.getItem(BRANDING_STORAGE_KEY);
+    const raw = await readDocument(BRANDING_STORAGE_KEY, brandingWithoutLogo);
     if (!raw) return DEFAULT_BRANDING;
     return sanitizeBranding(JSON.parse(raw) as unknown);
   } catch {
@@ -66,5 +66,6 @@ export async function loadBranding(): Promise<Branding> {
 }
 
 export async function saveBranding(branding: Branding): Promise<void> {
-  await AsyncStorage.setItem(BRANDING_STORAGE_KEY, JSON.stringify(sanitizeBranding(branding)));
+  const payload = JSON.stringify(sanitizeBranding(branding));
+  await writeDocument(BRANDING_STORAGE_KEY, payload, brandingWithoutLogo);
 }

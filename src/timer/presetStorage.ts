@@ -1,5 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-
+import { readDocument, writeDocument } from '../storage/documents';
 import type { TimerConfig, TimerMode } from './types';
 import {
   PRESET_STORAGE_KEY,
@@ -24,19 +23,19 @@ export { PRESET_STORAGE_KEY, nextPresetName, presetSummary, suggestPresetName } 
 export async function loadPresets(): Promise<SavedPreset[]> {
   let parsed: unknown;
   try {
-    const raw = await AsyncStorage.getItem(PRESET_STORAGE_KEY);
+    const raw = await readDocument(PRESET_STORAGE_KEY);
     if (raw == null) return [];
     parsed = JSON.parse(raw);
   } catch {
     return [];
   }
   const { presets, migrated } = readStoredPresets(parsed);
-  if (migrated) await AsyncStorage.setItem(PRESET_STORAGE_KEY, serializePresetDocument(presets));
+  if (migrated) await writeDocument(PRESET_STORAGE_KEY, serializePresetDocument(presets));
   return presets;
 }
 
 async function writePresets(presets: readonly SavedPreset[]): Promise<void> {
-  await AsyncStorage.setItem(PRESET_STORAGE_KEY, serializePresetDocument(presets));
+  await writeDocument(PRESET_STORAGE_KEY, serializePresetDocument(presets));
 }
 
 export async function listPresets(mode: TimerMode): Promise<SavedPreset[]> {
