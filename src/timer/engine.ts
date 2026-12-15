@@ -268,7 +268,30 @@ function appendVoiceCounts(cues: TimedCue[], cursor: number, durationMs: number)
   }
 }
 
+const cueTimelineCache = new WeakMap<EngineState['segments'], Map<string, TimedCue[]>>();
+
+function cueTimelineKey(state: EngineState, options?: CueScheduleOptions): string {
+  const voice = options?.voiceCountdown === true ? '1' : '0';
+  const names = (state.config.parts ?? []).map((part) => part.name).join('\n');
+  return `${voice}\n${names}`;
+}
+
+/** Cues for this workout. The same segments and voice option reuse one list. */
 export function cueTimeline(state: EngineState, options?: CueScheduleOptions): TimedCue[] {
+  const key = cueTimelineKey(state, options);
+  let bucket = cueTimelineCache.get(state.segments);
+  const cached = bucket?.get(key);
+  if (cached) return cached;
+  const cues = buildCueTimeline(state, options);
+  if (!bucket) {
+    bucket = new Map();
+    cueTimelineCache.set(state.segments, bucket);
+  }
+  bucket.set(key, cues);
+  return cues;
+}
+
+function buildCueTimeline(state: EngineState, options?: CueScheduleOptions): TimedCue[] {
   const cues: TimedCue[] = [];
   const voice = options?.voiceCountdown === true;
   let cursor = 0;

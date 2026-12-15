@@ -15,6 +15,7 @@ on:
       - cursor/appletv-uitest-finish-sound-bfec
       - cursor/appletv-remote-nav-f898
       - cursor/tv-focus-path-bce8
+      - cursor/timer-tick-render-7fd1
 
 concurrency:
   group: appletv-simulator-${{ github.ref }}
