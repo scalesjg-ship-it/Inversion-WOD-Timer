@@ -41,6 +41,7 @@ import {
   settingsFocusBleed,
   settingsItemWidth,
   settingsScrollInset,
+  shouldStopRemotePairing,
   settingsNeighbor,
   phoneUnpairId,
   TV_SETTINGS_CATEGORIES,
@@ -141,16 +142,6 @@ type MeasuredNode = {
 function canMeasure(target: unknown): target is MeasuredNode {
   if (!target || typeof target !== 'object') return false;
   return typeof (target as { measureLayout?: unknown }).measureLayout === 'function';
-}
-
-/** The code stops when the Remote page closes. Paired phones stay connected. */
-function StopPairingOnLeave({ onStop }: { onStop: () => void }) {
-  const stop = useRef(onStop);
-  useEffect(() => {
-    stop.current = onStop;
-  }, [onStop]);
-  useEffect(() => () => stop.current(), []);
-  return null;
 }
 
 /** One Back press can arrive as both a menu event and a hardware back. */
@@ -257,6 +248,21 @@ export function TvSettings({
   }
   const category = categories[selected] ?? categories[0] ?? TV_SETTINGS_CATEGORIES[0];
   const selectedTag = tags[category.testID] ?? null;
+  const stopRemote = useRef(remote?.onStop);
+  const previousCategory = useRef<typeof category.id | null>(null);
+  useEffect(() => {
+    stopRemote.current = remote?.onStop;
+    const previous = previousCategory.current;
+    previousCategory.current = category.id;
+    // A Left press can touch a neighboring sidebar row before it settles on
+    // Remote. Stopping in that same moment cleared the watch pairing code.
+    if (!shouldStopRemotePairing(previous, category.id)) return undefined;
+    const timer = setTimeout(() => {
+      if (previousCategory.current === 'remote') return;
+      stopRemote.current?.();
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [category.id, remote?.onStop]);
   useEffect(() => {
     if (!pendingLabel || openedPending !== pendingLabel || category.id !== 'remote') return undefined;
     placeRef.current = { zone: 'detail', index: remoteIndex, id: 'pair-allow' };
@@ -598,9 +604,9 @@ export function TvSettings({
           >
             <ScrollView
             ref={scrollRef}
+            focusable={false}
             style={category.id === 'sound' ? styles.detailScrollShrink : styles.detailScroll}
             contentContainerStyle={{
-              width: '100%',
               alignItems: 'stretch',
               gap: metrics.gap,
               paddingTop: scrollInset.padding,
@@ -615,7 +621,7 @@ export function TvSettings({
             }}
             scrollEventThrottle={16}
           >
-            <View ref={contentRef} collapsable={false} style={{ gap: metrics.gap, width: '100%', alignSelf: 'stretch' }}>
+            <View ref={contentRef} collapsable={false} style={{ gap: metrics.gap, alignSelf: 'stretch', maxWidth: '100%' }}>
             <Text style={[styles.detailTitle, { fontSize: metrics.title, lineHeight: metrics.title + 4, color: accent }]}>
               {category.label}
             </Text>
@@ -633,6 +639,7 @@ export function TvSettings({
               remote={remote}
               metricsHeader={metrics.header}
               metricsBody={metrics.body}
+              contentWidth={contentWidth}
               gap={metrics.gap}
               lineWidth={lineWidth}
               lineGap={lineGap}
@@ -674,6 +681,7 @@ function DetailBody({
   remote,
   metricsHeader,
   metricsBody,
+  contentWidth,
   gap,
   lineWidth,
   lineGap,
@@ -698,6 +706,7 @@ function DetailBody({
   remote: TvRemotePane | null;
   metricsHeader: number;
   metricsBody: number;
+  contentWidth: number;
   gap: number;
   lineWidth: (count: number) => number | undefined;
   lineGap: (count: number) => number;
@@ -875,11 +884,18 @@ function DetailBody({
       };
       return (
         <View style={{ gap }}>
-          {remote ? <StopPairingOnLeave onStop={remote.onStop} /> : null}
           {heading('Phone')}
           <Text
             testID="phone-status"
-            style={[styles.prompt, { fontSize: metricsBody, lineHeight: metricsBody + 8, color: chrome.text }]}
+            style={[
+              styles.prompt,
+              {
+                fontSize: metricsBody,
+                lineHeight: metricsBody + 8,
+                color: chrome.text,
+                maxWidth: contentWidth > 0 ? contentWidth : undefined,
+              },
+            ]}
           >
             {remote?.pendingLabel ?? remote?.message ?? 'Pair a phone to run this clock from the gym floor.'}
           </Text>

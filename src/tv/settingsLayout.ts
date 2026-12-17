@@ -304,6 +304,18 @@ export function settingsCategoryRows(
   );
 }
 
+/**
+ * Stop a live pairing code only when the viewer leaves the Remote category.
+ * Moving from a Remote option back to the Remote sidebar row stays on Remote,
+ * and a remount of the detail pane must not clear the code.
+ */
+export function shouldStopRemotePairing(
+  previous: SettingsCategoryId | null,
+  next: SettingsCategoryId,
+): boolean {
+  return previous === 'remote' && next !== 'remote';
+}
+
 /** Focus id of the Unpair row for one paired phone. */
 export function phoneUnpairId(pairingId: string): string {
   return `phone-unpair-${pairingId}`;

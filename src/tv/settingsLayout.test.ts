@@ -15,6 +15,7 @@ import {
   settingsFocusedFrame,
   settingsItemWidth,
   settingsScrollInset,
+  shouldStopRemotePairing,
   settingsNeighbor,
   TV_SETTINGS_CATEGORIES,
   tvSettingsMetrics,
@@ -214,6 +215,25 @@ describe('TV settings layout', () => {
     expect(settingsAction({ zone: 'detail', index: sound, id: 'voice-countdown' }, 'back', categories)).toEqual({
       zone: 'sidebar',
       index: sound,
+    });
+  });
+
+  it('keeps a pairing code when focus returns to the Remote sidebar row', () => {
+    expect(shouldStopRemotePairing(null, 'remote')).toBe(false);
+    expect(shouldStopRemotePairing('brand', 'remote')).toBe(false);
+    expect(shouldStopRemotePairing('remote', 'remote')).toBe(false);
+    expect(shouldStopRemotePairing('remote', 'logo')).toBe(true);
+    expect(shouldStopRemotePairing('remote', 'sound')).toBe(true);
+    const categories = rows();
+    const remote = TV_SETTINGS_CATEGORIES.findIndex((category) => category.id === 'remote');
+    const logo = TV_SETTINGS_CATEGORIES.findIndex((category) => category.id === 'logo');
+    expect(settingsNeighbor({ zone: 'sidebar', index: logo }, 'right', categories)).toEqual({
+      zone: 'detail',
+      id: 'logo-entry',
+    });
+    expect(settingsNeighbor({ zone: 'detail', index: remote, id: 'watch-action' }, 'left', categories)).toEqual({
+      zone: 'sidebar',
+      index: remote,
     });
   });
 
