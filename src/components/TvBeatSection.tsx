@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { Text, View } from 'react-native';
+import { Text, View, type LayoutChangeEvent } from 'react-native';
 
 import { useBeat } from '@/src/beat/BeatProvider';
 import { beatStatusLine } from '@/src/beat/source';
@@ -43,7 +43,7 @@ export function TvBeatSection({
   tempoGroup: SettingsRow | undefined;
   lineWidth: (count: number) => number | undefined;
   lineGap: (count: number) => number;
-  rememberPlace: (id: string, y: number, height: number) => void;
+  rememberPlace: (id: string, event: LayoutChangeEvent) => void;
   choice: (id: string, label: string, active: boolean, onPress: () => void, itemWidth: number | undefined) => ReactElement;
   optionLinks: (id: string) => {
     focusUp: TvFocusTag | null;
@@ -78,8 +78,7 @@ export function TvBeatSection({
     <View style={{ gap }} testID="beat-ring-settings">
       <View
         onLayout={(event) => {
-          const next = event.nativeEvent.layout;
-          rememberPlace('beat-ring', next.y, next.height);
+          rememberPlace('beat-ring', event);
         }}
       >
         <TvToggle
@@ -102,8 +101,7 @@ export function TvBeatSection({
       <View
         style={{ flexDirection: 'row', gap: lineGap(Math.max(1, styleGroup?.columns ?? 3)) }}
         onLayout={(event) => {
-          const next = event.nativeEvent.layout;
-          for (const id of styleGroup?.ids ?? []) rememberPlace(id, next.y, next.height);
+          for (const id of styleGroup?.ids ?? []) rememberPlace(id, event);
         }}
       >
         {(styleGroup?.ids ?? BEAT_RING_STYLES.map((style) => `beat-style-${style}`)).map((id) => {
@@ -118,9 +116,8 @@ export function TvBeatSection({
       <View
         style={{ flexDirection: 'row', gap: lineGap(2) }}
         onLayout={(event) => {
-          const next = event.nativeEvent.layout;
-          rememberPlace('beat-sensitivity-down', next.y, next.height);
-          rememberPlace('beat-sensitivity-up', next.y, next.height);
+          rememberPlace('beat-sensitivity-down', event);
+          rememberPlace('beat-sensitivity-up', event);
         }}
       >
         <TvFocusPressable
@@ -153,8 +150,7 @@ export function TvBeatSection({
       <View
         style={{ flexDirection: 'row', gap: lineGap(3) }}
         onLayout={(event) => {
-          const next = event.nativeEvent.layout;
-          for (const id of tempoGroup?.ids ?? []) rememberPlace(id, next.y, next.height);
+          for (const id of tempoGroup?.ids ?? []) rememberPlace(id, event);
         }}
       >
         {(tempoGroup?.ids ?? ['beat-bpm-down', 'beat-tap', 'beat-bpm-up']).map((id) => {

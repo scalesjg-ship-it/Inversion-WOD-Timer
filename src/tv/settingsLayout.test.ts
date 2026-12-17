@@ -11,8 +11,10 @@ import {
   settingsDetailContentWidth,
   settingsDetailInset,
   settingsDetailTestId,
+  settingsFocusBleed,
   settingsFocusedFrame,
   settingsItemWidth,
+  settingsScrollInset,
   settingsNeighbor,
   TV_SETTINGS_CATEGORIES,
   tvSettingsMetrics,
@@ -213,6 +215,22 @@ describe('TV settings layout', () => {
       zone: 'sidebar',
       index: sound,
     });
+  });
+
+  it('leaves room above and below every settings pane so the focus ring can scroll into view', () => {
+    for (const size of [
+      { width: 1920, height: 1080 },
+      { width: 1280, height: 720 },
+      { width: 960, height: 540 },
+    ]) {
+      const metrics = tvSettingsMetrics(size.width, size.height);
+      const rowHeight = Math.max(56, metrics.row - 16);
+      const inset = settingsScrollInset(rowHeight, metrics.padV);
+      const bleed = settingsFocusBleed(rowHeight);
+      expect(inset.margin).toBeGreaterThanOrEqual(16);
+      expect(inset.padding).toBeGreaterThanOrEqual(inset.margin + bleed);
+      expect(bleed).toBeGreaterThan(0);
+    }
   });
 
   it('keeps every focused row inside the detail pane at 1080p and 720p', () => {

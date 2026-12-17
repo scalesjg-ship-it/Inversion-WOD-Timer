@@ -14,6 +14,7 @@ import { usePhoneRemoteContext } from '@/src/remote/phone/PhoneRemoteProvider';
 import { MAX_PHONE_TVS } from '@/src/remote/phone/storage';
 import { connectionLabel, needsConfirm, remoteControls, remoteRoundControls, tvStatusLabel } from '@/src/remote/phone/view';
 import type { RemoteCommandName, RemotePresetItem } from '@/src/remote/protocol';
+import { pressAllowOnTv, showsManualPairField } from '@/src/remote/relay/exchange';
 import { normalizePairingCode } from '@/src/remote/relay/pairing';
 import { chrome } from '@/src/theme/chrome';
 import { readableColumn } from '@/src/theme/layout';
@@ -136,40 +137,43 @@ function PhoneRemoteScreen() {
             Run the gym clocks from this phone. On a TV, open Settings, then Remote, then Pair a phone. Scan the QR code with
             this phone&apos;s camera, or type the code here. You can add more TVs after the first one connects.
           </Text>
-          <TextInput
-            testID="remote-code"
-            value={typed}
-            onChangeText={(value) => setTyped(value.replace(/[^\d ]/g, '').slice(0, 7))}
-            placeholder="123 456"
-            placeholderTextColor={chrome.muted}
-            keyboardType="number-pad"
-            inputMode="numeric"
-            textContentType="oneTimeCode"
-            autoComplete="one-time-code"
-            maxLength={7}
-            editable={!pairing}
-            onSubmitEditing={pairTyped}
-            accessibilityLabel="Pairing code from the TV"
-            style={styles.codeInput}
-          />
-          {pairing ? (
+          {showsManualPairField(pairing) ? (
+            <>
+              <TextInput
+                testID="remote-code"
+                value={typed}
+                onChangeText={(value) => setTyped(value.replace(/[^\d ]/g, '').slice(0, 7))}
+                placeholder="123 456"
+                placeholderTextColor={chrome.muted}
+                keyboardType="number-pad"
+                inputMode="numeric"
+                textContentType="oneTimeCode"
+                autoComplete="one-time-code"
+                maxLength={7}
+                onSubmitEditing={pairTyped}
+                accessibilityLabel="Pairing code from the TV"
+                style={styles.codeInput}
+              />
+              <BigButton label="Pair" color={accent} onPress={pairTyped} testID="remote-pair" />
+            </>
+          ) : (
             <>
               <Text style={styles.body} testID="remote-pairing">
-                Pairing with the TV…
+                {pressAllowOnTv(snapshot.message)}
               </Text>
               <BigButton label="Cancel" color={accent} variant="ghost" onPress={remote.cancelPairing} testID="remote-cancel" />
             </>
-          ) : (
-            <BigButton label="Pair" color={accent} onPress={pairTyped} testID="remote-pair" />
           )}
-          {snapshot.message || notice ? (
+          {showsManualPairField(pairing) && (snapshot.message || notice) ? (
             <Text style={styles.alert} testID="remote-message">
               {snapshot.message ?? notice}
             </Text>
           ) : null}
-          <Text style={styles.small}>
-            Same Wi-Fi as the TV is fastest and needs no internet. A typed code pairs over the internet.
-          </Text>
+          {showsManualPairField(pairing) ? (
+            <Text style={styles.small}>
+              Same Wi-Fi as the TV is fastest and needs no internet. A typed code pairs over the internet.
+            </Text>
+          ) : null}
         </ScrollView>
       </SafeAreaView>
     );
@@ -211,28 +215,29 @@ function PhoneRemoteScreen() {
         ) : null}
         {adding || snapshot.pairing ? (
           <>
-            <TextInput
-              testID="remote-code"
-              value={typed}
-              onChangeText={(value) => setTyped(value.replace(/[^\d ]/g, '').slice(0, 7))}
-              placeholder="123 456"
-              placeholderTextColor={chrome.muted}
-              keyboardType="number-pad"
-              inputMode="numeric"
-              textContentType="oneTimeCode"
-              autoComplete="one-time-code"
-              maxLength={7}
-              editable={!snapshot.pairing}
-              onSubmitEditing={pairTyped}
-              accessibilityLabel="Pairing code from the TV"
-              style={styles.codeInput}
-            />
-            {snapshot.pairing ? (
-              <Text style={styles.body} testID="remote-pairing">
-                Pairing with the TV…
-              </Text>
+            {showsManualPairField(snapshot.pairing) ? (
+              <>
+                <TextInput
+                  testID="remote-code"
+                  value={typed}
+                  onChangeText={(value) => setTyped(value.replace(/[^\d ]/g, '').slice(0, 7))}
+                  placeholder="123 456"
+                  placeholderTextColor={chrome.muted}
+                  keyboardType="number-pad"
+                  inputMode="numeric"
+                  textContentType="oneTimeCode"
+                  autoComplete="one-time-code"
+                  maxLength={7}
+                  onSubmitEditing={pairTyped}
+                  accessibilityLabel="Pairing code from the TV"
+                  style={styles.codeInput}
+                />
+                <BigButton label="Pair" color={accent} onPress={pairTyped} testID="remote-pair" />
+              </>
             ) : (
-              <BigButton label="Pair" color={accent} onPress={pairTyped} testID="remote-pair" />
+              <Text style={styles.body} testID="remote-pairing">
+                {pressAllowOnTv(snapshot.message)}
+              </Text>
             )}
             <BigButton
               label="Cancel"
@@ -250,7 +255,7 @@ function PhoneRemoteScreen() {
         {snapshot.tvs.length === 1 ? null : (
           <Text style={[styles.small, connected ? null : styles.alert]}>{connected ? 'Controls go to every connected TV.' : connectionLabel(snapshot)}</Text>
         )}
-        {snapshot.message ? (
+        {snapshot.message && !snapshot.pairing ? (
           <Text style={styles.alert} testID="remote-status-message">
             {snapshot.message}
           </Text>

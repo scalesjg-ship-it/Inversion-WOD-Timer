@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBranding } from '@/src/branding/BrandingProvider';
 import { phaseLabelInk, readableDigitColor, screenColors } from '@/src/branding/color';
 import { clockEdgeHeight, clockFontFamily } from '@/src/branding/palettes';
+import { showsClockBackdrop, showsTvHeaderLogo } from '@/src/branding/watermark';
 import type { Branding } from '@/src/branding/types';
 import { LiveBeatRing } from '@/src/components/BeatRingView';
 import { CornerLogo, LogoBackdrop } from '@/src/components/LogoBackdrop';
@@ -161,7 +162,8 @@ function TimerScreen() {
   const [controlsHeight, setControlsHeight] = useState(0);
   const summaryVisible = summary !== null && (tv || hiddenSummary !== summaryKey);
   const side = Math.max(safe.left, safe.right, 16);
-  const clockChrome = tvClockChrome(height, Boolean(branding.logoUri));
+  const headerLogo = showsTvHeaderLogo(tv, Boolean(branding.logoUri), branding.logoPlacement);
+  const clockChrome = tvClockChrome(height, headerLogo);
   const brandHeight = tv ? clockChrome.logo + (clockChrome.logo > 0 ? 8 : 0) + clockChrome.name + 16 : 0;
   const headerBlock = tv ? safe.top + brandHeight : 0;
   const faceReady = tv && faceBox.height > 0 && faceBox.width > 0;
@@ -673,7 +675,7 @@ function TimerScreen() {
       }}
     >
       <View style={[styles.edge, { height: clockEdgeHeight(branding.backgroundStyle), backgroundColor: phaseColor }]} />
-      {!tv || branding.logoPlacement === 'fullBleed' ? (
+      {showsClockBackdrop(branding.logoPlacement) ? (
         <LogoBackdrop branding={branding} width={frame.width} height={frame.height} insets={safe} />
       ) : null}
       {branding.backgroundStyle === 'vignette' ? <View pointerEvents="none" style={styles.vignette} /> : null}
@@ -900,7 +902,7 @@ function TimerScreen() {
         <View style={[styles.top, tv ? { height: brandHeight } : null]} pointerEvents="box-none">
           {tv ? (
             <View pointerEvents="none" style={styles.tvBrand}>
-              {branding.logoUri ? (
+              {headerLogo && branding.logoUri ? (
                 <Image
                   source={{ uri: branding.logoUri }}
                   contentFit="contain"

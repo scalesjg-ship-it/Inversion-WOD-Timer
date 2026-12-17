@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { encodeUtf8 } from '../branding/lan/bytes';
 import { INTERVAL_PRESETS } from '../timer/presets';
 import type { SavedPreset } from '../timer/presetStore';
-import { settingsCategoryRows, phoneUnpairId } from '../tv/settingsLayout';
+import { phoneUnpairId, settingsCategoryRows, settingsNeighbor } from '../tv/settingsLayout';
 
 import { deviceConnection, deviceLabel, relaySnapshotFor } from './deviceStatus';
 import { encodeFrame, LAN_FRAME_MAX_BYTES, lanEndpoint, LineDecoder, parseLanEndpoint } from './lan/framing';
@@ -105,6 +105,27 @@ describe('TV device status', () => {
       settingsCategoryRows([], [], { includeWatch, phoneIds: ['p1', 'p2'] }).at(-1)?.[0]?.ids;
     expect(rows(false)).toEqual(['phone-pair', phoneUnpairId('p1'), phoneUnpairId('p2')]);
     expect(rows(true)).toEqual(['phone-pair', phoneUnpairId('p1'), phoneUnpairId('p2'), 'watch-action', 'watch-unpair']);
+    const pending = settingsCategoryRows([], [], { includeWatch: false, phoneIds: [], pendingApproval: true });
+    const remote = pending.at(-1) ?? [];
+    expect(remote[0]?.ids).toEqual(['pair-allow', 'pair-deny']);
+    expect(remote[1]?.ids[0]).toBe('phone-pair');
+    const index = pending.length - 1;
+    expect(settingsNeighbor({ zone: 'detail', index, id: 'phone-pair' }, 'up', pending)).toEqual({
+      zone: 'detail',
+      id: 'pair-allow',
+    });
+    expect(settingsNeighbor({ zone: 'detail', index, id: 'pair-allow' }, 'down', pending)).toEqual({
+      zone: 'detail',
+      id: 'phone-pair',
+    });
+    expect(settingsNeighbor({ zone: 'detail', index, id: 'pair-allow' }, 'right', pending)).toEqual({
+      zone: 'detail',
+      id: 'pair-deny',
+    });
+    expect(settingsNeighbor({ zone: 'sidebar', index }, 'right', pending)).toEqual({
+      zone: 'detail',
+      id: 'pair-allow',
+    });
   });
 });
 

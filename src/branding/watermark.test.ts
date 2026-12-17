@@ -1,8 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
-import { WATERMARK_OPACITY, WATERMARK_SCALE, watermarkFrame } from './watermark';
+import { WATERMARK_OPACITY, WATERMARK_SCALE, showsClockBackdrop, showsTvHeaderLogo, watermarkFrame } from './watermark';
 
 describe('watermark placement', () => {
+  it('draws a large backdrop on phone and TV for watermark and full bleed', () => {
+    expect(showsClockBackdrop('watermark')).toBe(true);
+    expect(showsClockBackdrop('fullBleed')).toBe(true);
+    expect(showsClockBackdrop('corner')).toBe(false);
+    expect(showsTvHeaderLogo(true, true, 'watermark')).toBe(false);
+    expect(showsTvHeaderLogo(true, true, 'fullBleed')).toBe(false);
+    expect(showsTvHeaderLogo(true, true, 'corner')).toBe(true);
+    expect(showsTvHeaderLogo(true, false, 'corner')).toBe(false);
+    expect(showsTvHeaderLogo(false, true, 'corner')).toBe(false);
+  });
+
   it('covers most of the shorter side and stays centered in both orientations', () => {
     expect(WATERMARK_SCALE).toBeGreaterThanOrEqual(0.8);
     expect(WATERMARK_SCALE).toBeLessThanOrEqual(0.9);
