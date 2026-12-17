@@ -11,6 +11,7 @@ import {
   preferredTransportRole,
   resetConfirmResult,
   showsOnScreenBack,
+  showsTimerScreenBack,
   transportPress,
   tvTransportButtons,
 } from './timerTransport';
@@ -95,6 +96,11 @@ describe('TV timer focus', () => {
     expect(showsOnScreenBack(true, 'android')).toBe(true);
     expect(showsOnScreenBack(false, 'ios')).toBe(true);
     expect(showsOnScreenBack(false, 'android')).toBe(true);
+  });
+
+  it('hides Back on every television clock and keeps the touch control on a phone or iPad', () => {
+    expect(showsTimerScreenBack(true)).toBe(false);
+    expect(showsTimerScreenBack(false)).toBe(true);
   });
 
   it('stays on the transport row when Apple TV has no on-screen Back', () => {

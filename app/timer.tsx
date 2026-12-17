@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBranding } from '@/src/branding/BrandingProvider';
 import { phaseLabelInk, readableDigitColor, screenColors } from '@/src/branding/color';
 import { clockEdgeHeight, clockFontFamily } from '@/src/branding/palettes';
+import { showsClockBackdrop, showsTvHeaderLogo } from '@/src/branding/watermark';
 import type { Branding } from '@/src/branding/types';
 import { LiveBeatRing } from '@/src/components/BeatRingView';
 import { CornerLogo, LogoBackdrop } from '@/src/components/LogoBackdrop';
@@ -45,15 +46,13 @@ import type { Phase } from '@/src/timer/types';
 import { clockStatusHint } from '@/src/tv/copy';
 import { fitClock, isTenFootLayout, scaleTvStyle, tvClockChrome, tvSafeBox, tvSafeInset, tvScale } from '@/src/tv/layout';
 import { tvAppleTimerFrame } from '@/src/tv/timerFrame';
-import { DUPLICATE_PRESS_MS, claimPress, type PressClaim } from '@/src/tv/pressClaim';
+import { claimPress, type PressClaim } from '@/src/tv/pressClaim';
 import type { RemoteCommand } from '@/src/tv/remoteMap';
 import {
   RESET_CONFIRM,
   backStep,
   focusAfterResetPrompt,
-  onScreenBackFocusable,
-  onScreenBackPress,
-  showsOnScreenBack,
+  showsTimerScreenBack,
   transportNeighbor,
   transportPress,
   tvTransportButtons,
@@ -91,7 +90,7 @@ function TimerScreen() {
   const [frame, setFrame] = useState({ width: 0, height: 0 });
   const landscape = width > height;
   const tv = Platform.isTV === true;
-  const showBack = showsOnScreenBack(tv, Platform.OS);
+  const showBack = showsTimerScreenBack(tv);
   const tenFoot = isTenFootLayout(width, height, tv, Platform.OS !== 'web');
   const overscan = tvSafeInset(tenFoot);
   const box = tvSafeBox(tv, width, height);
@@ -116,7 +115,6 @@ function TimerScreen() {
   const [preferPrimary, setPreferPrimary] = useState(true);
   const [preferReset, setPreferReset] = useState(false);
   const [preferDialog, setPreferDialog] = useState(false);
-  const [backTag, onBackHost] = useTvFocusTag();
   const [primaryTag, onPrimaryHost] = useTvFocusTag();
   const [primaryNode, setPrimaryNode] = useState<ComponentRef<typeof Pressable> | null>(null);
   const [stopTag, onStopHost] = useTvFocusTag();
@@ -164,7 +162,8 @@ function TimerScreen() {
   const [controlsHeight, setControlsHeight] = useState(0);
   const summaryVisible = summary !== null && (tv || hiddenSummary !== summaryKey);
   const side = Math.max(safe.left, safe.right, 16);
-  const clockChrome = tvClockChrome(height, Boolean(branding.logoUri));
+  const headerLogo = showsTvHeaderLogo(tv, Boolean(branding.logoUri), branding.logoPlacement);
+  const clockChrome = tvClockChrome(height, headerLogo);
   const brandHeight = tv ? clockChrome.logo + (clockChrome.logo > 0 ? 8 : 0) + clockChrome.name + 16 : 0;
   const headerBlock = tv ? safe.top + brandHeight : 0;
   const faceReady = tv && faceBox.height > 0 && faceBox.width > 0;
@@ -676,7 +675,7 @@ function TimerScreen() {
       }}
     >
       <View style={[styles.edge, { height: clockEdgeHeight(branding.backgroundStyle), backgroundColor: phaseColor }]} />
-      {!tv || branding.logoPlacement === 'fullBleed' ? (
+      {showsClockBackdrop(branding.logoPlacement) ? (
         <LogoBackdrop branding={branding} width={frame.width} height={frame.height} insets={safe} />
       ) : null}
       {branding.backgroundStyle === 'vignette' ? <View pointerEvents="none" style={styles.vignette} /> : null}
@@ -903,7 +902,7 @@ function TimerScreen() {
         <View style={[styles.top, tv ? { height: brandHeight } : null]} pointerEvents="box-none">
           {tv ? (
             <View pointerEvents="none" style={styles.tvBrand}>
-              {branding.logoUri ? (
+              {headerLogo && branding.logoUri ? (
                 <Image
                   source={{ uri: branding.logoUri }}
                   contentFit="contain"
@@ -939,56 +938,18 @@ function TimerScreen() {
               {branding.gymName}
             </Text>
           )}
-          {showBack ? <TvFocusPressable
-            accent={palette.text}
-            accessibilityRole="button"
-            testID="timer-back"
-            onPress={() => {
-              const action = onScreenBackPress({
-                tv,
-                running: timer.readSnapshot().running,
-                paused: timer.readSnapshot().paused,
-              });
-              switch (action) {
-                case 'phone-back':
-                  router.back();
-                  return;
-                case 'toggle': {
-                  // Select on this control pauses or resumes. A hardware Back
-                  // that also clicks it already claimed menu and must not toggle.
-                  const recentMenu =
-                    pressClaim.current?.kind === 'menu' && Date.now() - pressClaim.current.at < DUPLICATE_PRESS_MS;
-                  if (recentMenu) return;
-                  if (!claim('select')) return;
-                  timer.toggle();
-                  leaveArmed.current = false;
-                  setPreferPrimary(true);
-                  return;
-                }
-                case 'leave':
-                  onTvBackRef.current();
-                  return;
-                default: {
-                  const unexpected: never = action;
-                  return unexpected;
-                }
-              }
-            }}
-            hitSlop={tv ? undefined : 12}
-            onHost={tv ? onBackHost : undefined}
-            focusDown={tv && confirmKind === null ? primaryTag : null}
-            focusLeft={tv ? backTag : null}
-            focusRight={tv ? backTag : null}
-            focusable={onScreenBackFocusable(tv)}
-            style={({ pressed }) => [
-              styles.backButton,
-              { left: Math.max(18, safe.left) },
-              tv && styles.backButtonTv,
-              tv && pressed ? { opacity: 0.75 } : null,
-            ]}
-          >
-            <Text style={[styles.back, tv && scaleTvStyle(backTv, typeScale), { color: palette.text }]}>Back</Text>
-          </TvFocusPressable> : null}
+          {showBack ? (
+            <TvFocusPressable
+              accent={palette.text}
+              accessibilityRole="button"
+              testID="timer-back"
+              onPress={() => router.back()}
+              hitSlop={12}
+              style={() => [styles.backButton, { left: Math.max(18, safe.left) }]}
+            >
+              <Text style={[styles.back, { color: palette.text }]}>Back</Text>
+            </TvFocusPressable>
+          ) : null}
           {tv ? null : (
             <View style={[styles.cornerSlot, { right: Math.max(18, safe.right) }]}>
               <CornerLogo branding={branding} />
@@ -1132,8 +1093,6 @@ const countTv = { fontSize: 52, lineHeight: 64 };
 const splitsTv = { fontSize: 30, lineHeight: 40 };
 const partTv = { fontSize: 36, lineHeight: 46 };
 const nextTv = { fontSize: 28, lineHeight: 36 };
-const backTv = { fontSize: 40 };
-
 const styles = StyleSheet.create({
   root: {
     flex: 1,
@@ -1183,17 +1142,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     zIndex: 1,
   },
-  backButtonTv: {
-    minHeight: 76,
-    paddingHorizontal: 12,
-    borderRadius: 16,
-  },
   back: {
     fontFamily: 'OswaldMedium',
     fontSize: 18,
-  },
-  backTv: {
-    fontSize: 40,
   },
   cornerSlot: {
     position: 'absolute',

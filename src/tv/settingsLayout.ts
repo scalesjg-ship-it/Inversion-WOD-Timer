@@ -128,6 +128,19 @@ export function settingsItemWidth(contentWidth: number, columns: number, gap: nu
   return Math.max(0, Math.floor((contentWidth - used) / count));
 }
 
+/**
+ * Space under the last settings row.
+ * Fire TV clips that row, including its focus ring, when the list is at the
+ * bottom. This is scroll-content padding only. It does not move the first row,
+ * so Right from a sidebar category still enters the same option.
+ */
+export function settingsDetailBottomPadding(rowHeight: number, gap: number): number {
+  const row = Number.isFinite(rowHeight) && rowHeight > 0 ? rowHeight : 56;
+  const floor = Number.isFinite(gap) && gap > 0 ? gap : 0;
+  const bleed = tvFocusGutter(row);
+  return Math.max(floor, bleed * 2 + 64);
+}
+
 /** Bounds of a row after the TV focus scale grows it from the center. */
 export function settingsFocusedFrame(frame: SettingsFrame, scale = TV_FOCUS_SCALE): SettingsFrame {
   const bleedX = (frame.width * (scale - 1)) / 2;
@@ -197,6 +210,8 @@ export function settingsDetailRows(
     paletteIds: readonly string[];
     phoneIds?: readonly string[];
     includeWatch?: boolean;
+    /** Allow / Not now is on screen until the TV answers a pairing request. */
+    pendingApproval?: boolean;
   },
 ): SettingsRow[] {
   switch (category) {
@@ -239,18 +254,19 @@ export function settingsDetailRows(
       ];
     case 'sound':
       return [{ columns: 1, ids: ['voice-countdown'] }];
-    case 'remote':
+    case 'remote': {
       // Phones pair with every TV. The Apple Watch block follows on Apple TV.
-      return [
-        {
-          columns: 1,
-          ids: [
-            'phone-pair',
-            ...(input.phoneIds ?? []).map((id) => phoneUnpairId(id)),
-            ...(input.includeWatch ? ['watch-action', 'watch-unpair'] : []),
-          ],
-        },
+      // Allow sits above New code so Up from the code reaches the prompt.
+      const paired = [
+        'phone-pair',
+        ...(input.phoneIds ?? []).map((id) => phoneUnpairId(id)),
+        ...(input.includeWatch ? ['watch-action', 'watch-unpair'] : []),
       ];
+      const rows: SettingsRow[] = [];
+      if (input.pendingApproval) rows.push({ columns: 2, ids: ['pair-allow', 'pair-deny'] });
+      rows.push({ columns: 1, ids: paired });
+      return rows;
+    }
     default: {
       const unexpected: never = category;
       return unexpected;
@@ -269,13 +285,26 @@ export function visibleSettingsCategories(_includeWatch: boolean) {
 export function settingsCategoryRows(
   templateIds: readonly string[],
   paletteIds: readonly string[],
-  options?: { includeWatch?: boolean; phoneIds?: readonly string[] },
+  options?: { includeWatch?: boolean; phoneIds?: readonly string[]; pendingApproval?: boolean },
 ): SettingsRow[][] {
   const includeWatch = options?.includeWatch !== false;
   const phoneIds = options?.phoneIds ?? [];
+  const pendingApproval = options?.pendingApproval === true;
   return visibleSettingsCategories(includeWatch).map((category) =>
-    settingsDetailRows(category.id, { templateIds, paletteIds, phoneIds, includeWatch }),
+    settingsDetailRows(category.id, { templateIds, paletteIds, phoneIds, includeWatch, pendingApproval }),
   );
+}
+
+/**
+ * Stop a live pairing code only when the viewer leaves the Remote category.
+ * Moving from a Remote option back to the Remote sidebar row stays on Remote,
+ * and a brief landing on a neighbor must not clear the watch code.
+ */
+export function shouldStopRemotePairing(
+  previous: SettingsCategoryId | null,
+  next: SettingsCategoryId,
+): boolean {
+  return previous === 'remote' && next !== 'remote';
 }
 
 /** Focus id of the Unpair row for one paired phone. */

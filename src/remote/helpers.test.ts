@@ -105,6 +105,9 @@ describe('TV device status', () => {
       settingsCategoryRows([], [], { includeWatch, phoneIds: ['p1', 'p2'] }).at(-1)?.[0]?.ids;
     expect(rows(false)).toEqual(['phone-pair', phoneUnpairId('p1'), phoneUnpairId('p2')]);
     expect(rows(true)).toEqual(['phone-pair', phoneUnpairId('p1'), phoneUnpairId('p2'), 'watch-action', 'watch-unpair']);
+    const pending = settingsCategoryRows([], [], { includeWatch: false, phoneIds: [], pendingApproval: true });
+    expect(pending.at(-1)?.[0]?.ids).toEqual(['pair-allow', 'pair-deny']);
+    expect(pending.at(-1)?.[1]?.ids[0]).toBe('phone-pair');
   });
 });
 

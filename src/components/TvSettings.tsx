@@ -34,11 +34,13 @@ import {
   settingsCategoryRows,
   settingsColorToggleId,
   settingsColumnGap,
+  settingsDetailBottomPadding,
   settingsDetailContentWidth,
   settingsDetailInset,
   settingsDetailTestId,
   settingsItemWidth,
   settingsNeighbor,
+  shouldStopRemotePairing,
   phoneUnpairId,
   TV_SETTINGS_CATEGORIES,
   tvSettingsMetrics,
@@ -119,22 +121,16 @@ export interface TvRemotePane {
   onDeny?: () => void;
 }
 
-function settingsRows(includeWatch: boolean, phoneIds: readonly string[]): SettingsRow[][] {
+function settingsRows(
+  includeWatch: boolean,
+  phoneIds: readonly string[],
+  pendingApproval: boolean,
+): SettingsRow[][] {
   return settingsCategoryRows(
     BRAND_TEMPLATES.map((template) => `template-${template.id}`),
     COLOR_PALETTES.map((palette) => `palette-${palette.id}`),
-    { includeWatch, phoneIds },
+    { includeWatch, phoneIds, pendingApproval },
   );
-}
-
-/** The code stops when the Remote page closes. Paired phones stay connected. */
-function StopPairingOnLeave({ onStop }: { onStop: () => void }) {
-  const stop = useRef(onStop);
-  useEffect(() => {
-    stop.current = onStop;
-  }, [onStop]);
-  useEffect(() => () => stop.current(), []);
-  return null;
 }
 
 /** One Back press can arrive as both a menu event and a hardware back. */
@@ -221,15 +217,63 @@ export function TvSettings({
 
   const categories = useMemo(() => visibleSettingsCategories(includeWatch), [includeWatch]);
   const phoneKey = (remote?.phones ?? []).map((phone) => phone.pairingId).join(',');
+  const pendingApproval = Boolean(remote?.pendingLabel);
   const categoryRows = useMemo(
-    () => settingsRows(includeWatch, phoneKey ? phoneKey.split(',') : []),
-    [includeWatch, phoneKey],
+    () => settingsRows(includeWatch, phoneKey ? phoneKey.split(',') : [], pendingApproval),
+    [includeWatch, phoneKey, pendingApproval],
   );
   useEffect(() => {
     tabFocusRef.current = tabFocus;
   }, [tabFocus]);
+  const pendingLabel = remote?.pendingLabel ?? '';
+  const remoteIndex = categories.findIndex((item) => item.id === 'remote');
+  const [openedPending, setOpenedPending] = useState('');
+  if (!pendingLabel && openedPending) setOpenedPending('');
+  if (pendingLabel && openedPending !== pendingLabel && remoteIndex >= 0) {
+    if (selected !== remoteIndex) setSelected(remoteIndex);
+    else setOpenedPending(pendingLabel);
+  }
   const category = categories[selected] ?? categories[0] ?? TV_SETTINGS_CATEGORIES[0];
   const selectedTag = tags[category.testID] ?? null;
+  const stopRemote = useRef(remote?.onStop);
+  const categoryIdRef = useRef(category.id);
+  useEffect(() => {
+    stopRemote.current = remote?.onStop;
+  }, [remote?.onStop]);
+  useEffect(() => {
+    const previous = categoryIdRef.current;
+    categoryIdRef.current = category.id;
+    if (!shouldStopRemotePairing(previous, category.id)) return undefined;
+    const timer = setTimeout(() => {
+      if (categoryIdRef.current === 'remote') return;
+      stopRemote.current?.();
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [category.id]);
+  useEffect(() => {
+    return () => {
+      if (categoryIdRef.current === 'remote') stopRemote.current?.();
+    };
+  }, []);
+  useEffect(() => {
+    if (!pendingLabel || openedPending !== pendingLabel || category.id !== 'remote') return undefined;
+    placeRef.current = { zone: 'detail', index: remoteIndex, id: 'pair-allow' };
+    offset.current = 0;
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    let frames = 0;
+    let raf = 0;
+    const aim = () => {
+      const node = hosts.current['pair-allow'];
+      if (node) {
+        requestTvFocus(node);
+        return;
+      }
+      frames += 1;
+      if (frames < 8) raf = requestAnimationFrame(aim);
+    };
+    raf = requestAnimationFrame(aim);
+    return () => cancelAnimationFrame(raf);
+  }, [category.id, openedPending, pendingLabel, remoteIndex]);
 
   const bind = useCallback((id: string, node: unknown) => {
     hosts.current[id] = node;
@@ -452,7 +496,7 @@ export function TvSettings({
             // sends Right into those controls. Display's 1px nextFocusRight lines
             // up with the style chips, so the same kind of guide sends Right to Beat ring.
             const remoteEntry = item.id === 'remote' && !plain
-              ? [tags['phone-pair'], tags['watch-action']].filter((tag): tag is TvFocusTag => tag != null)
+              ? [tags['pair-allow'], tags['phone-pair'], tags['watch-action']].filter((tag): tag is TvFocusTag => tag != null)
               : item.id === 'display' && !plain
                 ? [tags['beat-ring']].filter((tag): tag is TvFocusTag => tag != null)
                 : [];
@@ -528,7 +572,7 @@ export function TvSettings({
             style={category.id === 'sound' ? styles.detailScrollShrink : styles.detailScroll}
             contentContainerStyle={{
               gap: metrics.gap,
-              paddingBottom: metrics.gap,
+              paddingBottom: settingsDetailBottomPadding(Math.max(56, metrics.row - 16), metrics.gap),
               paddingHorizontal: detailInset,
             }}
             onLayout={(event) => {
@@ -556,6 +600,7 @@ export function TvSettings({
               remote={remote}
               metricsHeader={metrics.header}
               metricsBody={metrics.body}
+              contentWidth={contentWidth}
               gap={metrics.gap}
               lineWidth={lineWidth}
               lineGap={lineGap}
@@ -596,6 +641,7 @@ function DetailBody({
   remote,
   metricsHeader,
   metricsBody,
+  contentWidth,
   gap,
   lineWidth,
   lineGap,
@@ -620,6 +666,7 @@ function DetailBody({
   remote: TvRemotePane | null;
   metricsHeader: number;
   metricsBody: number;
+  contentWidth: number;
   gap: number;
   lineWidth: (count: number) => number | undefined;
   lineGap: (count: number) => number;
@@ -800,13 +847,23 @@ function DetailBody({
       };
       return (
         <View style={{ gap }}>
-          {remote ? <StopPairingOnLeave onStop={remote.onStop} /> : null}
           {heading('Phone')}
-          <Text testID="phone-status" style={[styles.header, { fontSize: metricsBody, lineHeight: metricsBody + 6, color: chrome.text }]}>
+          <Text
+            testID="phone-status"
+            style={[
+              remote?.pendingLabel ? styles.prompt : styles.header,
+              {
+                fontSize: metricsBody,
+                lineHeight: metricsBody + (remote?.pendingLabel ? 8 : 6),
+                color: chrome.text,
+                maxWidth: remote?.pendingLabel && contentWidth > 0 ? contentWidth : undefined,
+              },
+            ]}
+          >
             {remote?.pendingLabel ?? remote?.message ?? 'Pair a phone to run this clock from the gym floor.'}
           </Text>
           {remote?.pendingLabel ? (
-            <View style={{ flexDirection: 'row', gap }}>
+            <View style={{ flexDirection: 'row', gap, width: '100%', alignSelf: 'stretch' }}>
               <TvFocusPressable
                 testID="pair-allow"
                 accessibilityRole="button"
@@ -816,7 +873,7 @@ function DetailBody({
                 onPress={() => remote.onAllow?.()}
                 onFocus={() => onDetail('pair-allow')}
                 {...optionLinks('pair-allow')}
-                style={rowStyle}
+                style={[rowStyle, { flex: 1, flexShrink: 1 }]}
               >
                 <Text style={{ fontFamily: 'OswaldMedium', fontSize: metricsBody, lineHeight: metricsBody + 4, color: chrome.text }}>Allow</Text>
               </TvFocusPressable>
@@ -829,7 +886,7 @@ function DetailBody({
                 onPress={() => remote.onDeny?.()}
                 onFocus={() => onDetail('pair-deny')}
                 {...optionLinks('pair-deny')}
-                style={rowStyle}
+                style={[rowStyle, { flex: 1, flexShrink: 1 }]}
               >
                 <Text style={{ fontFamily: 'OswaldMedium', fontSize: metricsBody, lineHeight: metricsBody + 4, color: chrome.text }}>Not now</Text>
               </TvFocusPressable>
@@ -1140,6 +1197,12 @@ const styles = StyleSheet.create({
     color: chrome.muted,
     letterSpacing: 1.2,
     textTransform: 'uppercase',
+  },
+  prompt: {
+    alignSelf: 'stretch',
+    width: '100%',
+    flexShrink: 1,
+    fontFamily: 'OswaldMedium',
   },
   sideRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   mark: { width: 8, alignSelf: 'stretch', borderRadius: 4, minHeight: 28 },
