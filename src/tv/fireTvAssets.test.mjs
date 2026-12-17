@@ -71,11 +71,31 @@ function pixel(image, x, y) {
   return [image.pixels[index], image.pixels[index + 1], image.pixels[index + 2]];
 }
 
-function isMark(rgb) {
+function isCream(rgb) {
   const [red, green, blue] = rgb;
-  const cream = red > 200 && green > 180 && blue > 160 && Math.abs(red - green) < 40;
-  const ring = red > 180 && green < 110 && blue < 90;
-  return cream || ring;
+  return red > 200 && green > 180 && blue > 160 && Math.abs(red - green) < 40;
+}
+
+function isRed(rgb) {
+  const [red, green, blue] = rgb;
+  return red > 180 && green < 120 && blue < 100;
+}
+
+function isMark(rgb) {
+  return isCream(rgb) || isRed(rgb);
+}
+
+function countInk(image, box) {
+  let cream = 0;
+  let red = 0;
+  for (let y = box.top; y < box.bottom; y += 1) {
+    for (let x = box.left; x < box.right; x += 1) {
+      const rgb = pixel(image, x, y);
+      if (isCream(rgb)) cream += 1;
+      else if (isRed(rgb)) red += 1;
+    }
+  }
+  return { cream, red };
 }
 
 function markHits(image, box, step = 8) {
@@ -93,6 +113,37 @@ describe('Fire TV store and launcher art', () => {
     const app = JSON.parse(readFileSync(join(ROOT, 'app.json'), 'utf8'));
     expect(app.expo.name).toBe('Anthem Gym Timer');
     expect(app.expo.android.package).toBe('com.garrettscales.americana');
+  });
+
+  it('bakes ANTHEM / GYM TIMER into the splash and the Android TV banner', () => {
+    const script = readFileSync(join(ROOT, 'scripts/render-brand.py'), 'utf8');
+    expect(script).toContain('TITLE = "ANTHEM"');
+    expect(script).toContain('SUBTITLE = "GYM TIMER"');
+    expect(script).not.toContain(`${'AMERI'}${'CANA'}`);
+
+    // The previous splash was one cream word and no red subtitle.
+    // The lockup is cream title plus red subtitle under the mark.
+    const splash = readPng(join(ROOT, 'assets/images/splash-icon.png'));
+    const splashInk = countInk(splash, { left: 0, top: 760, right: splash.width, bottom: 1000 });
+    expect(splashInk.cream).toBeGreaterThan(5000);
+    expect(splashInk.red).toBeGreaterThan(500);
+
+    const banner = readPng(join(ROOT, 'assets/tv/android-tv-banner.png'));
+    const bannerInk = countInk(banner, { left: 140, top: 20, right: banner.width, bottom: 170 });
+    expect(bannerInk.cream).toBeGreaterThan(500);
+    expect(bannerInk.red).toBeGreaterThan(200);
+
+    for (const name of ['topshelf-1920x720.png', 'topshelf-3840x1440.png']) {
+      const shelf = readPng(join(ROOT, 'assets/tv', name));
+      const ink = countInk(shelf, {
+        left: Math.round(shelf.width * 0.35),
+        top: Math.round(shelf.height * 0.2),
+        right: shelf.width - 8,
+        bottom: shelf.height - 8,
+      });
+      expect(ink.cream).toBeGreaterThan(1000);
+      expect(ink.red).toBeGreaterThan(200);
+    }
   });
 
   it('puts a square mark on the Fire TV launcher icon', () => {

@@ -6,11 +6,10 @@ import {
   focusAfterResetPrompt,
   nextDialogFocus,
   nextRunningFocus,
-  onScreenBackFocusable,
-  onScreenBackPress,
   preferredTransportRole,
   resetConfirmResult,
   showsOnScreenBack,
+  showsTimerScreenBack,
   transportPress,
   tvTransportButtons,
 } from './timerTransport';
@@ -84,44 +83,47 @@ describe('TV timer focus', () => {
   const forTime = ['primary', 'stop', 'reset'] as const;
   const amrap = ['primary', 'reset'] as const;
 
-  it('keeps the on-screen Back control out of the TV focus order', () => {
-    expect(onScreenBackFocusable(true)).toBe(false);
-    expect(onScreenBackFocusable(false)).toBe(true);
+  it('starts focus on the transport row, never on Back', () => {
     expect(preferredTransportRole(tvTransportButtons({ ...running, mode: 'forTime' }))).not.toBe('back');
   });
 
-  it('drops the on-screen Back button on Apple TV and keeps it on Fire TV and iPhone', () => {
+  it('hides Back on the television clock and keeps the touch control on a phone or iPad', () => {
+    expect(showsTimerScreenBack(true)).toBe(false);
+    expect(showsTimerScreenBack(false)).toBe(true);
+  });
+
+  it('keeps a focusable Back on Fire TV and Android TV editors, and hides it on Apple TV', () => {
     expect(showsOnScreenBack(true, 'ios')).toBe(false);
     expect(showsOnScreenBack(true, 'android')).toBe(true);
     expect(showsOnScreenBack(false, 'ios')).toBe(true);
     expect(showsOnScreenBack(false, 'android')).toBe(true);
   });
 
-  it('stays on the transport row when Apple TV has no on-screen Back', () => {
-    expect(nextRunningFocus('primary', 'up', [...amrap], { onScreenBack: false })).toBe('primary');
-    expect(nextRunningFocus('primary', 'down', [...amrap], { onScreenBack: false })).toBe('primary');
-    expect(nextRunningFocus('primary', 'right', [...forTime], { onScreenBack: false })).toBe('stop');
-    expect(nextRunningFocus('reset', 'left', [...forTime], { onScreenBack: false })).toBe('stop');
+  it('stays on the transport row on every television clock', () => {
+    expect(nextRunningFocus('primary', 'up', [...amrap])).toBe('primary');
+    expect(nextRunningFocus('primary', 'down', [...amrap])).toBe('primary');
+    expect(nextRunningFocus('primary', 'right', [...forTime])).toBe('stop');
+    expect(nextRunningFocus('reset', 'left', [...forTime])).toBe('stop');
     expect(preferredTransportRole(tvTransportButtons({ ...running, mode: 'amrap' }))).toBe('primary');
   });
 
-  it('treats Select on the on-screen Back control as pause or resume', () => {
-    expect(onScreenBackPress({ tv: true, running: true, paused: false })).toBe('toggle');
-    expect(onScreenBackPress({ tv: true, running: false, paused: true })).toBe('toggle');
-    expect(onScreenBackPress({ tv: true, running: false, paused: false })).toBe('leave');
-    expect(onScreenBackPress({ tv: false, running: true, paused: false })).toBe('phone-back');
-  });
-
-  it('lands on Pause from Back and walks the row without leaving it', () => {
+  it('walks the transport row and stays there when the clock has no Back control', () => {
     expect(nextRunningFocus('back', 'down', [...forTime])).toBe('primary');
     expect(nextRunningFocus('primary', 'right', [...forTime])).toBe('stop');
     expect(nextRunningFocus('stop', 'right', [...forTime])).toBe('reset');
     expect(nextRunningFocus('reset', 'right', [...forTime])).toBe('reset');
     expect(nextRunningFocus('reset', 'left', [...forTime])).toBe('stop');
     expect(nextRunningFocus('primary', 'left', [...amrap])).toBe('primary');
-    expect(nextRunningFocus('primary', 'up', [...amrap])).toBe('back');
-    expect(nextRunningFocus('back', 'up', [...amrap])).toBe('back');
+    expect(nextRunningFocus('primary', 'up', [...amrap])).toBe('primary');
     expect(nextRunningFocus('primary', 'down', [...amrap])).toBe('primary');
+  });
+
+  it('moves up to a drawn Back control only when that control is in the graph', () => {
+    const drawn = { onScreenBack: true } as const;
+    expect(nextRunningFocus('back', 'down', [...forTime], drawn)).toBe('primary');
+    expect(nextRunningFocus('primary', 'up', [...amrap], drawn)).toBe('back');
+    expect(nextRunningFocus('back', 'up', [...amrap], drawn)).toBe('back');
+    expect(nextRunningFocus('primary', 'down', [...amrap], drawn)).toBe('primary');
   });
 
   it('keeps a confirm dialog off the Back button', () => {

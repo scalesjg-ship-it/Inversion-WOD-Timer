@@ -115,30 +115,28 @@ export function preferredTransportRole(buttons: TransportButton[]): TransportRol
 }
 
 /**
- * Apple TV has no on-screen Back. Menu on the Siri Remote is the back button.
- * Phones and Android TV / Fire TV keep the control.
+ * Apple TV editors have no on-screen Back. Menu on the Siri Remote pops.
+ * Phones, iPad, Android TV, and Fire TV keep a focusable Back on setup,
+ * countdown, and the workout builder.
  * `Platform.OS` is `ios` on Apple TV and `android` on Fire TV and Android TV.
+ *
+ * The clock is separate. `showsTimerScreenBack` is false on every television.
  */
 export function showsOnScreenBack(tv: boolean, os: string): boolean {
   return !(tv && os === 'ios');
 }
 
 /**
- * Android TV still draws Back, but it stays out of the focus order.
- * Select on a focused Back would leave the workout. Hardware Back uses `backStep`.
+ * The clock does not draw Back on Apple TV, Fire TV, or Android TV.
+ * Hardware Back and Menu already run `backStep` for every mode: a running
+ * clock pauses and stays, the next Back leaves, a reset question closes
+ * first, and an idle or finished clock returns to the previous screen.
+ * The old Android control was drawn with focusable set to false, so the
+ * D-pad could not highlight it.
+ * Phones and iPads keep the touch control.
  */
-export function onScreenBackFocusable(tv: boolean): boolean {
+export function showsTimerScreenBack(tv: boolean): boolean {
   return !tv;
-}
-
-/**
- * If Select does reach the on-screen Back control, pause or resume.
- * Leaving is only for a clock that is idle or already finished.
- */
-export function onScreenBackPress(input: { tv: boolean; running: boolean; paused: boolean }): 'phone-back' | 'toggle' | 'leave' {
-  if (!input.tv) return 'phone-back';
-  if (input.running || input.paused) return 'toggle';
-  return 'leave';
 }
 
 /**
@@ -169,8 +167,8 @@ export function transportNeighbor(roles: TransportRole[], role: TransportRole, d
 
 /**
  * Focus on the running clock. Left and Right move along the row and stop at the ends.
- * When the on-screen Back control exists, it sits above the row and Up lands there.
- * Apple TV does not draw that control, so Up and Down stay on the transport row.
+ * The clock does not draw Back on any television, so Up and Down stay on the row.
+ * `onScreenBack: true` is the older graph, where a drawn Back sat above the row.
  */
 export function nextRunningFocus(
   current: RunningFocus,
@@ -178,7 +176,7 @@ export function nextRunningFocus(
   roles: TransportRole[],
   options?: { onScreenBack?: boolean },
 ): RunningFocus {
-  const onScreenBack = options?.onScreenBack !== false;
+  const onScreenBack = options?.onScreenBack === true;
   if (!onScreenBack) {
     const first = roles[0];
     if (first === undefined) return 'back';

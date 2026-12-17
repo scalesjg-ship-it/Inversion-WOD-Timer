@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import type { TimerMode } from '@/src/timer/types';
+
 import { mapRemoteEvent, type RemoteContext } from './remoteMap';
 
 const hidden: RemoteContext = {
@@ -80,6 +82,25 @@ describe('remote key mapping', () => {
     expect(mapRemoteEvent('menu', tvStopped)).toEqual({ type: 'menu' });
     expect(mapRemoteEvent('select', tvStopped)).toEqual({ type: 'ignore' });
     expect(mapRemoteEvent('back', hidden)).toEqual({ type: 'exit' });
+  });
+
+  it('sends hardware Back and Menu to the clock handler for every timer mode', () => {
+    const modes: Record<TimerMode, true> = {
+      forTime: true,
+      amrap: true,
+      emom: true,
+      intervals: true,
+      countdown: true,
+      multi: true,
+    };
+    for (const mode of Object.keys(modes) as TimerMode[]) {
+      const runningClock = { ...tv, mode };
+      const idleClock = { ...tv, mode, running: false };
+      expect(mapRemoteEvent('back', runningClock)).toEqual({ type: 'menu' });
+      expect(mapRemoteEvent('menu', runningClock)).toEqual({ type: 'menu' });
+      expect(mapRemoteEvent('back', idleClock)).toEqual({ type: 'menu' });
+      expect(mapRemoteEvent('menu', idleClock)).toEqual({ type: 'menu' });
+    }
   });
 
   it('lets the d-pad move between visible controls instead of seeking', () => {
