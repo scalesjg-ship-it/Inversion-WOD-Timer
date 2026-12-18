@@ -48,8 +48,9 @@ const PLACEMENTS: { id: LogoPlacement; label: string }[] = [
 ];
 
 export default function BrandScreen() {
-  const { branding, update, reset } = useBranding();
-  const { preferences, update: updatePreferences } = usePreferences();
+  const { branding, update, reset, saveError } = useBranding();
+  const { preferences, update: updatePreferences, saveError: preferencesSaveError } = usePreferences();
+  const settingsError = saveError ?? preferencesSaveError;
   const accent = readableDigitColor(branding.uiColor, branding.backgroundColor);
   const digits = readableDigitColor(branding.digitColor, branding.backgroundColor);
   const [frame, setFrame] = useState({ width: 0, height: 0 });
@@ -123,6 +124,7 @@ export default function BrandScreen() {
         accent={accent}
         update={update}
         reset={reset}
+        saveError={settingsError}
         voiceCountdown={preferences.voiceCountdown}
         onVoiceCountdown={(voiceCountdown) => void updatePreferences({ voiceCountdown })}
         includeWatch={appleWatch}
@@ -226,6 +228,11 @@ export default function BrandScreen() {
         </View>
 
         <Text style={labelStyle}>Gym name</Text>
+        {settingsError ? (
+          <Text testID="settings-save-error" style={styles.fieldLabel}>
+            {settingsError}
+          </Text>
+        ) : null}
         <GymNameField
           value={branding.gymName}
           onCommit={(gymName) => void update({ gymName })}
