@@ -115,12 +115,24 @@ export function preferredTransportRole(buttons: TransportButton[]): TransportRol
 }
 
 /**
- * Apple TV has no on-screen Back. Menu on the Siri Remote is the back button.
- * Phones and Android TV / Fire TV keep the control.
+ * Apple TV editors have no on-screen Back. Menu on the Siri Remote pops.
+ * Phones, iPad, Android TV, and Fire TV keep a focusable Back on setup,
+ * countdown, and the workout builder.
  * `Platform.OS` is `ios` on Apple TV and `android` on Fire TV and Android TV.
+ *
+ * The clock is separate. `showsTimerScreenBack` is false on every television.
  */
 export function showsOnScreenBack(tv: boolean, os: string): boolean {
   return !(tv && os === 'ios');
+}
+
+/**
+ * The clock does not draw Back on Apple TV, Fire TV, or Android TV.
+ * Hardware Back and Menu already run `backStep` for every mode.
+ * Phones and iPads keep the touch control.
+ */
+export function showsTimerScreenBack(tv: boolean): boolean {
+  return !tv;
 }
 
 /**

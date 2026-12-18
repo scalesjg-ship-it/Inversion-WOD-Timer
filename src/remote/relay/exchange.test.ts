@@ -7,6 +7,8 @@ import {
   confirmTag,
   confirmTagMatches,
   confirmTvShows,
+  pressAllowOnTv,
+  showsManualPairField,
   derivePairKeys,
   exchangeKeyPair,
   pairTranscript,
@@ -120,6 +122,10 @@ describe('pairing key exchange', () => {
     expect(onPhone).toMatch(/^\d{4}$/);
     expect(onPhone).toBe(onTv);
     expect(confirmTvShows(onPhone ?? '')).toBe(`Confirm the TV shows ${onPhone}`);
+    expect(pressAllowOnTv(confirmTvShows('6154'))).toBe('Press Allow on the TV if it shows 6154');
+    expect(pressAllowOnTv(null)).toBe('Press Allow on the TV. Do not type a code on this phone.');
+    expect(showsManualPairField(false)).toBe(true);
+    expect(showsManualPairField(true)).toBe(false);
     // The attacker sits between them and substitutes a key on each side.
     const phoneSees = comparisonCode(phone.privateKey, attacker.publicKey, {
       ...honest,

@@ -8,12 +8,14 @@ import {
   settingsBackTab,
   settingsCategoryRows,
   settingsColumnGap,
+  settingsDetailBottomPadding,
   settingsDetailContentWidth,
   settingsDetailInset,
   settingsDetailTestId,
   settingsFocusedFrame,
   settingsItemWidth,
   settingsNeighbor,
+  shouldStopRemotePairing,
   TV_SETTINGS_CATEGORIES,
   tvSettingsMetrics,
   type SettingsFrame,
@@ -25,6 +27,10 @@ const palettes = Array.from({ length: 10 }, (_, index) => `palette-${index}`);
 
 function rows() {
   return settingsCategoryRows(templates, palettes);
+}
+
+function logoIndex(categories: ReturnType<typeof rows>): number {
+  return categories.findIndex((_, index) => TV_SETTINGS_CATEGORIES[index]?.id === 'logo');
 }
 
 describe('TV settings layout', () => {
@@ -213,6 +219,79 @@ describe('TV settings layout', () => {
       zone: 'sidebar',
       index: sound,
     });
+  });
+
+  it('keeps a pairing code when focus returns to the Remote sidebar row', () => {
+    expect(shouldStopRemotePairing(null, 'remote')).toBe(false);
+    expect(shouldStopRemotePairing('brand', 'remote')).toBe(false);
+    expect(shouldStopRemotePairing('remote', 'remote')).toBe(false);
+    expect(shouldStopRemotePairing('remote', 'logo')).toBe(true);
+    expect(shouldStopRemotePairing('remote', 'sound')).toBe(true);
+    const categories = rows();
+    const remote = TV_SETTINGS_CATEGORIES.findIndex((category) => category.id === 'remote');
+    const logo = TV_SETTINGS_CATEGORIES.findIndex((category) => category.id === 'logo');
+    expect(settingsNeighbor({ zone: 'sidebar', index: logo }, 'right', categories)).toEqual({
+      zone: 'detail',
+      id: 'logo-entry',
+    });
+    expect(settingsNeighbor({ zone: 'detail', index: remote, id: 'watch-action' }, 'left', categories)).toEqual({
+      zone: 'sidebar',
+      index: remote,
+    });
+  });
+
+  it('moves between Allow, Not now, and New code without leaving the pane', () => {
+    const pending = settingsCategoryRows(templates, palettes, { includeWatch: true, pendingApproval: true });
+    const remote = TV_SETTINGS_CATEGORIES.findIndex((category) => category.id === 'remote');
+    const rowsForRemote = pending[remote] ?? [];
+    expect(rowsForRemote[0]?.ids).toEqual(['pair-allow', 'pair-deny']);
+    expect(rowsForRemote[1]?.ids[0]).toBe('phone-pair');
+    expect(settingsNeighbor({ zone: 'sidebar', index: remote }, 'right', pending)).toEqual({
+      zone: 'detail',
+      id: 'pair-allow',
+    });
+    expect(settingsNeighbor({ zone: 'detail', index: remote, id: 'pair-allow' }, 'right', pending)).toEqual({
+      zone: 'detail',
+      id: 'pair-deny',
+    });
+    expect(settingsNeighbor({ zone: 'detail', index: remote, id: 'pair-allow' }, 'left', pending)).toEqual({
+      zone: 'sidebar',
+      index: remote,
+    });
+    expect(settingsNeighbor({ zone: 'detail', index: remote, id: 'pair-allow' }, 'down', pending)).toEqual({
+      zone: 'detail',
+      id: 'phone-pair',
+    });
+    expect(settingsNeighbor({ zone: 'detail', index: remote, id: 'pair-deny' }, 'down', pending)).toEqual({
+      zone: 'detail',
+      id: 'phone-pair',
+    });
+    expect(settingsNeighbor({ zone: 'detail', index: remote, id: 'phone-pair' }, 'up', pending)).toEqual({
+      zone: 'detail',
+      id: 'pair-allow',
+    });
+    expect(settingsNeighbor({ zone: 'detail', index: remote, id: 'phone-pair' }, 'left', pending)).toEqual({
+      zone: 'sidebar',
+      index: remote,
+    });
+    expect(settingsNeighbor({ zone: 'sidebar', index: logoIndex(pending) }, 'right', pending)).toEqual({
+      zone: 'detail',
+      id: 'logo-entry',
+    });
+  });
+
+  it('pads the bottom of every settings pane without moving the first row', () => {
+    for (const size of [
+      { width: 1920, height: 1080 },
+      { width: 1280, height: 720 },
+      { width: 960, height: 540 },
+    ]) {
+      const metrics = tvSettingsMetrics(size.width, size.height);
+      const rowHeight = Math.max(56, metrics.row - 16);
+      const padding = settingsDetailBottomPadding(rowHeight, metrics.gap);
+      expect(padding).toBeGreaterThan(metrics.gap);
+      expect(padding).toBeGreaterThanOrEqual(64);
+    }
   });
 
   it('keeps every focused row inside the detail pane at 1080p and 720p', () => {

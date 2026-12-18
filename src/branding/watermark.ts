@@ -1,3 +1,18 @@
+export type ClockLogoPlacement = 'watermark' | 'fullBleed' | 'corner';
+
+/**
+ * Watermark and full bleed fill the clock. Corner is a small mark, not a backdrop.
+ * Phone and TV share this so a saved placement looks the same on both.
+ */
+export function showsClockBackdrop(placement: ClockLogoPlacement): boolean {
+  return placement !== 'corner';
+}
+
+/** The TV header draws a small logo only for the corner placement. */
+export function showsTvHeaderLogo(tv: boolean, hasLogo: boolean, placement: ClockLogoPlacement): boolean {
+  return tv && hasLogo && placement === 'corner';
+}
+
 /** Share of the shorter screen edge used by a centered watermark. */
 export const WATERMARK_SCALE = 0.88;
 

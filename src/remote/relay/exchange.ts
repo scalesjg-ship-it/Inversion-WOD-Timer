@@ -212,6 +212,18 @@ export function confirmTvShows(sas: string): string {
   return `Confirm the TV shows ${sas}`;
 }
 
+/** Phone pairing screen while the TV is asking for Allow. The typed code field stays hidden. */
+export function pressAllowOnTv(message: string | null): string {
+  const digits = message?.match(/\d{4}/)?.[0];
+  if (digits) return `Press Allow on the TV if it shows ${digits}`;
+  return 'Press Allow on the TV. Do not type a code on this phone.';
+}
+
+/** The 6-digit field is for typing a code, not for the 4-digit Allow check. */
+export function showsManualPairField(pairing: boolean): boolean {
+  return !pairing;
+}
+
 /** TV Allow prompt. The person has to see the same digits on the controller. */
 export function allowControlLabel(who: string, sas: string): string {
   return `Allow ${who} to control this TV? Check that it shows ${sas}.`;
