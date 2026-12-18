@@ -120,6 +120,37 @@ export function undoRound(counter: RoundCounter): RoundCounter {
   return { marks: counter.marks.slice(0, -1), reps: counter.reps, tapWallMs };
 }
 
+export type RoundResetAction = 'start' | 'resume' | 'reset' | 'seek';
+
+/** Reset is a new attempt. Start from the finish is Go again. A seek is not. */
+export function shouldResetRounds(action: RoundResetAction, phase: Phase): boolean {
+  switch (action) {
+    case 'reset':
+      return true;
+    case 'start':
+      return phase === 'finished';
+    case 'resume':
+    case 'seek':
+      return false;
+    default: {
+      const unexpected: never = action;
+      return unexpected;
+    }
+  }
+}
+
+/** Drop rounds logged after the clock was moved backward. Earlier rounds stay. */
+export function trimCounterTo(counter: RoundCounter, atMs: number): RoundCounter {
+  const at = Number.isFinite(atMs) ? Math.max(0, Math.round(atMs)) : 0;
+  const end = counter.marks.findIndex((mark) => mark > at);
+  if (end < 0) return counter;
+  return {
+    marks: counter.marks.slice(0, end),
+    reps: null,
+    tapWallMs: counter.tapWallMs == null ? undefined : counter.tapWallMs.slice(0, end),
+  };
+}
+
 export function setReps(counter: RoundCounter, reps: number | null): RoundCounter {
   if (reps === null || !Number.isFinite(reps) || reps <= 0) return { ...counter, reps: null };
   return { ...counter, reps: Math.min(MAX_REPS, Math.floor(reps)) };
