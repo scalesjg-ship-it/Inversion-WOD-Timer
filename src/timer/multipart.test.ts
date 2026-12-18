@@ -29,6 +29,7 @@ import {
   PENDING_NOTIFICATION_LIMIT,
   selectLockedSchedule,
   selectUpcoming,
+  lockedPlayedThrough,
 } from './notificationPlan';
 import { configFromIntervalPreset, defaultConfig, INTERVAL_PRESETS } from './presets';
 import { applySave, presetSummary, readStoredPresets, serializePresetDocument } from './presetStore';
@@ -343,6 +344,30 @@ describe('locked-screen notifications across parts', () => {
     const due = iphone[10]?.item.atElapsedMs ?? 0;
     const refreshed = selectLockedSchedule(plan, state, T0 + due, IOS_PENDING_LIMIT);
     expect(refreshed.some((item) => item.item.atElapsedMs === due)).toBe(true);
+  });
+
+  it('does not schedule a cue that already played when the app supplies a floor', () => {
+    const state = start(createInitial(sample()), T0);
+    const plan = notificationPlan(state, 'Gym', voice);
+    const played = plan.find((item) => item.atElapsedMs > 5_000);
+    expect(played).toBeDefined();
+    const at = played?.atElapsedMs ?? 0;
+    const now = T0 + at + 200;
+    // A periodic refresh still includes a cue that is already due, so the
+    // alarm firing during the swap is not cancelled.
+    expect(selectLockedSchedule(plan, state, now, IOS_PENDING_LIMIT).some((item) => item.item.atElapsedMs === at)).toBe(true);
+    // Locking the phone, seeking, or toggling voice passes the elapsed time
+    // already played in the app. That cue must not be queued again.
+    const floored = selectLockedSchedule(plan, state, now, IOS_PENDING_LIMIT, at);
+    expect(floored.some((item) => item.item.atElapsedMs === at)).toBe(false);
+    expect(floored.some((item) => item.item.atElapsedMs > at)).toBe(true);
+  });
+
+  it('applies the grace only on the periodic resync', () => {
+    expect(lockedPlayedThrough('resync', 12_000)).toBeUndefined();
+    expect(lockedPlayedThrough('app-state', 12_000)).toBe(12_000);
+    expect(lockedPlayedThrough('seek', 8_000)).toBe(8_000);
+    expect(lockedPlayedThrough('voice', 4_000)).toBe(4_000);
   });
 });
 

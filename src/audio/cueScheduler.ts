@@ -98,6 +98,7 @@ export async function syncScheduledCues(
   nowMs: number,
   gymName: string,
   options?: CueScheduleOptions,
+  playedThroughMs?: number,
 ): Promise<void> {
   if (state.status !== 'running') {
     await clearScheduledCues();
@@ -116,6 +117,7 @@ export async function syncScheduledCues(
       state,
       nowMs,
       pendingLimitFor(Platform.OS),
+      playedThroughMs,
     );
     for (const entry of plan) {
       if (ticket !== generation) return;
