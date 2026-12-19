@@ -3,7 +3,7 @@
  *
  * Each tap records the workout clock at that moment: engine time since the
  * lead-in ended. Engine time stops while the clock is paused, so a pause never
- * inflates a split. Everything stays in memory for the current timer session.
+ * inflates a split. The active workout persist keeps the tally across a relaunch.
  */
 
 import { buildSegments } from './engine';

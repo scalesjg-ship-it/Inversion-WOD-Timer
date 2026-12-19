@@ -75,13 +75,18 @@ export default function TimerRoute() {
 }
 
 function TimerScreen() {
-  const { session, rounds } = useTimerSession();
+  const { session, rounds, restoredEngine, rememberEngine, dismissActiveWorkout } = useTimerSession();
   const { branding } = useBranding();
   const { preferences } = usePreferences();
   const [config] = useState(session.config);
   const [label] = useState(session.label);
+  const [bootEngine] = useState(() =>
+    restoredEngine && restoredEngine.status !== 'idle' ? restoredEngine : null,
+  );
   const timer = useTimer(config, {
-    autoStart: true,
+    autoStart: bootEngine == null,
+    initialState: bootEngine,
+    onEngineChange: rememberEngine,
     gymName: branding.gymName,
     voiceCountdown: preferences.voiceCountdown,
   });
@@ -241,8 +246,9 @@ function TimerScreen() {
 
   const acceptReset = () => {
     // Reset starts a new attempt, so the count goes with it.
-    rounds.resetCounter();
     timer.resetTimer();
+    rounds.resetCounter();
+    dismissActiveWorkout();
     clearConfirm();
     setPreferReset(false);
     setPreferPrimary(true);
@@ -265,6 +271,7 @@ function TimerScreen() {
   };
 
   const exitTimer = () => {
+    dismissActiveWorkout();
     if (router.canGoBack()) router.back();
     else router.navigate('/');
   };
@@ -337,6 +344,19 @@ function TimerScreen() {
     }, [tv]),
   );
 
+  useFocusEffect(
+    useCallback(() => {
+      if (tv) return undefined;
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        dismissActiveWorkout();
+        return false;
+      });
+      return () => {
+        subscription.remove();
+      };
+    }, [dismissActiveWorkout, tv]),
+  );
+
   const onRemote = (command: RemoteCommand) => {
     switch (command.type) {
       case 'toggle':
@@ -375,7 +395,10 @@ function TimerScreen() {
         break;
       case 'exit':
         if (tv) onTvBackRef.current();
-        else router.navigate('/');
+        else {
+          dismissActiveWorkout();
+          router.navigate('/');
+        }
         break;
       case 'countRound':
         tapRound();
@@ -943,7 +966,10 @@ function TimerScreen() {
               accent={palette.text}
               accessibilityRole="button"
               testID="timer-back"
-              onPress={() => router.back()}
+              onPress={() => {
+                dismissActiveWorkout();
+                router.back();
+              }}
               hitSlop={12}
               style={() => [styles.backButton, { left: Math.max(18, safe.left) }]}
             >
