@@ -13,7 +13,8 @@ import { PreferencesProvider, usePreferences } from '@/src/preferences/Preferenc
 import { PhoneRemoteProvider } from '@/src/remote/phone/PhoneRemoteProvider';
 import { RemoteLinkProvider } from '@/src/remote/RemoteLinkProvider';
 import { StoreReviewLaunch } from '@/src/review/StoreReviewLaunch';
-import { TimerSessionProvider } from '@/src/session/TimerSession';
+import { ResumeActiveWorkout } from '@/src/session/ResumeActiveWorkout';
+import { TimerSessionProvider, useTimerSession } from '@/src/session/TimerSession';
 import { chrome } from '@/src/theme/chrome';
 
 export function ErrorBoundary(props: { error: Error; retry: () => Promise<void> }) {
@@ -53,14 +54,15 @@ export default function RootLayout() {
 function RootGate({ fontsLoaded }: { fontsLoaded: boolean }) {
   const { ready } = useBranding();
   const { ready: preferencesReady } = usePreferences();
+  const { ready: sessionReady } = useTimerSession();
 
   useEffect(() => {
-    if (fontsLoaded && ready && preferencesReady) {
+    if (fontsLoaded && ready && preferencesReady && sessionReady) {
       void SplashScreen.hideAsync();
     }
-  }, [fontsLoaded, preferencesReady, ready]);
+  }, [fontsLoaded, preferencesReady, ready, sessionReady]);
 
-  if (!fontsLoaded || !ready || !preferencesReady) {
+  if (!fontsLoaded || !ready || !preferencesReady || !sessionReady) {
     // iPhone keeps the native splash (null). TV draws the same mark centered in the window
     // so a Fire OS splash that sits left of center is covered as soon as JS runs.
     if (Platform.isTV !== true) return null;
@@ -90,6 +92,7 @@ function RootGate({ fontsLoaded }: { fontsLoaded: boolean }) {
         <Stack.Screen name="countdown" />
         <Stack.Screen name="timer" options={{ gestureEnabled: false, animation: 'fade' }} />
       </Stack>
+      <ResumeActiveWorkout />
     </>
   );
 }

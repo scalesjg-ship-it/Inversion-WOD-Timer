@@ -17,6 +17,7 @@ import {
   seekBy,
   stepRound,
 } from './engine';
+import { catchUpForeground } from './foreground';
 import { nextResyncElapsedMs, notificationPlan, pendingLimitFor } from './notificationPlan';
 import type { CueScheduleOptions, EngineState, TimerConfig, TimerSnapshot } from './types';
 
@@ -24,15 +25,21 @@ interface UseTimerOptions {
   autoStart?: boolean;
   gymName: string;
   voiceCountdown?: boolean;
+  /** Clock recovered from a persisted workout. Idle starts are ignored. */
+  initialState?: EngineState | null;
+  onEngineChange?: (state: EngineState) => void;
 }
 
 export function useTimer(config: TimerConfig, options: UseTimerOptions) {
-  const [state, setState] = useState<EngineState>(() => createInitial(config));
+  const restored = options.initialState && options.initialState.status !== 'idle' ? options.initialState : null;
+  const [state, setState] = useState<EngineState>(() => restored ?? createInitial(config));
   const [now, setNow] = useState(() => Date.now());
   const stateRef = useRef(state);
   const lastElapsedRef = useRef(-1);
   const gymNameRef = useRef(options.gymName);
   const voiceRef = useRef(options.voiceCountdown === true);
+  const onEngineChangeRef = useRef(options.onEngineChange);
+  const restoredRef = useRef(restored);
   /** Timer time at which the capped notification plan needs to be scheduled again. */
   const resyncAtRef = useRef<number | null>(null);
 
@@ -43,6 +50,10 @@ export function useTimer(config: TimerConfig, options: UseTimerOptions) {
   useEffect(() => {
     gymNameRef.current = options.gymName;
   }, [options.gymName]);
+
+  useEffect(() => {
+    onEngineChangeRef.current = options.onEngineChange;
+  }, [options.onEngineChange]);
 
   /**
    * Schedule the locked-screen cues for a running clock. Android queues the
@@ -72,27 +83,38 @@ export function useTimer(config: TimerConfig, options: UseTimerOptions) {
     scheduleCues(current, Date.now());
   }, [options.voiceCountdown, scheduleCues]);
 
-  // Locking the phone suspends JavaScript, so the queue has to be rewritten
-  // on the way to the background, while the process can still schedule alarms.
-  // Coming back replaces whatever already fired.
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (next) => {
-      if (next !== 'active' && next !== 'inactive' && next !== 'background') return;
-      const current = stateRef.current;
-      if (current.status === 'running') scheduleCues(current, Date.now());
-    });
-    return () => sub.remove();
-  }, [scheduleCues]);
-
   const publish = useCallback((next: EngineState, wall: number) => {
     stateRef.current = next;
     setState(next);
     setNow(wall);
+    onEngineChangeRef.current?.(next);
   }, []);
 
   function cueOptions(): CueScheduleOptions {
     return { voiceCountdown: voiceRef.current };
   }
+
+  // Locking the phone suspends JavaScript, so the queue has to be rewritten
+  // on the way to the background, while the process can still schedule alarms.
+  // Coming back replaces whatever already fired and paints the real clock
+  // immediately, without pausing.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next !== 'active' && next !== 'inactive' && next !== 'background') return;
+      const wall = Date.now();
+      if (next === 'active') {
+        const caught = catchUpForeground(stateRef.current, wall);
+        lastElapsedRef.current = caught.elapsedMs;
+        publish(caught.state, wall);
+        if (caught.state.status === 'running') scheduleCues(caught.state, wall);
+        else clearCues();
+        return;
+      }
+      const current = stateRef.current;
+      if (current.status === 'running') scheduleCues(current, wall);
+    });
+    return () => sub.remove();
+  }, [clearCues, publish, scheduleCues]);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -112,8 +134,7 @@ export function useTimer(config: TimerConfig, options: UseTimerOptions) {
       const next = step.next;
       const elapsed = step.lastElapsed;
       if (next.status !== current.status) {
-        stateRef.current = next;
-        setState(next);
+        publish(next, wall);
         if (next.status === 'finished') clearCues();
         return;
       }
@@ -121,7 +142,7 @@ export function useTimer(config: TimerConfig, options: UseTimerOptions) {
       if (resyncAt !== null && elapsed >= resyncAt) scheduleCues(next, wall);
     }, 80);
     return () => clearInterval(id);
-  }, [clearCues, scheduleCues]);
+  }, [clearCues, publish, scheduleCues]);
 
   const startTimer = useCallback((wall = Date.now()) => {
     const step = openCueClock(stateRef.current, wall, AppState.currentState === 'active', cueOptions());
@@ -200,12 +221,23 @@ export function useTimer(config: TimerConfig, options: UseTimerOptions) {
   }, [pauseTimer, startTimer]);
 
   useEffect(() => {
+    const recovered = restoredRef.current;
+    if (recovered) {
+      const wall = Date.now();
+      const caught = catchUpForeground(recovered, wall);
+      lastElapsedRef.current = caught.elapsedMs;
+      publish(caught.state, wall);
+      if (caught.state.status === 'running') scheduleCues(caught.state, wall);
+      return () => {
+        clearCues();
+      };
+    }
     if (!options.autoStart) return undefined;
     startTimer();
     return () => {
       clearCues();
     };
-  }, [clearCues, options.autoStart, startTimer]);
+  }, [clearCues, options.autoStart, publish, scheduleCues, startTimer]);
 
   const snapshot: TimerSnapshot = project(state, now);
   const readSnapshot = useCallback(() => project(stateRef.current, Date.now()), []);
