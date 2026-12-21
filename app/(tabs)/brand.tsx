@@ -146,7 +146,9 @@ export default function BrandScreen() {
             : null,
           message:
             watchLink.protocolNotice ??
-            phonePaneMessage(watchLink.phoneCode !== null, watchLink.relayConfigured, watchLink.lanEndpoint),
+            (Platform.OS as string) === 'kepler'
+              ? 'Phone remote is not available on this Vega TV. Use the Fire TV remote.'
+              : phonePaneMessage(watchLink.phoneCode !== null, watchLink.relayConfigured, watchLink.lanEndpoint),
           phones: watchLink.phones.map((phone) => ({
             pairingId: phone.pairingId,
             label: deviceLabel(phone),

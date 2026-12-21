@@ -32,6 +32,13 @@ export interface BeatListenPlan {
  * this app can rely on, so Android TV does not listen.
  */
 export function beatListenPlan(platform: BeatPlatform): BeatListenPlan {
+  if (platform.os === 'kepler') {
+    return {
+      listen: false,
+      kind: 'none',
+      fallback: 'No microphone, use tap tempo.',
+    };
+  }
   if (platform.fireTv) {
     return {
       listen: false,

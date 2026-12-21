@@ -8,10 +8,10 @@ import {
   Text,
   TVEventControl,
   TVFocusGuideView,
-  useTVEventHandler,
   useWindowDimensions,
   View,
 } from 'react-native';
+import { useTVEventHandler } from '@/src/tv/tvEvents';
 
 import { BRAND_TEMPLATES, COLOR_PALETTES, paletteColors, paletteMatches, templateMatches, templatePatch } from '@/src/branding/palettes';
 import { RESET_BRAND_LABEL, type BackgroundStyle, type Branding, type ClockWeight, type LogoPlacement } from '@/src/branding/types';

@@ -61,6 +61,7 @@ export function mapRemoteEvent(eventType: string, context: RemoteContext): Remot
       if (context.running) return { type: 'pause', focusResume: true };
       return { type: 'toggle' };
     case 'playPause':
+    case 'playpause':
     case 'play':
     case 'pause':
       return { type: 'toggle' };

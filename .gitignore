@@ -39,3 +39,10 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Vega build output. The vega/ project itself is source.
+vega/build/
+vega/bundle/
+vega/kepler-build/
+vega/generated/
+vega/dist/

@@ -196,6 +196,11 @@ describe('which device listens', () => {
     expect(beatListenPlan({ os: 'ios', tv: true, fireTv: false })).toMatchObject({ listen: true, kind: 'tvos-external-mic' });
     expect(beatListenPlan({ os: 'android', tv: true, fireTv: false }).listen).toBe(false);
     expect(beatListenPlan({ os: 'android', tv: true, fireTv: true }).listen).toBe(false);
+    expect(beatListenPlan({ os: 'kepler', tv: true, fireTv: true })).toMatchObject({
+      listen: false,
+      kind: 'none',
+      fallback: 'No microphone, use tap tempo.',
+    });
     expect(beatListenPlan({ os: 'android', tv: true, fireTv: true }).fallback).toContain('Fire TV');
     const off = beatStatusLine({
       enabled: false,

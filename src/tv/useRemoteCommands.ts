@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { useTVEventHandler } from 'react-native';
+import { useTVEventHandler } from './tvEvents';
 
 import { acceptRemotePress } from './keyAction';
 import { mapRemoteEvent, type RemoteCommand, type RemoteContext } from './remoteMap';

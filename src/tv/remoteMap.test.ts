@@ -43,6 +43,7 @@ describe('remote key mapping', () => {
   it('starts and pauses from select or play/pause on either remote', () => {
     expect(mapRemoteEvent('select', hidden)).toEqual({ type: 'toggle' });
     expect(mapRemoteEvent('playPause', hidden)).toEqual({ type: 'toggle' });
+    expect(mapRemoteEvent('playpause', hidden)).toEqual({ type: 'toggle' });
     expect(mapRemoteEvent('play', hidden)).toEqual({ type: 'toggle' });
     expect(mapRemoteEvent('pause', hidden)).toEqual({ type: 'toggle' });
   });
