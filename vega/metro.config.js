@@ -18,13 +18,14 @@ const fileAliases = {
   'expo-image-picker': path.resolve(projectRoot, 'shims/expo-image-picker.ts'),
   'expo-document-picker': path.resolve(projectRoot, 'shims/expo-document-picker.ts'),
   'react-native-tcp-socket': path.resolve(projectRoot, 'shims/react-native-tcp-socket.ts'),
+  'react-native-reanimated': path.resolve(projectRoot, 'shims/react-native-reanimated.ts'),
+  expo: path.resolve(projectRoot, 'shims/expo.ts'),
 };
 
 const packageAliases = {
   '@react-native-async-storage/async-storage': '@amazon-devices/react-native-async-storage__async-storage',
   'react-native-svg': '@amazon-devices/react-native-svg',
   'react-native-safe-area-context': '@amazon-devices/react-native-safe-area-context',
-  'react-native-reanimated': '@amazon-devices/react-native-reanimated',
   'expo-font': '@amazon-devices/expo-font',
   'expo-image': '@amazon-devices/expo-image',
   'expo-splash-screen': '@amazon-devices/expo-splash-screen',

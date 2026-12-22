@@ -12,6 +12,10 @@ if (televisionMode(Platform.OS, Platform.isTV) && Platform.isTV !== true) {
       get: () => true,
     });
   } catch {
-    (Platform as { isTV: boolean }).isTV = true;
+    try {
+      (Platform as { isTV: boolean }).isTV = true;
+    } catch {
+      // Leave Platform.isTV as the runtime reported it.
+    }
   }
 }
