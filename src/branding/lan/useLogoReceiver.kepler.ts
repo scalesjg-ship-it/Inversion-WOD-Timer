@@ -13,7 +13,7 @@ export function useLogoReceiver(
   _update: (patch: Partial<Branding>) => Promise<void>,
 ): { phase: ReceiverPhase; restart: () => void } {
   return {
-    phase: { kind: 'error', message: VEGA_LOGO_UPLOAD_UNAVAILABLE },
+    phase: { kind: 'unavailable', message: VEGA_LOGO_UPLOAD_UNAVAILABLE },
     restart: () => undefined,
   };
 }

@@ -816,6 +816,7 @@ export function TvToggle({
   const toggle = fitTvStyle(styles.tvToggle, width, height);
   const copy = fitTvStyle(styles.tvToggleCopy, width, height);
   const labelStyle = fitTvStyle(styles.fieldLabelTv, width, height);
+  const helpStyle = fitTvStyle(styles.tvToggleHelp, width, height);
   const valueStyle = fitTvStyle(styles.tvToggleValue, width, height);
   return (
     <TvFocusPressable
@@ -850,7 +851,7 @@ export function TvToggle({
     >
       <View style={copy}>
         <Text style={labelStyle}>{label}</Text>
-        {help ? <Text style={styles.tvToggleHelp}>{help}</Text> : null}
+        {help ? <Text style={helpStyle}>{help}</Text> : null}
       </View>
       <Text style={[valueStyle, { color: value ? accent : chrome.muted }]}>{value ? 'On' : 'Off'}</Text>
     </TvFocusPressable>

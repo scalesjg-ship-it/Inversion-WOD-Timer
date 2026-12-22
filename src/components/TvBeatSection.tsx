@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { Text, View } from 'react-native';
+import { Text, useWindowDimensions, View } from 'react-native';
 
 import { useBeat } from '@/src/beat/BeatProvider';
 import { beatStatusLine } from '@/src/beat/source';
@@ -8,6 +8,7 @@ import { usePreferences } from '@/src/preferences/PreferencesProvider';
 import { chrome } from '@/src/theme/chrome';
 import type { SettingsRow } from '@/src/tv/settingsLayout';
 import type { TvFocusTag } from '@/src/components/TvTabFocus';
+import { tvScaled } from '@/src/tv/layout';
 
 import { BeatPreviewRing } from './BeatRingView';
 import { TvFocusPressable } from './TvFocus';
@@ -29,6 +30,7 @@ export function TvBeatSection({
   lineWidth,
   lineGap,
   rememberPlace,
+  rememberSection,
   choice,
   optionLinks,
   bind,
@@ -43,7 +45,8 @@ export function TvBeatSection({
   tempoGroup: SettingsRow | undefined;
   lineWidth: (count: number) => number | undefined;
   lineGap: (count: number) => number;
-  rememberPlace: (id: string, y: number, height: number) => void;
+  rememberPlace: (id: string, y: number, height: number, section?: string) => void;
+  rememberSection: (section: string, y: number) => void;
   choice: (id: string, label: string, active: boolean, onPress: () => void, itemWidth: number | undefined) => ReactElement;
   optionLinks: (id: string) => {
     focusUp: TvFocusTag | null;
@@ -56,6 +59,7 @@ export function TvBeatSection({
 }) {
   const { preferences } = usePreferences();
   const beat = useBeat();
+  const { width, height } = useWindowDimensions();
   const status = beatStatusLine({
     enabled: preferences.beatRing,
     plan: beat.plan,
@@ -65,9 +69,9 @@ export function TvBeatSection({
     bpm: beat.status.bpm || preferences.beatRingBpm,
   });
   const rowStyle = {
-    minHeight: Math.max(56, metricsBody + 28),
-    borderRadius: 14,
-    paddingHorizontal: 16,
+    minHeight: Math.max(tvScaled(56, width, height), metricsBody + tvScaled(28, width, height)),
+    borderRadius: tvScaled(14, width, height),
+    paddingHorizontal: tvScaled(16, width, height),
     justifyContent: 'center' as const,
     backgroundColor: chrome.surface,
     borderWidth: 2,
@@ -75,11 +79,17 @@ export function TvBeatSection({
   };
 
   return (
-    <View style={{ gap }} testID="beat-ring-settings">
+    <View
+      style={{ gap }}
+      testID="beat-ring-settings"
+      onLayout={(event) => {
+        rememberSection('beat', event.nativeEvent.layout.y);
+      }}
+    >
       <View
         onLayout={(event) => {
           const next = event.nativeEvent.layout;
-          rememberPlace('beat-ring', next.y, next.height);
+          rememberPlace('beat-ring', next.y, next.height, 'beat');
         }}
       >
         <TvToggle
@@ -103,7 +113,7 @@ export function TvBeatSection({
         style={{ flexDirection: 'row', gap: lineGap(Math.max(1, styleGroup?.columns ?? 3)) }}
         onLayout={(event) => {
           const next = event.nativeEvent.layout;
-          for (const id of styleGroup?.ids ?? []) rememberPlace(id, next.y, next.height);
+          for (const id of styleGroup?.ids ?? []) rememberPlace(id, next.y, next.height, 'beat');
         }}
       >
         {(styleGroup?.ids ?? BEAT_RING_STYLES.map((style) => `beat-style-${style}`)).map((id) => {
@@ -119,8 +129,8 @@ export function TvBeatSection({
         style={{ flexDirection: 'row', gap: lineGap(2) }}
         onLayout={(event) => {
           const next = event.nativeEvent.layout;
-          rememberPlace('beat-sensitivity-down', next.y, next.height);
-          rememberPlace('beat-sensitivity-up', next.y, next.height);
+          rememberPlace('beat-sensitivity-down', next.y, next.height, 'beat');
+          rememberPlace('beat-sensitivity-up', next.y, next.height, 'beat');
         }}
       >
         <TvFocusPressable
@@ -154,7 +164,7 @@ export function TvBeatSection({
         style={{ flexDirection: 'row', gap: lineGap(3) }}
         onLayout={(event) => {
           const next = event.nativeEvent.layout;
-          for (const id of tempoGroup?.ids ?? []) rememberPlace(id, next.y, next.height);
+          for (const id of tempoGroup?.ids ?? []) rememberPlace(id, next.y, next.height, 'beat');
         }}
       >
         {(tempoGroup?.ids ?? ['beat-bpm-down', 'beat-tap', 'beat-bpm-up']).map((id) => {
@@ -185,19 +195,19 @@ export function TvBeatSection({
       <View
         testID="beat-preview"
         style={{
-          minHeight: 180,
-          borderRadius: 18,
+          minHeight: tvScaled(180, width, height),
+          borderRadius: tvScaled(18, width, height),
           borderWidth: 1,
           borderColor: chrome.line,
           backgroundColor: background,
           alignItems: 'center',
           justifyContent: 'center',
-          paddingVertical: 18,
+          paddingVertical: tvScaled(18, width, height),
           overflow: 'visible',
         }}
       >
-        <Text style={{ color: accent, fontFamily: 'OswaldMedium', letterSpacing: 3, fontSize: 14, marginBottom: 8 }}>COUNTDOWN</Text>
-        <View style={{ width: 280, height: 84, alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ color: accent, fontFamily: 'OswaldMedium', letterSpacing: 3, fontSize: tvScaled(14, width, height), marginBottom: tvScaled(8, width, height) }}>COUNTDOWN</Text>
+        <View style={{ width: tvScaled(280, width, height), height: tvScaled(84, width, height), alignItems: 'center', justifyContent: 'center' }}>
           <BeatPreviewRing
             active={preferences.beatRing}
             width={280}

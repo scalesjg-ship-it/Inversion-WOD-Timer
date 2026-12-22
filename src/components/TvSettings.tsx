@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, t
 import {
   BackHandler,
   findNodeHandle,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -26,7 +27,7 @@ import { TvToggle } from '@/src/components/ui';
 import { chrome } from '@/src/theme/chrome';
 import { formatPairingCode } from '@/src/remote/relay/pairing';
 import { scrollOffsetForFocus } from '@/src/tv/scroll';
-import { tvFocusGutter } from '@/src/tv/layout';
+import { tvFocusGutter, tvScaled } from '@/src/tv/layout';
 import { acceptRemotePress } from '@/src/tv/keyAction';
 import {
   settingsAction,
@@ -209,6 +210,9 @@ export function TvSettings({
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const offset = useRef(0);
   const viewport = useRef(0);
+  const detailRootTop = useRef(0);
+  const sectionTops = useRef<Record<string, number>>({});
+  const rowLocals = useRef<Record<string, { section: string; y: number; height: number }>>({});
   const places = useRef<Record<string, { y: number; height: number }>>({});
   if (branding.gymName !== trackedName) {
     setTrackedName(branding.gymName);
@@ -330,14 +334,53 @@ export function TvSettings({
     scrollRef.current?.scrollTo({ y: next, animated: true });
   };
 
-  const rememberPlace = useCallback((id: string, y: number, height: number) => {
-    places.current[id] = { y, height };
+  const recomputePlaces = useCallback(() => {
+    const rootY = detailRootTop.current;
+    const next: Record<string, { y: number; height: number }> = {};
+    for (const [id, entry] of Object.entries(rowLocals.current)) {
+      const sectionY = entry.section ? (sectionTops.current[entry.section] ?? 0) : 0;
+      next[id] = { y: rootY + sectionY + entry.y, height: entry.height };
+    }
+    places.current = next;
+  }, []);
+
+  const rememberDetailRoot = useCallback((y: number) => {
+    detailRootTop.current = y;
+    recomputePlaces();
+  }, [recomputePlaces]);
+
+  const rememberSection = useCallback((section: string, y: number) => {
+    sectionTops.current[section] = y;
+    recomputePlaces();
+  }, [recomputePlaces]);
+
+  const rememberPlace = useCallback((id: string, y: number, height: number, section = '') => {
+    rowLocals.current[id] = { section, y, height };
+    const sectionY = section ? (sectionTops.current[section] ?? 0) : 0;
+    places.current[id] = { y: detailRootTop.current + sectionY + y, height };
+  }, []);
+
+  useEffect(() => {
+    sectionTops.current = {};
+    rowLocals.current = {};
+    places.current = {};
+    offset.current = 0;
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [category.id]);
+
+  const focusHost = useCallback((node: unknown) => {
+    if (!node || typeof node !== 'object') return;
+    // On Vega TV, TextInput opens the on-screen keyboard via .focus().
+    if ('focus' in node && typeof (node as { focus?: unknown }).focus === 'function') {
+      (node as { focus: () => void }).focus();
+    }
+    requestTvFocus(node);
   }, []);
 
   const focusDetail = (index: number) => {
     const action = settingsAction({ zone: 'sidebar', index }, 'select', categoryRows);
     if (action.zone !== 'detail') return;
-    requestTvFocus(hosts.current[action.id]);
+    focusHost(hosts.current[action.id]);
     placeRef.current = { zone: 'detail', index, id: action.id };
   };
 
@@ -380,6 +423,7 @@ export function TvSettings({
   useTvRemote((event) => {
     const type = event.eventType;
     if (type !== 'menu' && type !== 'back' && type !== 'left') return;
+    if ((Platform.OS as string) === 'kepler' && type === 'back') return;
     const decision = acceptRemotePress(
       type,
       event.eventKeyAction as number | string | undefined,
@@ -390,6 +434,8 @@ export function TvSettings({
     if (type === 'left') {
       const edge = detailEdgeRef.current;
       if (!edge || edge.zone !== 'detail') return;
+      // Never yank focus out of a TextInput while the user is typing on the TV keyboard.
+      if (edge.id === 'brand-name' || edge.id === 'logo-url') return;
       // Focus landing on Beat ring can emit a Left as its guide attaches.
       // A real Left press comes after the viewer has been on that control.
       if (Date.now() - detailFocusedAt.current < 700) return;
@@ -457,7 +503,7 @@ export function TvSettings({
       selected={active}
       accent={accent}
       width={itemWidth}
-      minHeight={Math.max(56, metrics.row - 16)}
+      minHeight={Math.max(tvScaled(56, width, height), metrics.row - tvScaled(16, width, height))}
       fontSize={metrics.body}
       onPress={onPress}
       onBind={bind}
@@ -467,7 +513,8 @@ export function TvSettings({
   );
 
   const settingsTabTag = tabFocus?.tabTags[SETTINGS_TAB] ?? null;
-  const plain = Guide === View;
+  // Vega OS 2.0 supports native nextFocus* directly; TVFocusGuideView trap/destinations fight it.
+  const plain = Guide === View || (Platform.OS as string) === 'kepler';
   const sidebarDestinations = selectedTag != null ? [selectedTag] : [];
   const tabDestinations = settingsTabTag != null ? [settingsTabTag] : [];
 
@@ -503,8 +550,8 @@ export function TvSettings({
             const rowStyle = {
               minHeight: metrics.row,
               justifyContent: 'center' as const,
-              paddingHorizontal: 18,
-              borderRadius: 16,
+              paddingHorizontal: tvScaled(18, width, height),
+              borderRadius: tvScaled(16, width, height),
               backgroundColor: open ? chrome.surfaceRaised : 'transparent',
             };
             return (
@@ -572,7 +619,7 @@ export function TvSettings({
             style={category.id === 'sound' ? styles.detailScrollShrink : styles.detailScroll}
             contentContainerStyle={{
               gap: metrics.gap,
-              paddingBottom: settingsDetailBottomPadding(Math.max(56, metrics.row - 16), metrics.gap),
+              paddingBottom: settingsDetailBottomPadding(Math.max(tvScaled(56, width, height), metrics.row - tvScaled(16, width, height)), metrics.gap),
               paddingHorizontal: detailInset,
             }}
             onLayout={(event) => {
@@ -605,13 +652,17 @@ export function TvSettings({
               lineWidth={lineWidth}
               lineGap={lineGap}
               groups={categoryRows[selected] ?? []}
+              width={width}
+              height={height}
+              rememberDetailRoot={rememberDetailRoot}
+              rememberSection={rememberSection}
               rememberPlace={rememberPlace}
               choice={choice}
               optionLinks={optionLinks}
               bind={bind}
               onDetail={onDetail}
               focusOption={(id) => {
-                requestTvFocus(hosts.current[id]);
+                focusHost(hosts.current[id]);
               }}
             />
             </ScrollView>
@@ -645,7 +696,11 @@ function DetailBody({
   gap,
   lineWidth,
   lineGap,
+  width,
+  height,
   groups,
+  rememberDetailRoot,
+  rememberSection,
   rememberPlace,
   choice,
   optionLinks,
@@ -670,8 +725,12 @@ function DetailBody({
   gap: number;
   lineWidth: (count: number) => number | undefined;
   lineGap: (count: number) => number;
+  width: number;
+  height: number;
   groups: readonly SettingsRow[];
-  rememberPlace: (id: string, y: number, height: number) => void;
+  rememberDetailRoot: (y: number) => void;
+  rememberSection: (section: string, y: number) => void;
+  rememberPlace: (id: string, y: number, height: number, section?: string) => void;
   choice: (id: string, label: string, active: boolean, onPress: () => void, itemWidth: number | undefined) => ReactElement;
   optionLinks: (id: string) => {
     focusUp: TvFocusTag | null;
@@ -692,8 +751,15 @@ function DetailBody({
   const lines = (title: string, group: SettingsRow | undefined, render: (id: string, itemWidth: number | undefined) => ReactElement) => {
     if (!group) return null;
     const rows = visualLines([group]);
+    const sectionKey = `section-${title}`;
     return (
-      <View key={title} style={{ gap }}>
+      <View
+        key={title}
+        style={{ gap }}
+        onLayout={(event) => {
+          rememberSection(sectionKey, event.nativeEvent.layout.y);
+        }}
+      >
         {heading(title)}
         {rows.map((line) => (
           <View
@@ -701,7 +767,7 @@ function DetailBody({
             style={[styles.line, { gap: lineGap(Math.max(1, group.columns)) }]}
             onLayout={(event) => {
               const next = event.nativeEvent.layout;
-              for (const id of line.ids) rememberPlace(id, next.y, next.height);
+              for (const id of line.ids) rememberPlace(id, next.y, next.height, sectionKey);
             }}
           >
             {line.ids.map((id) => render(id, lineWidth(Math.max(1, group.columns))))}
@@ -712,9 +778,17 @@ function DetailBody({
   };
 
   switch (categoryId) {
-    case 'brand':
+    case 'brand': {
+      const commitBrandName = () => {
+        const next = name.trim().slice(0, 48);
+        if (!next) {
+          setName(branding.gymName);
+          return;
+        }
+        void update({ gymName: next });
+      };
       return (
-        <View style={{ gap }}>
+        <View style={{ gap }} onLayout={(e) => rememberDetailRoot(e.nativeEvent.layout.y)}>
           {heading('Gym name')}
           <View
             onLayout={(event) => {
@@ -726,26 +800,23 @@ function DetailBody({
               testID="brand-name"
               value={name}
               onChangeText={setName}
+              returnKeyType="done"
+              blurOnSubmit
+              onSubmitEditing={commitBrandName}
               onHost={(node) => bind('brand-name', node)}
               onFocus={() => onDetail('brand-name')}
               {...optionLinks('brand-name')}
-              onEndEditing={() => {
-                const next = name.trim().slice(0, 48);
-                if (!next) {
-                  setName(branding.gymName);
-                  return;
-                }
-                void update({ gymName: next });
-              }}
-              style={[styles.name, { minHeight: 64, fontSize: metricsBody }]}
+              onEndEditing={commitBrandName}
+              style={[styles.name, { minHeight: tvScaled(64, width, height), fontSize: metricsBody, borderRadius: tvScaled(14, width, height), paddingHorizontal: tvScaled(16, width, height) }]}
               maxLength={48}
             />
           </View>
         </View>
       );
+    }
     case 'look':
       return (
-        <View style={{ gap }}>
+        <View style={{ gap }} onLayout={(e) => rememberDetailRoot(e.nativeEvent.layout.y)}>
           {lines('Templates', groups[0], (id, itemWidth) => {
             const template = BRAND_TEMPLATES.find((item) => `template-${item.id}` === id);
             return choice(id, template?.name ?? id, template ? templateMatches(branding, template) : false, () => {
@@ -764,8 +835,9 @@ function DetailBody({
       );
     case 'display':
       return (
-        <View style={{ gap }}>
+        <View style={{ gap }} onLayout={(e) => rememberDetailRoot(e.nativeEvent.layout.y)}>
           <TvBeatSection
+            rememberSection={rememberSection}
             accent={accent}
             digits={branding.digitColor}
             background={branding.backgroundColor}
@@ -797,7 +869,7 @@ function DetailBody({
       );
     case 'colors':
       return (
-        <View style={{ gap }}>
+        <View style={{ gap }} onLayout={(e) => rememberDetailRoot(e.nativeEvent.layout.y)}>
           {lines('Palettes', groups[0], (id, itemWidth) => {
             const palette = COLOR_PALETTES.find((item) => `palette-${item.id}` === id);
             return choice(id, palette?.name ?? id, palette ? paletteMatches(branding, palette) : false, () => {
@@ -836,8 +908,8 @@ function DetailBody({
       const actionLabel = code ? formatPairingCode(code) : 'Pair Apple Watch';
       const phoneCode = remote?.code ?? null;
       const rowStyle = {
-        minHeight: Math.max(56, metricsBody + 28),
-        borderRadius: 14,
+        minHeight: Math.max(tvScaled(56, width, height), metricsBody + tvScaled(28, width, height)),
+        borderRadius: tvScaled(14, width, height),
         paddingHorizontal: 16,
         paddingVertical: 8,
         justifyContent: 'center' as const,
@@ -1045,60 +1117,96 @@ function DetailBody({
       const save = optionLinks('logo-url-load');
       const blur = optionLinks('logo-blur');
       const resetLinks = optionLinks('reset-brand');
+      const logoMinHeight = Math.max(tvScaled(56, width, height), metricsBody + tvScaled(28, width, height));
       return (
-        <View style={{ gap }}>
-          <SettingChoice
-            id="logo-entry"
-            label="Send a logo"
-            selected={false}
-            accent={accent}
-            width={undefined}
-            minHeight={Math.max(56, metricsBody + 28)}
-            fontSize={metricsBody}
-            onPress={() => focusOption('logo-url')}
-            onBind={bind}
-            onFocus={() => onDetail('logo-entry')}
-            {...entry}
-          />
-          <TvLogoTransfer branding={branding} update={async (patch) => update(patch)} accent={accent}>
-            <TvLogoUrl
-              onStored={async (logoUri) => update({ logoUri })}
-              field={{
-                ...field,
-                onHost: (node) => bind('logo-url', node),
-                onFocus: () => onDetail('logo-url'),
-              }}
-              save={{
-                ...save,
-                onHost: (node) => bind('logo-url-load', node),
-                onFocus: () => onDetail('logo-url-load'),
-              }}
+        <View style={{ gap }} onLayout={(e) => rememberDetailRoot(e.nativeEvent.layout.y)}>
+          <View
+            onLayout={(e) => {
+              const next = e.nativeEvent.layout;
+              rememberPlace('logo-entry', next.y, next.height);
+            }}
+          >
+            <SettingChoice
+              id="logo-entry"
+              label="Send a logo"
+              selected={false}
+              accent={accent}
+              width={undefined}
+              minHeight={logoMinHeight}
+              fontSize={metricsBody}
+              onPress={() => focusOption('logo-url')}
+              onBind={bind}
+              onFocus={() => onDetail('logo-entry')}
+              {...entry}
             />
-          </TvLogoTransfer>
-          <TvToggle
-            label="Blur the full-bleed logo"
-            value={branding.logoBlur}
-            onValueChange={(logoBlur) => void update({ logoBlur })}
-            disabled={branding.logoPlacement !== 'fullBleed'}
-            testID="logo-blur"
-            accent={accent}
-            onHost={(node) => bind('logo-blur', node)}
-            onFocus={() => onDetail('logo-blur')}
-            {...blur}
-          />
-          <SettingChoice
-            id="reset-brand"
-            label={RESET_BRAND_LABEL}
-            selected={false}
-            accent="#FF8A7A"
-            width={undefined}
-            minHeight={Math.max(56, metricsBody + 28)}
-            fontSize={metricsBody}
-            onPress={() => void reset()}
-            onBind={bind}
-            onFocus={() => onDetail('reset-brand')}
-            {...resetLinks}
-          />
+          </View>
+          <View
+            onLayout={(e) => {
+              const next = e.nativeEvent.layout;
+              rememberPlace('logo-url', next.y, next.height);
+              rememberPlace('logo-url-load', next.y, next.height);
+            }}
+          >
+            <TvLogoTransfer branding={branding} update={async (patch) => update(patch)} accent={accent}>
+              <TvLogoUrl
+                onStored={async (logoUri) => update({ logoUri })}
+                field={{
+                  up: field.focusUp,
+                  down: field.focusDown,
+                  left: field.focusLeft,
+                  right: field.focusRight,
+                  onHost: (node) => bind('logo-url', node),
+                  onFocus: () => onDetail('logo-url'),
+                }}
+                save={{
+                  up: save.focusUp,
+                  down: save.focusDown,
+                  left: save.focusLeft,
+                  right: save.focusRight,
+                  onHost: (node) => bind('logo-url-load', node),
+                  onFocus: () => onDetail('logo-url-load'),
+                }}
+              />
+            </TvLogoTransfer>
+          </View>
+          <View
+            onLayout={(e) => {
+              const next = e.nativeEvent.layout;
+              rememberPlace('logo-blur', next.y, next.height);
+            }}
+          >
+            <TvToggle
+              label="Blur the full-bleed logo"
+              value={branding.logoBlur}
+              onValueChange={(logoBlur) => void update({ logoBlur })}
+              disabled={branding.logoPlacement !== 'fullBleed'}
+              testID="logo-blur"
+              accent={accent}
+              onHost={(node) => bind('logo-blur', node)}
+              onFocus={() => onDetail('logo-blur')}
+              {...blur}
+            />
+          </View>
+          <View
+            onLayout={(e) => {
+              const next = e.nativeEvent.layout;
+              rememberPlace('reset-brand', next.y, next.height);
+            }}
+          >
+            <SettingChoice
+              id="reset-brand"
+              label={RESET_BRAND_LABEL}
+              selected={false}
+              accent="#FF8A7A"
+              width={undefined}
+              minHeight={logoMinHeight}
+              fontSize={metricsBody}
+              onPress={() => void reset()}
+              onBind={bind}
+              onFocus={() => onDetail('reset-brand')}
+              {...resetLinks}
+            />
+          </View>
         </View>
       );
     }
