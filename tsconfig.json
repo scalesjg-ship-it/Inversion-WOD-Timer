@@ -16,6 +16,9 @@
   ],
   "exclude": [
     "preview",
-    "scripts"
+    "scripts",
+    "vega",
+    "**/*.kepler.ts",
+    "**/*.kepler.tsx"
   ]
 }

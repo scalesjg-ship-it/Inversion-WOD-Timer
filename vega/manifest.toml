@@ -1,0 +1,24 @@
+schema-version = 1
+
+[package]
+id = "com.garrettscales.americana"
+title = "Anthem Gym Timer"
+version = "1.0.7"
+build-number = 1
+icon = "@image/icon.png"
+
+[os.version]
+min = "2.0"
+target = "2.0"
+
+[needs]
+[wants]
+[[wants.module]]
+id = "/com.amazon.kepler.net.net_manager@INetManager"
+
+[components]
+[[components.interactive]]
+id = "com.garrettscales.americana.main"
+runtime-module = "/com.amazon.kepler.runtime.react_native_kepler_4@IReactNativeKepler_0"
+launch-type = "singleton"
+categories = ["com.amazon.category.main"]
