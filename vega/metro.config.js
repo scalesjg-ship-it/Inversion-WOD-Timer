@@ -20,6 +20,9 @@ const fileAliases = {
   'react-native-tcp-socket': path.resolve(projectRoot, 'shims/react-native-tcp-socket.ts'),
   'react-native-reanimated': path.resolve(projectRoot, 'shims/react-native-reanimated.ts'),
   expo: path.resolve(projectRoot, 'shims/expo.ts'),
+  // Upstream expo-modules-core reads react-native NativeModules at load, which is
+  // a fatal bridgeless invariant on Vega OS 2.0.
+  'expo-modules-core': path.resolve(projectRoot, 'shims/expo-modules-core.ts'),
 };
 
 const packageAliases = {

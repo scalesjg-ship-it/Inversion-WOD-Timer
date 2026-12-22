@@ -6,6 +6,10 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from './shims/expo-keep-a
 import { impactAsync } from './shims/expo-haptics';
 import { bytesToBase64, createFileSystem, type FileSystemBackend } from './shims/fileSystemCore';
 import tcp from './shims/react-native-tcp-socket';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import * as vegaLanServer from '../src/branding/lan/lanServer.kepler';
+import * as expoModulesCoreShim from './shims/expo-modules-core';
 
 function memoryBackend(): FileSystemBackend & { files: Map<string, Uint8Array> } {
   const files = new Map<string, Uint8Array>();
@@ -71,5 +75,22 @@ describe('Vega adapters', () => {
   it('reports the Wi-Fi logo upload and TCP server as unavailable', () => {
     expect(VEGA_LOGO_UPLOAD_UNAVAILABLE).toContain('https image link');
     expect(() => tcp.createServer()).toThrow(/not available/);
+  });
+
+  it('never reads react-native NativeModules from the Vega LAN server', async () => {
+    const source = readFileSync(join(__dirname, '../src/branding/lan/lanServer.kepler.ts'), 'utf8');
+    expect(source).not.toMatch(/from 'react-native'/);
+    await expect(vegaLanServer.loadTcpSocket()).rejects.toBeInstanceOf(vegaLanServer.LanListenerUnavailableError);
+    await expect(vegaLanServer.readRouteLanAddress()).rejects.toBeInstanceOf(vegaLanServer.LanListenerUnavailableError);
+  });
+
+  it('keeps upstream expo-modules-core (NativeModulesProxy) out of the Vega bundle', () => {
+    const source = readFileSync(join(__dirname, 'shims/expo-modules-core.ts'), 'utf8');
+    expect(source).not.toMatch(/from 'react-native'/);
+    expect(readFileSync(join(__dirname, 'metro.config.js'), 'utf8')).toContain(
+      "'expo-modules-core': path.resolve(projectRoot, 'shims/expo-modules-core.ts')",
+    );
+    expect(typeof expoModulesCoreShim.UnavailabilityError).toBe('function');
+    expect(expoModulesCoreShim.uuid.v4()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   });
 });
