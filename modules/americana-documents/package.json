@@ -1,0 +1,13 @@
+{
+  "name": "americana-documents",
+  "version": "1.0.0",
+  "private": true,
+  "description": "NSUserDefaults for small Apple TV gym documents. No-op on Android.",
+  "license": "UNLICENSED",
+  "main": "index.ts",
+  "peerDependencies": {
+    "expo": "*",
+    "react": "*",
+    "react-native": "*"
+  }
+}
