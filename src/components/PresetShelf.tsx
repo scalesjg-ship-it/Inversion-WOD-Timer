@@ -7,6 +7,7 @@ import { useTvSetupFocus } from '@/src/components/TvSetupFocus';
 import type { TvFocusTag } from '@/src/components/TvTabFocus';
 import { chrome } from '@/src/theme/chrome';
 import { isTenFootLayout, tvScaled } from '@/src/tv/layout';
+import { focusAfterPresetRemoval } from '@/src/tv/presetShelfFocus';
 import { tvSetupScaled } from '@/src/tv/setupLayout';
 import { useTvFocusTag } from '@/src/tv/useTvFocusTag';
 import {
@@ -60,6 +61,7 @@ export function PresetShelf({
   const [presets, setPresets] = useState<SavedPreset[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [restoreFocus, setRestoreFocus] = useState<'save' | string | null>(null);
   const [editor, setEditor] = useState<{
     intent: 'create' | 'rename';
     id?: string;
@@ -130,12 +132,21 @@ export function PresetShelf({
   };
 
   const remove = async (preset: SavedPreset) => {
+    const removedIndex = presets.findIndex((item) => item.id === preset.id);
     try {
       await deletePreset(preset.id);
       setConfirmDeleteId(null);
       setNotice(null);
-      await refresh();
+      const next = await refresh();
       if (preset.id === selectedId) onClearSelection();
+      if (tv) {
+        setRestoreFocus(
+          focusAfterPresetRemoval(
+            next.map((item) => item.id),
+            removedIndex,
+          ),
+        );
+      }
     } catch {
       Alert.alert('Preset not deleted', 'The preset is still stored on this device.');
     }
@@ -216,6 +227,12 @@ export function PresetShelf({
     }
   };
 
+  useEffect(() => {
+    if (restoreFocus == null) return undefined;
+    const frame = requestAnimationFrame(() => setRestoreFocus(null));
+    return () => cancelAnimationFrame(frame);
+  }, [restoreFocus]);
+
   const previewConfirm = useRef(false);
   useEffect(() => {
     const preview = (globalThis as { __TV_PRESET_PREVIEW__?: string }).__TV_PRESET_PREVIEW__;
@@ -248,6 +265,7 @@ export function PresetShelf({
                 setup?.bindPreset(node);
                 onAnchorHost(node);
               }}
+              preferred={restoreFocus === 'save'}
               focusUp={shelfUp}
               focusDown={shelfDown}
             />
@@ -271,6 +289,7 @@ export function PresetShelf({
                     color={preset.id === selectedId ? accent : chrome.text}
                     tenFoot={false}
                     dense
+                    preferred={restoreFocus === preset.id}
                     focusUp={shelfUp}
                     focusDown={shelfDown}
                     onPress={() => {
@@ -554,6 +573,7 @@ function TextButton({
   accessibilityLabel,
   prominent = false,
   dense = false,
+  preferred = false,
   focusUp = null,
   focusDown = null,
   onHost,
@@ -568,6 +588,8 @@ function TextButton({
   prominent?: boolean;
   /** Television shelf. A short focusable control so the setup still fits on one screen. */
   dense?: boolean;
+  /** TV only. Used after a focused preset is removed so the shelf keeps a visible focus ring. */
+  preferred?: boolean;
   focusUp?: TvFocusTag | ComponentRef<typeof Pressable> | null;
   focusDown?: TvFocusTag | ComponentRef<typeof Pressable> | null;
   onHost?: (node: ComponentRef<typeof Pressable> | null) => void;
@@ -585,6 +607,7 @@ function TextButton({
       testID={testID}
       onPress={onPress}
       onHost={onHost}
+      hasTVPreferredFocus={tv && preferred ? true : undefined}
       focusUp={focusUp}
       focusDown={focusDown}
       style={({ pressed }) => [

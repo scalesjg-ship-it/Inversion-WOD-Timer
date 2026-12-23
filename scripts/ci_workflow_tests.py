@@ -15,6 +15,7 @@ _FILES = (
     "ci-ios-signing.test.py",
     "ci-tvos-signing.test.py",
     "ci-watch-screenshots.test.py",
+    "ci-vega.test.py",
 )
 
 

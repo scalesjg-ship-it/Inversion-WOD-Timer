@@ -10,7 +10,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { type TvFocusTag } from '@/src/components/TvTabFocus';
+import { type TvFocusTag, type TvPressableHost } from '@/src/components/TvTabFocus';
 import { focusChrome, TV_FOCUS_BORDER, TV_FOCUS_RING, type FocusOptions } from '@/src/tv/controls';
 import { tvScaled } from '@/src/tv/layout';
 import { tvParallaxProps } from '@/src/tv/pressable';
@@ -19,7 +19,7 @@ import { usePointerFocus } from '@/src/tv/usePointerFocus';
 type FocusStyle = (state: { pressed: boolean; focused: boolean }) => StyleProp<ViewStyle>;
 
 /** A native tag, or the pressable host Pressable will resolve when it renders. */
-type FocusDest = number | ComponentRef<typeof Pressable> | null;
+type FocusDest = number | TvPressableHost | null;
 
 /**
  * Pressable with one TV focus treatment: yellow ring, scale, glow, and dimmed neighbors.
@@ -54,8 +54,8 @@ export function TvFocusPressable({
   focusLeft?: TvFocusTag | null;
   /** TV only. Native tag focused by Right. */
   focusRight?: TvFocusTag | null;
-  /** Fired when the native host mounts. Stable: not called again on render. */
-  onHost?: (node: React.ComponentRef<typeof Pressable> | null) => void;
+  /** Fired when the native host mounts, and with `null` when it unmounts. */
+  onHost?: (node: TvPressableHost | null) => void;
   focusable?: boolean;
 }) {
   const tv = Platform.isTV === true;
@@ -65,7 +65,7 @@ export function TvFocusPressable({
   useEffect(() => {
     onHostRef.current = onHost;
   }, [onHost]);
-  const setHost = useCallback((node: React.ComponentRef<typeof Pressable> | null) => {
+  const setHost = useCallback((node: TvPressableHost | null) => {
     onHostRef.current?.(node);
   }, []);
   const options: FocusOptions = {

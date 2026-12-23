@@ -1,9 +1,9 @@
-import { useCallback, useState, type ComponentRef } from 'react';
-import { findNodeHandle, type Pressable } from 'react-native';
+import { useCallback, useState } from 'react';
+import { findNodeHandle } from 'react-native';
 
-import type { TvFocusTag } from '@/src/components/TvTabFocus';
+import type { TvFocusTag, TvPressableHost } from '@/src/components/TvTabFocus';
 
-type Host = ComponentRef<typeof Pressable>;
+type Host = TvPressableHost;
 
 function readTag(node: Host | null): TvFocusTag | null {
   if (!node) return null;
