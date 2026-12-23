@@ -99,6 +99,8 @@ function TransferBody({
           <RestartButton accent={accent} label="New code" onPress={restart} button={button} buttonLabel={buttonLabel} />
         </View>
       );
+    case 'unavailable':
+      return <Text style={help}>{phase.message}</Text>;
     case 'error':
       return (
         <View style={stack}>

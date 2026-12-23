@@ -7,7 +7,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import { Pressable, Text } from 'react-native';
+import { BackHandler, Pressable, Text } from 'react-native';
 
 import BrandScreen from '../../app/(tabs)/brand';
 import HelpScreen from '../../app/(tabs)/help';
@@ -94,6 +94,20 @@ const RouterContext = createContext<RouterSnapshot>(INITIAL_ROUTER);
 
 export function RouterProvider({ children }: { children: ReactNode }) {
   const value = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (canGoBack(snapshot)) {
+        router.back();
+        return true;
+      }
+      if (currentRoute(snapshot).path !== '/') {
+        router.navigate('/');
+        return true;
+      }
+      return false;
+    });
+    return () => subscription.remove();
+  }, []);
   return <RouterContext.Provider value={value}>{children}</RouterContext.Provider>;
 }
 

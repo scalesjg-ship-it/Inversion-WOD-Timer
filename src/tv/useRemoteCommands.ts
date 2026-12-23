@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { Platform } from 'react-native';
 import { useTVEventHandler } from './tvEvents';
 
 import { acceptRemotePress } from './keyAction';
@@ -21,6 +22,9 @@ export function useRemoteCommands(
   }, [onCommand]);
 
   useTVEventHandler((event) => {
+    // On Vega OS 2.0 (kepler), hardware Back fires both BackHandler and useTVEventHandler.
+    // BackHandler is the authoritative back handler on Vega, so ignore duplicate 'back' TV events.
+    if ((Platform.OS as string) === 'kepler' && event.eventType === 'back') return;
     const decision = acceptRemotePress(
       event.eventType,
       event.eventKeyAction as number | string | undefined,

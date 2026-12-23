@@ -21,7 +21,7 @@ export function ErrorBoundary(props: { error: Error; retry: () => Promise<void> 
   return <RouteErrorBoundary {...props} />;
 }
 
-SplashScreen.preventAutoHideAsync();
+void SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({

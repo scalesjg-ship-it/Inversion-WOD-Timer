@@ -2,7 +2,7 @@ import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { router, useFocusEffect, usePreventRemove } from 'expo-router';
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { BackHandler, Platform, Pressable, StyleSheet, Text, TVEventControl, TVFocusGuideView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -44,7 +44,7 @@ import { configForPart } from '@/src/timer/engine';
 import { useTimer } from '@/src/timer/useTimer';
 import type { Phase } from '@/src/timer/types';
 import { clockStatusHint } from '@/src/tv/copy';
-import { fitClock, isTenFootLayout, scaleTvStyle, tvClockChrome, tvSafeBox, tvSafeInset, tvScale } from '@/src/tv/layout';
+import { fitClock, fitTvStyle, isTenFootLayout, scaleTvStyle, tvClockChrome, tvSafeBox, tvSafeInset, tvScale, tvScaled } from '@/src/tv/layout';
 import { tvAppleTimerFrame } from '@/src/tv/timerFrame';
 import { claimPress, type PressClaim } from '@/src/tv/pressClaim';
 import type { RemoteCommand } from '@/src/tv/remoteMap';
@@ -273,7 +273,10 @@ function TimerScreen() {
   const exitTimer = () => {
     dismissActiveWorkout();
     if (router.canGoBack()) router.back();
-    else router.navigate('/');
+    else {
+      pendingExit.current = false;
+      router.navigate('/');
+    }
   };
 
   const onTvBackRef = useRef(() => {});
@@ -624,11 +627,12 @@ function TimerScreen() {
     const action = transportPress(role, { running: snap.running, phase: snap.phase });
     switch (action) {
       case 'pause':
-        pauseOnResume();
+        if ((Platform.OS as string) === 'kepler') timer.pauseTimer();
+        else pauseOnResume();
         return;
       case 'resume':
         timer.toggle();
-        setPreferPrimary(true);
+        if ((Platform.OS as string) !== 'kepler') setPreferPrimary(true);
         return;
       case 'start':
         timer.startTimer();
@@ -682,7 +686,14 @@ function TimerScreen() {
       ))}
     </>
   );
-  const Overlay = tv ? FocusGuide : View;
+  // On Vega OS 2.0 (kepler), wrapping the whole screen in TVFocusGuideView with destinations
+  // fights explicit nextFocus* links and snaps focus back to Pause/Resume on timer ticks.
+  const useFocusGuideOverlay = tv && (Platform.OS as string) !== 'kepler';
+  const Overlay = useFocusGuideOverlay ? FocusGuide : View;
+  const overlayDestinations = useMemo(
+    () => (confirmKind === null && primaryNode ? [primaryNode] : []),
+    [confirmKind, primaryNode],
+  );
   const phaseText = phaseLabelInk(phaseColor, branding.digitColor, branding.backgroundColor);
   const attention = readableDigitColor(chrome.gold, branding.backgroundColor);
   const cornerVisible = Boolean(branding.logoUri) && branding.logoPlacement === 'corner';
@@ -701,7 +712,9 @@ function TimerScreen() {
       {showsClockBackdrop(branding.logoPlacement) ? (
         <LogoBackdrop branding={branding} width={frame.width} height={frame.height} insets={safe} />
       ) : null}
-      {branding.backgroundStyle === 'vignette' ? <View pointerEvents="none" style={styles.vignette} /> : null}
+      {branding.backgroundStyle === 'vignette' ? (
+        <View pointerEvents="none" style={[styles.vignette, tv && { borderWidth: tvScaled(72, width, height) }]} />
+      ) : null}
       <View pointerEvents="none" style={[styles.wash, { backgroundColor: phaseColor }]} />
       <View
         pointerEvents="box-none"
@@ -855,12 +868,12 @@ function TimerScreen() {
               </View>
             ) : null}
             {timer.snapshot.warningActive ? (
-              <Text style={[styles.warning, { color: attention }]} testID="timer-warning">
+              <Text style={[styles.warning, tv && fitTvStyle(styles.warning, width, height), { color: attention }]} testID="timer-warning">
                 Last {warningAnnounceSeconds(config, timer.snapshot.part)} seconds
               </Text>
             ) : null}
             {timer.snapshot.paused ? (
-              <Text style={[styles.paused, { color: attention }]} testID="timer-paused">
+              <Text style={[styles.paused, tv && fitTvStyle(styles.paused, width, height), { color: attention }]} testID="timer-paused">
                 {tv && controlsVisible ? 'Paused' : clockStatusHint(tv, 'paused')}
               </Text>
             ) : null}
@@ -875,7 +888,7 @@ function TimerScreen() {
       <Overlay
         pointerEvents="box-none"
         style={[styles.overlay, { paddingTop: safe.top }]}
-        {...(tv ? { autoFocus: true, destinations: primaryNode ? [primaryNode] : [] } : {})}
+        {...(useFocusGuideOverlay ? { autoFocus: true, destinations: overlayDestinations } : {})}
       >
         {tv && appleFrame ? (
           <View
@@ -983,8 +996,8 @@ function TimerScreen() {
           )}
         </View>
         {confirmKind === 'reset' ? (
-          <View style={[styles.confirm, tv ? styles.confirmTv : null]} testID="reset-confirm">
-            <Text style={styles.confirmTitle}>{RESET_CONFIRM.title}</Text>
+          <View style={[styles.confirm, tv && fitTvStyle(styles.confirm, width, height), tv ? styles.confirmTv : null]} testID="reset-confirm">
+            <Text style={[styles.confirmTitle, tv && fitTvStyle(styles.confirmTitle, width, height)]}>{RESET_CONFIRM.title}</Text>
             <BigButton
               label={RESET_CONFIRM.no}
               color={digits}

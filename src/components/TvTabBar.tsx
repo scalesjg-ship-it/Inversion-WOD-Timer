@@ -8,6 +8,7 @@ import { TvFocusPressable } from '@/src/components/TvFocus';
 import { useTvTabFocus } from '@/src/components/TvTabFocus';
 import { chrome } from '@/src/theme/chrome';
 import { tabBarControlSize } from '@/src/tv/controls';
+import { tvScaled } from '@/src/tv/layout';
 import { TV_TAB_ROUTES, tvDirectionalProps, tvTabIndex, tvTabLink } from '@/src/tv/tabFocus';
 
 const TABS: { href: Href; title: string; testID: string }[] = TV_TAB_ROUTES.map((tab) => ({
@@ -95,6 +96,8 @@ export function TvTabBar() {
               styles.item,
               {
                 minHeight: metrics.itemMinHeight,
+                borderRadius: tvScaled(24, width, height),
+                borderWidth: tvScaled(4, width, height),
                 opacity: pressed ? 0.82 : 1,
                 borderColor: 'transparent',
                 backgroundColor: 'transparent',

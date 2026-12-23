@@ -72,6 +72,8 @@ export function TvLogoUrl({
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="url"
+          returnKeyType="done"
+          onSubmitEditing={() => void load()}
           placeholder="https://"
           placeholderTextColor={chrome.muted}
           style={input}
