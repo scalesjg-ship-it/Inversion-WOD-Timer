@@ -126,11 +126,12 @@ function settingsRows(
   includeWatch: boolean,
   phoneIds: readonly string[],
   pendingApproval: boolean,
+  phonePairing: boolean,
 ): SettingsRow[][] {
   return settingsCategoryRows(
     BRAND_TEMPLATES.map((template) => `template-${template.id}`),
     COLOR_PALETTES.map((palette) => `palette-${palette.id}`),
-    { includeWatch, phoneIds, pendingApproval },
+    { includeWatch, phoneIds, pendingApproval, phonePairing },
   );
 }
 
@@ -222,9 +223,11 @@ export function TvSettings({
   const categories = useMemo(() => visibleSettingsCategories(includeWatch), [includeWatch]);
   const phoneKey = (remote?.phones ?? []).map((phone) => phone.pairingId).join(',');
   const pendingApproval = Boolean(remote?.pendingLabel);
+  // Vega has no phone remote, so the page only explains that and offers no pairing button.
+  const phonePairing = (Platform.OS as string) !== 'kepler';
   const categoryRows = useMemo(
-    () => settingsRows(includeWatch, phoneKey ? phoneKey.split(',') : [], pendingApproval),
-    [includeWatch, phoneKey, pendingApproval],
+    () => settingsRows(includeWatch, phoneKey ? phoneKey.split(',') : [], pendingApproval, phonePairing),
+    [includeWatch, phoneKey, pendingApproval, phonePairing],
   );
   useEffect(() => {
     tabFocusRef.current = tabFocus;
@@ -907,6 +910,7 @@ function DetailBody({
       const code = watch?.code ?? null;
       const actionLabel = code ? formatPairingCode(code) : 'Pair Apple Watch';
       const phoneCode = remote?.code ?? null;
+      const phonePairing = (Platform.OS as string) !== 'kepler';
       const rowStyle = {
         minHeight: Math.max(tvScaled(56, width, height), metricsBody + tvScaled(28, width, height)),
         borderRadius: tvScaled(14, width, height),
@@ -979,6 +983,7 @@ function DetailBody({
               </View>
             </View>
           ) : null}
+          {phonePairing ? (
           <TvFocusPressable
             testID="phone-pair"
             accessibilityRole="button"
@@ -994,6 +999,7 @@ function DetailBody({
               {phoneCode ? 'New code' : (remote?.phones.length ?? 0) > 0 ? 'Pair another phone' : 'Pair a phone'}
             </Text>
           </TvFocusPressable>
+          ) : null}
           {(remote?.phones ?? []).map((phone) => {
             const id = phoneUnpairId(phone.pairingId);
             return (

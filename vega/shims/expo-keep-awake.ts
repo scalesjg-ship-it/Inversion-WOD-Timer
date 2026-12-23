@@ -10,8 +10,9 @@ export async function activateKeepAwakeAsync(_tag?: string): Promise<void> {
   return undefined;
 }
 
-export function deactivateKeepAwake(_tag?: string): void {
-  return undefined;
+/** The timer screen chains `.catch()` on this, so it must hand back a Promise like Expo does. */
+export function deactivateKeepAwake(_tag?: string): Promise<void> {
+  return Promise.resolve();
 }
 
 export function useKeepAwake(_tag?: string): void {

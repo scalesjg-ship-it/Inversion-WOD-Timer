@@ -60,6 +60,10 @@ export function TvBeatSection({
   const { preferences } = usePreferences();
   const beat = useBeat();
   const { width, height } = useWindowDimensions();
+  // The preview digits and ring are drawn at 1080p sizes. Scale them with the
+  // rest of the pane so the 960×540 Vega screen shows the whole preview.
+  const previewRingWidth = tvScaled(280, width, height);
+  const previewRingHeight = tvScaled(84, width, height);
   const status = beatStatusLine({
     enabled: preferences.beatRing,
     plan: beat.plan,
@@ -207,16 +211,16 @@ export function TvBeatSection({
         }}
       >
         <Text style={{ color: accent, fontFamily: 'OswaldMedium', letterSpacing: 3, fontSize: tvScaled(14, width, height), marginBottom: tvScaled(8, width, height) }}>COUNTDOWN</Text>
-        <View style={{ width: tvScaled(280, width, height), height: tvScaled(84, width, height), alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: previewRingWidth, height: previewRingHeight, alignItems: 'center', justifyContent: 'center' }}>
           <BeatPreviewRing
             active={preferences.beatRing}
-            width={280}
-            height={84}
+            width={previewRingWidth}
+            height={previewRingHeight}
             variant={preferences.beatRingStyle}
             sensitivity={preferences.beatRingSensitivity}
             color={accent}
           />
-          <Text style={{ color: digits, fontFamily: 'Oswald', fontSize: 72, lineHeight: 84, fontVariant: ['tabular-nums'] }}>12:34</Text>
+          <Text style={{ color: digits, fontFamily: 'Oswald', fontSize: tvScaled(72, width, height), lineHeight: tvScaled(84, width, height), fontVariant: ['tabular-nums'] }}>12:34</Text>
         </View>
       </View>
     </View>
