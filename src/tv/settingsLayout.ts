@@ -212,6 +212,8 @@ export function settingsDetailRows(
     includeWatch?: boolean;
     /** Allow / Not now is on screen until the TV answers a pairing request. */
     pendingApproval?: boolean;
+    /** False on Vega, where the phone remote is not available, so Pair a phone leaves the focus order. */
+    phonePairing?: boolean;
   },
 ): SettingsRow[] {
   switch (category) {
@@ -258,13 +260,13 @@ export function settingsDetailRows(
       // Phones pair with every TV. The Apple Watch block follows on Apple TV.
       // Allow sits above New code so Up from the code reaches the prompt.
       const paired = [
-        'phone-pair',
+        ...(input.phonePairing === false ? [] : ['phone-pair']),
         ...(input.phoneIds ?? []).map((id) => phoneUnpairId(id)),
         ...(input.includeWatch ? ['watch-action', 'watch-unpair'] : []),
       ];
       const rows: SettingsRow[] = [];
       if (input.pendingApproval) rows.push({ columns: 2, ids: ['pair-allow', 'pair-deny'] });
-      rows.push({ columns: 1, ids: paired });
+      if (paired.length > 0) rows.push({ columns: 1, ids: paired });
       return rows;
     }
     default: {
@@ -285,13 +287,19 @@ export function visibleSettingsCategories(_includeWatch: boolean) {
 export function settingsCategoryRows(
   templateIds: readonly string[],
   paletteIds: readonly string[],
-  options?: { includeWatch?: boolean; phoneIds?: readonly string[]; pendingApproval?: boolean },
+  options?: {
+    includeWatch?: boolean;
+    phoneIds?: readonly string[];
+    pendingApproval?: boolean;
+    phonePairing?: boolean;
+  },
 ): SettingsRow[][] {
   const includeWatch = options?.includeWatch !== false;
   const phoneIds = options?.phoneIds ?? [];
   const pendingApproval = options?.pendingApproval === true;
+  const phonePairing = options?.phonePairing !== false;
   return visibleSettingsCategories(includeWatch).map((category) =>
-    settingsDetailRows(category.id, { templateIds, paletteIds, phoneIds, includeWatch, pendingApproval }),
+    settingsDetailRows(category.id, { templateIds, paletteIds, phoneIds, includeWatch, pendingApproval, phonePairing }),
   );
 }
 

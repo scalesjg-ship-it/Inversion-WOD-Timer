@@ -68,7 +68,7 @@ describe('Vega adapters', () => {
 
   it('keeps keep-awake and haptics as no-ops', async () => {
     await expect(activateKeepAwakeAsync()).resolves.toBeUndefined();
-    expect(() => deactivateKeepAwake()).not.toThrow();
+    await expect(deactivateKeepAwake()).resolves.toBeUndefined();
     await expect(impactAsync('light')).resolves.toBeUndefined();
   });
 
@@ -82,6 +82,18 @@ describe('Vega adapters', () => {
     expect(source).not.toMatch(/from 'react-native'/);
     await expect(vegaLanServer.loadTcpSocket()).rejects.toBeInstanceOf(vegaLanServer.LanListenerUnavailableError);
     await expect(vegaLanServer.readRouteLanAddress()).rejects.toBeInstanceOf(vegaLanServer.LanListenerUnavailableError);
+  });
+
+  it('returns Promises from keep-awake so the timer can chain .catch() when it stops', async () => {
+    // Regression: a non-Promise deactivateKeepAwake crashed Pause, Finish, Reset, and Back on Vega.
+    const activate = activateKeepAwakeAsync('timer');
+    const deactivate = deactivateKeepAwake('timer');
+    expect(activate).toBeInstanceOf(Promise);
+    expect(deactivate).toBeInstanceOf(Promise);
+    expect(() => activate.catch(() => undefined)).not.toThrow();
+    expect(() => deactivate.catch(() => undefined)).not.toThrow();
+    await expect(activate).resolves.toBeUndefined();
+    await expect(deactivate).resolves.toBeUndefined();
   });
 
   it('keeps upstream expo-modules-core (NativeModulesProxy) out of the Vega bundle', () => {
