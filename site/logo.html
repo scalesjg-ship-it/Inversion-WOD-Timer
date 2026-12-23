@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Send a logo · Anthem Gym Timer</title>
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      main { max-width: 34rem; }
+      label { display: block; margin: 18px 0 6px; color: #93a0b0; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; }
+      input, button { width: 100%; font: inherit; color: #f4f7fb; background: #141820; border: 1px solid rgba(244,247,251,0.16); border-radius: 14px; padding: 14px; }
+      button { background: #ff4d2e; color: #07080a; font-weight: 700; border: 0; margin-top: 20px; }
+      button:disabled { opacity: 0.55; }
+      #note { min-height: 1.4em; color: #ffb020; }
+      #note.ok { color: #06210f; background: #b6f5c8; border-radius: 14px; padding: 16px 18px; font-size: 22px; line-height: 1.35; font-weight: 700; }
+    </style>
+  </head>
+  <body>
+    <nav>
+      <a href="index.html">Anthem Gym Timer</a>
+      <a href="privacy.html">Privacy</a>
+      <a href="support.html">Support</a>
+    </nav>
+    <main>
+      <h1>Send a logo</h1>
+      <p class="lede">Scan the QR code on the TV. Choose a photo from this phone. The TV saves it. The photo is not stored on a server.</p>
+      <form id="logo-form">
+        <label>Photo from your camera roll<input id="logo" type="file" accept="image/jpeg,image/png,image/*" required /></label>
+        <label>Gym name, optional<input id="gym" maxlength="48" autocomplete="off" /></label>
+        <button id="send" type="submit">Send to the TV</button>
+      </form>
+      <p id="note" role="status" aria-live="assertive"></p>
+    </main>
+    <script src="logo.js"></script>
+  </body>
+</html>

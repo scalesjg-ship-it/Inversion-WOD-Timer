@@ -35,6 +35,7 @@ export function usePhoneRemote(enabled: boolean): {
   cancelPairing: () => void;
   send: (name: RemoteCommandName, presetId?: string) => boolean;
   setReps: (reps: number) => boolean;
+  sendBrand: (input: { gymName: string; logo?: Uint8Array | null; mime?: 'jpeg' | 'png' }) => boolean;
   sendBeat: (at: number, bpm: number) => boolean;
   /** Forget one TV, or every TV when no id is given. */
   unpair: (pairingId?: string) => void;
@@ -99,7 +100,11 @@ export function usePhoneRemote(enabled: boolean): {
   );
   const unpair = useCallback((pairingId?: string) => remoteRef.current?.unpair(pairingId), []);
   const setReps = useCallback((reps: number) => remoteRef.current?.setReps(reps) ?? false, []);
+  const sendBrand = useCallback(
+    (input: { gymName: string; logo?: Uint8Array | null; mime?: 'jpeg' | 'png' }) => remoteRef.current?.sendBrand(input) ?? false,
+    [],
+  );
   const sendBeat = useCallback((at: number, bpm: number) => remoteRef.current?.sendBeat(at, bpm) ?? false, []);
 
-  return { snapshot, ready, pair, cancelPairing, send, setReps, sendBeat, unpair };
+  return { snapshot, ready, pair, cancelPairing, send, setReps, sendBrand, sendBeat, unpair };
 }

@@ -129,13 +129,16 @@ export function TvTextField({
   onHost?: (node: ComponentRef<typeof TextInput> | null) => void;
 }) {
   const tv = Platform.isTV === true;
+  const kepler = (Platform.OS as string) === 'kepler';
   const { width, height } = useWindowDimensions();
   const [focused, setFocused] = useState(false);
+  const inputRef = useRef<ComponentRef<typeof TextInput> | null>(null);
   const onHostRef = useRef(onHost);
   useEffect(() => {
     onHostRef.current = onHost;
   }, [onHost]);
   const setHost = useCallback((node: ComponentRef<typeof TextInput> | null) => {
+    inputRef.current = node;
     onHostRef.current?.(node);
   }, []);
   const linked =
@@ -143,7 +146,9 @@ export function TvTextField({
   return (
     <TextInput
       {...rest}
-      {...(linked ? { focusable: true as const } : {})}
+      editable={rest.editable !== false}
+      showSoftInputOnFocus={rest.showSoftInputOnFocus !== false}
+      {...(linked || tv ? { focusable: true as const } : {})}
       {...(tv && focusUp != null ? { nextFocusUp: focusUp } : {})}
       {...(tv && focusDown != null ? { nextFocusDown: focusDown } : {})}
       {...(tv && focusLeft != null ? { nextFocusLeft: focusLeft } : {})}
@@ -151,6 +156,8 @@ export function TvTextField({
       ref={setHost}
       onFocus={(event) => {
         if (tv) setFocused(true);
+        // Vega opens the IME from TextInput.focus(), not from TV focus alone.
+        if (kepler) inputRef.current?.focus();
         onFocus?.(event);
       }}
       onBlur={(event) => {

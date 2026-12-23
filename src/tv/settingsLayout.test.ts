@@ -345,6 +345,21 @@ describe('TV settings layout', () => {
     }
   });
 
+  it('keeps Pair a phone in the Remote focus order when phone pairing is on', () => {
+    const withPair = settingsCategoryRows(templates, palettes, { includeWatch: false, phonePairing: true });
+    const withoutPair = settingsCategoryRows(templates, palettes, { includeWatch: false, phonePairing: false });
+    const remote = TV_SETTINGS_CATEGORIES.findIndex((category) => category.id === 'remote');
+    expect(settingsNeighbor({ zone: 'sidebar', index: remote }, 'right', withPair)).toEqual({
+      zone: 'detail',
+      id: 'phone-pair',
+    });
+    expect(settingsAction({ zone: 'sidebar', index: remote }, 'select', withPair)).toEqual({
+      zone: 'detail',
+      id: 'phone-pair',
+    });
+    expect(settingsNeighbor({ zone: 'sidebar', index: remote }, 'right', withoutPair)).toEqual({ zone: 'self' });
+  });
+
   it('returns to the previous tab, and to WOD when there is no previous tab', () => {
     expect(settingsBackTab(1, 0, 3)).toBe(0);
     expect(settingsBackTab(1, 2, 3)).toBe(2);

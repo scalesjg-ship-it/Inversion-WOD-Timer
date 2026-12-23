@@ -66,6 +66,10 @@ export function mapRemoteCommand(name: RemoteCommandName, clock: RemoteClock): R
     case 'sync':
     case 'setReps':
     case 'adopt':
+    case 'setBrand':
+    case 'logoBegin':
+    case 'logoChunk':
+    case 'logoEnd':
       return 'ignore';
     default: {
       const unexpected: never = name;

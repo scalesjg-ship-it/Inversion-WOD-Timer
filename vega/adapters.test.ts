@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import { VEGA_LOGO_UPLOAD_UNAVAILABLE } from '../src/branding/lan/useLogoReceiver.kepler';
 import { packagedCuePath, stripFileScheme } from '../src/audio/cueAssets';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from './shims/expo-keep-awake';
 import { impactAsync } from './shims/expo-haptics';
@@ -73,8 +72,25 @@ describe('Vega adapters', () => {
   });
 
   it('reports the Wi-Fi logo upload and TCP server as unavailable', () => {
-    expect(VEGA_LOGO_UPLOAD_UNAVAILABLE).toContain('https image link');
+    expect(readFileSync(join(__dirname, '../src/branding/lan/useLogoReceiver.kepler.ts'), 'utf8')).toContain(
+      'https image link',
+    );
     expect(() => tcp.createServer()).toThrow(/not available/);
+  });
+
+  it('asks Vega for the on-screen keyboard and remote-key services', () => {
+    const manifest = readFileSync(join(__dirname, 'manifest.toml'), 'utf8');
+    expect(manifest).toContain('com.amazon.inputmethod.service');
+    expect(manifest).toContain('com.amazon.inputd.service');
+  });
+
+  it('reads pairing keys from the Vega build environment and never hardcodes them', () => {
+    const source = readFileSync(join(__dirname, 'shims/expo-constants.ts'), 'utf8');
+    expect(source).toContain("env('SUPABASE_URL')");
+    expect(source).toContain("env('SUPABASE_ANON_KEY')");
+    expect(source).toContain("env('LOGO_UPLOAD_ORIGIN')");
+    expect(source).not.toMatch(/supabase\.co/);
+    expect(readFileSync(join(__dirname, 'babel.config.js'), 'utf8')).toContain('SUPABASE_URL');
   });
 
   it('never reads react-native NativeModules from the Vega LAN server', async () => {

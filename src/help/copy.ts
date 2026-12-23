@@ -86,17 +86,22 @@ function remoteBlock(platform: HelpPlatform): HelpBlock {
 function logoBlock(platform: HelpPlatform): HelpBlock {
   switch (platform) {
     case 'appletv':
+      return {
+        id: 'help-logo',
+        title: 'Gym logo',
+        body: 'On the Settings tab, open Logo and scan the QR code with your phone camera. The phone and this TV need the same Wi-Fi. The photo is saved on this TV and is not sent to a server.',
+      };
     case 'androidtv':
       return {
         id: 'help-logo',
         title: 'Gym logo',
-        body: 'On the Settings tab, open More and scan the QR code with your phone camera. The phone and this TV need the same Wi-Fi. The photo is saved on this TV and is not sent to a server.',
+        body: 'On the Settings tab, open Logo and scan the QR code with your phone camera. Android TV and Fire OS need the same Wi-Fi. Vega OS uses internet: the phone opens a page, sends the photo, and the TV saves it. The photo is not stored on a server.',
       };
     case 'phone':
       return {
         id: 'help-logo',
         title: 'Gym logo',
-        body: 'On the Brand tab, use Photo library or Files. The logo stays on this phone. To send one to the gym TV, open Brand on the TV and scan its QR code while the phone is on the same Wi-Fi.',
+        body: 'On the Brand tab, use Photo library or Files. The logo stays on this phone. To send one to the gym TV, open Settings, then Logo, and scan its QR code. Apple TV, Android TV, and Fire OS need the same Wi-Fi. Vega OS uses internet instead. A paired phone can also send this phone’s gym name and logo from the Remote tab.',
       };
     default: {
       const unexpected: never = platform;

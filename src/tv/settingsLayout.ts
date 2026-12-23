@@ -212,7 +212,7 @@ export function settingsDetailRows(
     includeWatch?: boolean;
     /** Allow / Not now is on screen until the TV answers a pairing request. */
     pendingApproval?: boolean;
-    /** False on Vega, where the phone remote is not available, so Pair a phone leaves the focus order. */
+    /** False when this TV cannot pair a phone, so Pair a phone leaves the focus order. */
     phonePairing?: boolean;
   },
 ): SettingsRow[] {

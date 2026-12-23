@@ -23,6 +23,20 @@ export function ErrorBoundary(props: { error: Error; retry: () => Promise<void> 
   return <RouteErrorBoundary {...props} />;
 }
 
+function logoFromDataUri(uri: string | null): { bytes: Uint8Array; mime: 'jpeg' | 'png' } | null {
+  if (!uri) return null;
+  const match = /^data:image\/(png|jpeg|jpg);base64,([A-Za-z0-9+/=]+)$/.exec(uri);
+  if (!match) return null;
+  try {
+    const binary = globalThis.atob(match[2] ?? '');
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+    return { bytes, mime: match[1] === 'png' ? 'png' : 'jpeg' };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Phone remote for a TV running Anthem Gym Timer. A coach on the floor can
  * start, pause, nudge the clock, move between rounds, and pick a preset.
@@ -353,6 +367,21 @@ function PhoneRemoteScreen() {
           onPress={() => confirmThen('reset', 'Reset the TV clock?', 'The clock goes back to the start.', 'Reset')}
           disabled={!controls.canReset}
           testID="remote-reset"
+        />
+        <BigButton
+          label="Send gym name and logo to TV"
+          color={accent}
+          variant="ghost"
+          onPress={() => {
+            const logo = logoFromDataUri(branding.logoUri);
+            const sent = remote.sendBrand({
+              gymName: branding.gymName,
+              logo: logo?.bytes ?? null,
+              mime: logo?.mime,
+            });
+            setNotice(sent ? 'Sent this phone’s gym name and logo to the TV.' : 'Connect to the TV first.');
+          }}
+          testID="remote-send-brand"
         />
 
         {refused ?? notice ? (

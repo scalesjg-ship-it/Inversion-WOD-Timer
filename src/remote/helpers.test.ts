@@ -53,6 +53,10 @@ describe('pairing link in the QR code', () => {
 
   it('leaves out what it does not have and ignores junk', () => {
     expect(remotePairUrl({ code: '123456', token: null, lan: null })).toBe('americana://remote?code=123456');
+    expect(remotePairUrl({ code: '123456', token: '0f'.repeat(16), lan: null })).toBe(
+      `americana://remote?code=123456&t=${'0f'.repeat(16)}`,
+    );
+    expect(remotePairUrl({ code: '123456', token: '0f'.repeat(16), lan: null })).not.toContain('lan=');
     expect(remotePairUrl({ code: '12345', token: null, lan: null })).toBeNull();
     expect(parseRemotePairParams({ code: ['123456'], t: 'nope', lan: 'x' })).toEqual({ code: '123456', token: null, lan: null });
     expect(parseRemotePairParams({})).toBeNull();

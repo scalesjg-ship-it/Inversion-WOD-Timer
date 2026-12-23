@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View, type TextStyle, type ViewStyle } from 'react-native';
+import { Image, StyleSheet, Text, useWindowDimensions, View, type TextStyle, type ViewStyle } from 'react-native';
 
 import { TvFocusPressable } from '@/src/components/TvFocus';
 import { chrome } from '@/src/theme/chrome';
@@ -23,7 +23,9 @@ export function TvLogoTransfer({
   const { phase, restart } = useLogoReceiver(branding, update);
   const { width, height } = useWindowDimensions();
   const ready = phase.kind === 'ready';
+  const cloud = ready && phase.url.startsWith('https://');
   const block = fitTvStyle(styles.block, width, height);
+  const preview = fitTvStyle(styles.preview, width, height);
   const row = fitTvStyle(styles.row, width, height);
   const stack = fitTvStyle(styles.stack, width, height);
   const side = fitTvStyle(styles.side, width, height);
@@ -38,6 +40,15 @@ export function TvLogoTransfer({
       <Text style={headline} testID="tv-brand-note">
         Send a logo from your phone
       </Text>
+      {branding.logoUri ? (
+        <Image
+          source={{ uri: branding.logoUri }}
+          style={preview}
+          resizeMode="contain"
+          accessibilityLabel="Current gym logo"
+          testID="tv-logo-preview"
+        />
+      ) : null}
       {ready ? (
         <View style={row}>
           <QrMark key={phase.url} value={phase.url} />
@@ -47,7 +58,7 @@ export function TvLogoTransfer({
                 Logo saved on this TV.
               </Text>
             ) : null}
-            <Text style={help}>{helpText(branding.logoUri)}</Text>
+            <Text style={help}>{helpText(branding.logoUri, cloud)}</Text>
             {children}
           </View>
         </View>
@@ -66,9 +77,10 @@ export function TvLogoTransfer({
   );
 }
 
-function helpText(logoUri: string | null): string {
-  const base =
-    'Scan the code with the phone camera. The phone and this TV need the same Wi-Fi. The photo goes straight to this TV and is not sent to a server.';
+function helpText(logoUri: string | null, cloud: boolean): string {
+  const base = cloud
+    ? 'Scan the code with the phone camera. The phone needs internet. The photo is delivered to this TV and is not stored on a server.'
+    : 'Scan the code with the phone camera. The phone and this TV need the same Wi-Fi. The photo goes straight to this TV and is not sent to a server.';
   return logoUri ? `${base} A new photo replaces the logo saved here.` : base;
 }
 
@@ -197,5 +209,12 @@ const styles = StyleSheet.create({
     color: chrome.text,
     fontFamily: 'OswaldMedium',
     fontSize: 28,
+  },
+  preview: {
+    width: 96,
+    height: 96,
+    borderRadius: 12,
+    backgroundColor: chrome.surface,
+    alignSelf: 'flex-start',
   },
 });

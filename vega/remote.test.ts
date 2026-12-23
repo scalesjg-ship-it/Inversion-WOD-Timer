@@ -5,6 +5,8 @@ import { nextRunningFocus, transportPress, tvTransportButtons } from '../src/tv/
 import { tvTabLink } from '../src/tv/tabFocus';
 import { televisionMode } from './src/televisionMode';
 import { normalizeKeplerEventType } from '../src/tv/keplerKeys';
+import { remotePairUrl } from '../src/remote/pairLink';
+import { settingsCategoryRows, settingsNeighbor, TV_SETTINGS_CATEGORIES } from '../src/tv/settingsLayout';
 
 const tvRunning: RemoteContext = {
   mode: 'countdown',
@@ -44,5 +46,22 @@ describe('Vega remote keys', () => {
     expect(televisionMode('kepler', false)).toBe(true);
     expect(televisionMode('android', true)).toBe(true);
     expect(televisionMode('ios', false)).toBe(false);
+  });
+
+  it('pairs a phone over the relay with a QR that has no LAN address', () => {
+    const url = remotePairUrl({ code: '123456', token: '0f'.repeat(16), lan: null });
+    expect(url).toBe(`americana://remote?code=123456&t=${'0f'.repeat(16)}`);
+    expect(url).not.toContain('lan=');
+  });
+
+  it('puts Pair a phone in the Vega Remote focus order when relay pairing is on', () => {
+    const templates = ['template-0'];
+    const palettes = ['palette-0'];
+    const rows = settingsCategoryRows(templates, palettes, { includeWatch: false, phonePairing: true });
+    const remote = TV_SETTINGS_CATEGORIES.findIndex((category) => category.id === 'remote');
+    expect(settingsNeighbor({ zone: 'sidebar', index: remote }, 'right', rows)).toEqual({
+      zone: 'detail',
+      id: 'phone-pair',
+    });
   });
 });

@@ -174,6 +174,10 @@ export function applyClockCommand(session: ClockSession, name: RemoteCommandName
     case 'setReps':
     case 'sync':
     case 'adopt':
+    case 'setBrand':
+    case 'logoBegin':
+    case 'logoChunk':
+    case 'logoEnd':
       return session;
     default: {
       const unexpected: never = name;
