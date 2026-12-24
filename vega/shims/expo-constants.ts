@@ -15,15 +15,15 @@ type ConstantsShape = {
 
 const base = (Constants ?? {}) as ConstantsShape;
 
-function env(name: 'SUPABASE_URL' | 'SUPABASE_ANON_KEY' | 'LOGO_UPLOAD_ORIGIN'): string {
-  const value = process.env[name];
+function trimEnv(value: string | undefined): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
 /**
  * Help and the beat plan read Expo config. Vega has no Expo config plugin,
  * so this build reports the Fire TV identity the shared screens expect.
- * Pairing keys come from the Vega build environment, never from source.
+ * Pairing keys come from the Vega build environment via Babel inlineVegaEnv,
+ * which replaces direct process.env.<NAME> dot-accesses (not computed lookups).
  */
 const wrapped = {
   ...base,
@@ -33,9 +33,9 @@ const wrapped = {
     extra: {
       ...(base.expoConfig?.extra ?? {}),
       fireTv: true,
-      supabaseUrl: env('SUPABASE_URL'),
-      supabaseAnonKey: env('SUPABASE_ANON_KEY'),
-      logoUploadOrigin: env('LOGO_UPLOAD_ORIGIN').replace(/\/$/, ''),
+      supabaseUrl: trimEnv(process.env.SUPABASE_URL),
+      supabaseAnonKey: trimEnv(process.env.SUPABASE_ANON_KEY),
+      logoUploadOrigin: trimEnv(process.env.LOGO_UPLOAD_ORIGIN).replace(/\/$/, ''),
     },
   },
 };
