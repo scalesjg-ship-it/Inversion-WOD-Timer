@@ -46,3 +46,32 @@ jobs:
 
       - name: CI helper tests
         run: python3 -m unittest discover -s scripts -p ci_workflow_tests.py
+
+  vega:
+    name: Vega typecheck and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            vega/package-lock.json
+
+      - name: Install root dependencies
+        run: npm ci
+
+      - name: Install Vega dependencies
+        run: npm --prefix vega ci
+
+      - name: Vega typecheck
+        run: npm --prefix vega run typecheck
+
+      - name: Vega unit tests
+        run: npm --prefix vega test

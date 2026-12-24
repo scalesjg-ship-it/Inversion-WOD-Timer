@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
-import { findNodeHandle, type Pressable } from 'react-native';
+import { findNodeHandle } from 'react-native';
 
-import type { TvFocusTag } from '@/src/components/TvTabFocus';
+import type { TvFocusTag, TvPressableHost } from '@/src/components/TvTabFocus';
 import { railStep, type SetupRail } from '@/src/tv/setupRail';
 
-type Host = React.ComponentRef<typeof Pressable>;
+type Host = TvPressableHost;
 
 interface TvSetupFocusApi {
   /** Down from the last stepper row. Always Start. */

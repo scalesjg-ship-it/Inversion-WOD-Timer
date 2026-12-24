@@ -96,6 +96,16 @@ describe('Vega adapters', () => {
     await expect(deactivate).resolves.toBeUndefined();
   });
 
+  it('resolves Amazon packages from the Vega project, not the phone package', () => {
+    const tsconfig = readFileSync(join(__dirname, 'tsconfig.json'), 'utf8');
+    expect(tsconfig).toContain('@amazon-devices/react-native-w3cmedia');
+    expect(tsconfig).toContain('@amazon-devices/react-native-kepler');
+    expect(tsconfig).toContain('./node_modules/@amazon-devices/react-native-w3cmedia');
+    expect(tsconfig).toContain('./node_modules/@amazon-devices/react-native-kepler');
+    const rootPackage = readFileSync(join(__dirname, '../package.json'), 'utf8');
+    expect(rootPackage).not.toContain('@amazon-devices/');
+  });
+
   it('keeps upstream expo-modules-core (NativeModulesProxy) out of the Vega bundle', () => {
     const source = readFileSync(join(__dirname, 'shims/expo-modules-core.ts'), 'utf8');
     expect(source).not.toMatch(/from 'react-native'/);

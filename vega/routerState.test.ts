@@ -29,6 +29,19 @@ describe('Vega router state', () => {
     });
   });
 
+  it('returns from setup to the WOD tab, and from the timer to setup', () => {
+    const setup = pushRoute(INITIAL_ROUTER, { pathname: '/setup', params: { mode: 'amrap' } });
+    expect(currentRoute(setup).path).toBe('/setup');
+    expect(currentRoute(backRoute(setup)).path).toBe('/');
+
+    const timer = pushRoute(setup, '/timer');
+    expect(currentRoute(timer).path).toBe('/timer');
+    expect(currentRoute(backRoute(timer))).toEqual({
+      path: '/setup',
+      params: { mode: 'amrap' },
+    });
+  });
+
   it('navigating to a TV tab returns to the tab shell', () => {
     const timer = pushRoute(INITIAL_ROUTER, '/timer');
     const settings = navigateRoute(timer, '/brand');

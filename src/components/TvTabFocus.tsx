@@ -1,10 +1,18 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
-import { findNodeHandle, type Pressable } from 'react-native';
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { findNodeHandle, Pressable } from 'react-native';
 
 /** Native tag `nextFocusUp` accepts. */
 export type TvFocusTag = number;
 
-type PressableHost = React.ComponentRef<typeof Pressable>;
+/**
+ * Mounted Pressable host. The TV fork types this as a Fabric native element.
+ * Kepler's published Pressable ref is the older View class, so shared screens
+ * keep this host type and still guard focus reads at runtime.
+ * `null` is the unmount callback argument.
+ */
+export type TvPressableHost = ComponentRef<typeof Pressable>;
+
+type PressableHost = TvPressableHost;
 
 interface TvTabFocusApi {
   /** Tag of the open tab. Up from the first content row targets it. */
