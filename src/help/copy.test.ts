@@ -11,11 +11,12 @@ describe('help copy', () => {
   it('picks a platform from the runtime', () => {
     expect(helpPlatform({ os: 'ios', tv: true })).toBe('appletv');
     expect(helpPlatform({ os: 'android', tv: true })).toBe('androidtv');
+    expect(helpPlatform({ os: 'kepler', tv: true })).toBe('androidtv');
     expect(helpPlatform({ os: 'ios', tv: false })).toBe('phone');
     expect(helpPlatform({ os: 'android', tv: false })).toBe('phone');
   });
 
-  it('tells Apple TV and iPhone that HD pairs with a code, and not this Fire TV', () => {
+  it('tells every TV and the phone that Apple Watch pairing uses a code off Apple TV 4K', () => {
     const apple = helpSections('appletv').find((section) => section.id === 'help-watch');
     const phone = helpSections('phone').find((section) => section.id === 'help-watch');
     const android = helpSections('androidtv').find((section) => section.id === 'help-watch');
@@ -32,15 +33,18 @@ describe('help copy', () => {
     expect(apple?.body).toContain('Unpair watch');
     expect(apple?.body).not.toContain('cannot pair');
     expect(apple?.body).not.toContain('needs an Apple TV 4K');
-    expect(apple?.body).toContain('other TVs that phone is paired with');
     expect(apple?.body).toContain('start, pause, resume, and reset');
     expect(apple?.body).toContain('taps your wrist');
-    expect(phone?.body).toContain('every TV this phone is paired with');
+    expect(phone?.body).toContain('Fire TV');
+    expect(phone?.body).toContain('Android TV');
+    expect(phone?.body).toContain('Vega OS 2.0');
     expect(phone?.body).toContain('Apple TV 4K');
     expect(phone?.body).toContain('Apple TV HD');
     expect(phone?.body).toContain('internet');
-    expect(android?.body).toContain('Apple TV 4K');
-    expect(android?.body).toContain('Apple TV HD');
+    expect(android?.body).toContain('6-digit code');
+    expect(android?.body).toContain('choose Remote, then Pair Apple Watch');
+    expect(android?.body).toContain('internet');
+    expect(android?.body).not.toContain('not with this TV');
     expect(android?.body).not.toContain('press Watch');
   });
 
@@ -66,10 +70,18 @@ describe('help copy', () => {
     expect(tv?.body).toContain('QR code');
     expect(tv?.body).toContain('same Wi-Fi');
     expect(tv?.body).toContain('not sent to a server');
+    expect(tv?.body).toContain('gym name');
+    expect(tv?.body).toContain('templates');
+    const androidLogo = helpSections('androidtv').find((section) => section.id === 'help-logo');
+    expect(androidLogo?.body).toContain('gym name');
+    expect(androidLogo?.body).toContain('Vega OS');
+    expect(androidLogo?.body).toContain('hosted logo page');
     const phone = helpSections('phone').find((section) => section.id === 'help-logo');
     expect(phone?.body).toContain('Photo library');
     expect(phone?.body).toContain('Files');
     expect(phone?.body).toContain('Brand tab');
+    expect(phone?.body).toContain('gym name');
+    expect(phone?.body).toContain('templates');
   });
 
   it('tells the phone and the TV where to turn on the spoken countdown', () => {
@@ -104,6 +116,8 @@ describe('help copy', () => {
     expect(phone?.body).toContain('Add another TV');
     expect(phone?.body).toContain('catches up');
     expect(phone?.body).toContain('Several phones can still pair with one TV');
+    expect(phone?.body).toContain('gym name and logo');
+    expect(phone?.body).toContain('Vega OS 2.0');
     expect(tv?.body).toContain('up to 6 TVs');
     expect(helpSections('androidtv').find((section) => section.id === 'help-phone-remote')?.body).toBe(tv?.body);
   });

@@ -1,6 +1,6 @@
 import { requireOptionalNativeModule } from 'expo';
 
-export { watchLinkEnabled } from './gate';
+export { watchDirectLinkEnabled, watchLinkEnabled, watchPairingPath } from './gate';
 
 export interface WatchLinkNative {
   start: () => void;

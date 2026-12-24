@@ -54,6 +54,12 @@ describe('withAppleWatch', () => {
     expect(relay).toContain('That code was not accepted. It may be wrong or expired.');
     expect(relay).not.toContain('Check the code and the internet');
     expect(relay).toContain('didOpenWithProtocol');
+    expect(relay).toContain('Waiting for TV');
+    expect(relay).toContain('report("TV", connected: true)');
+    expect(relay).not.toContain('Waiting for Apple TV');
+    const session = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../targets/watch/WatchSession.swift'), 'utf8');
+    expect(session).toContain('Waiting for TV');
+    expect(session).toContain('directReady ? "Apple TV" : "TV"');
     expect(plugin.WATCH_SOURCES).toContain('PairingPad.swift');
     expect(typeof project.parseSync).toBe('function');
   });

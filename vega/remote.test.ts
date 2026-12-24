@@ -7,6 +7,7 @@ import { televisionMode } from './src/televisionMode';
 import { normalizeKeplerEventType } from '../src/tv/keplerKeys';
 import { remotePairUrl } from '../src/remote/pairLink';
 import { settingsCategoryRows, settingsNeighbor, TV_SETTINGS_CATEGORIES } from '../src/tv/settingsLayout';
+import { watchDirectLinkEnabled, watchLinkEnabled, watchPairingPath } from '../src/watch/gate';
 
 const tvRunning: RemoteContext = {
   mode: 'countdown',
@@ -62,6 +63,21 @@ describe('Vega remote keys', () => {
     expect(settingsNeighbor({ zone: 'sidebar', index: remote }, 'right', rows)).toEqual({
       zone: 'detail',
       id: 'phone-pair',
+    });
+  });
+
+  it('pairs an Apple Watch on Vega with the 6-digit relay code, not a native picker', () => {
+    expect(watchLinkEnabled({ os: 'kepler', tv: true })).toBe(true);
+    expect(watchDirectLinkEnabled({ os: 'kepler', tv: true })).toBe(false);
+    expect(watchPairingPath(false)).toBe('relay-code');
+    const templates = ['template-0'];
+    const palettes = ['palette-0'];
+    const rows = settingsCategoryRows(templates, palettes, { includeWatch: true, phonePairing: true });
+    const remote = TV_SETTINGS_CATEGORIES.findIndex((category) => category.id === 'remote');
+    expect(rows[remote]?.[0]?.ids).toEqual(['phone-pair', 'watch-action', 'watch-unpair']);
+    expect(settingsNeighbor({ zone: 'detail', index: remote, id: 'phone-pair' }, 'down', rows)).toEqual({
+      zone: 'detail',
+      id: 'watch-action',
     });
   });
 });

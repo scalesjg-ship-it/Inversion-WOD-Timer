@@ -1,7 +1,7 @@
 /**
- * What the Apple TV timer shows while it tries to reach a watch.
+ * What a TV timer shows while it tries to reach a watch.
  * DeviceDiscoveryUI is the preferred path on Apple TV 4K (tvOS 16+).
- * Apple TV HD, where that picker is unavailable, pairs with a 6-digit code
+ * Apple TV HD, Fire TV, Android TV, and Vega OS pair with a 6-digit code
  * over the internet relay. The same code is the fallback on Apple TV 4K.
  */
 

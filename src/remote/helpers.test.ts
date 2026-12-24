@@ -104,7 +104,7 @@ describe('TV device status', () => {
     expect(deviceConnection(watch)).toBe('Not connected');
   });
 
-  it('puts each paired phone on its own Remote row, with the watch rows after on Apple TV', () => {
+  it('puts each paired phone on its own Remote row, with the watch rows after on every TV', () => {
     const rows = (includeWatch: boolean) =>
       settingsCategoryRows([], [], { includeWatch, phoneIds: ['p1', 'p2'] }).at(-1)?.[0]?.ids;
     expect(rows(false)).toEqual(['phone-pair', phoneUnpairId('p1'), phoneUnpairId('p2')]);
