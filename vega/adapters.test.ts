@@ -86,9 +86,9 @@ describe('Vega adapters', () => {
 
   it('reads pairing keys from the Vega build environment and never hardcodes them', () => {
     const source = readFileSync(join(__dirname, 'shims/expo-constants.ts'), 'utf8');
-    expect(source).toContain("env('SUPABASE_URL')");
-    expect(source).toContain("env('SUPABASE_ANON_KEY')");
-    expect(source).toContain("env('LOGO_UPLOAD_ORIGIN')");
+    expect(source).toContain('process.env.SUPABASE_URL');
+    expect(source).toContain('process.env.SUPABASE_ANON_KEY');
+    expect(source).toContain('process.env.LOGO_UPLOAD_ORIGIN');
     expect(source).not.toMatch(/supabase\.co/);
     expect(readFileSync(join(__dirname, 'babel.config.js'), 'utf8')).toContain('SUPABASE_URL');
   });
