@@ -76,7 +76,7 @@ export function TvLogoUrl({
           onSubmitEditing={() => void load()}
           placeholder="https://"
           placeholderTextColor={chrome.muted}
-          style={input}
+          style={[input, { flex: 1, minHeight: Math.max(Number(input.minHeight) || 0, 40) }]}
           focusUp={field?.up ?? null}
           focusDown={field?.down ?? null}
           focusLeft={field?.left ?? null}
@@ -97,7 +97,7 @@ export function TvLogoUrl({
           onHost={save?.onHost}
           onFocus={save?.onFocus}
           onPress={() => void load()}
-          style={({ pressed }) => [button, { opacity: busy ? 0.5 : pressed ? 0.8 : 1 }]}
+          style={({ pressed }) => [button, { minHeight: Math.max(Number(button.minHeight) || 0, 40), opacity: busy ? 0.5 : pressed ? 0.8 : 1 }]}
         >
           <Text style={buttonLabel}>{busy ? 'Saving…' : 'Save'}</Text>
         </TvFocusPressable>

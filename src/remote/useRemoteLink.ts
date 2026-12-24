@@ -17,6 +17,8 @@ import {
 } from '@/src/watch/linkStatus';
 import { eventJson, watchNative } from '@/src/watch/native';
 
+import { decodeBase64, imageKindForCloud } from '@/src/branding/cloud/protocol';
+
 import { adoptElapsed, commandInstant } from './clock';
 import { mapRemoteCommand, type RemoteClockAction } from './commands';
 import { relaySnapshotFor } from './deviceStatus';
@@ -74,6 +76,8 @@ interface UseRemoteLinkInput {
   loadPresets: () => Promise<SavedPreset[]>;
   /** Gym name for the phone's TV row. Omitted on a phone build. */
   tvName?: () => string;
+  /** Apply a gym name or logo a paired phone sent. */
+  onBrand?: (patch: { gymName?: string; logoBytes?: Uint8Array; mime?: 'jpeg' | 'png' }) => Promise<void>;
 }
 
 const WATCH_COMMANDS = new Set<string>(WATCH_COMMAND_NAMES);
@@ -86,7 +90,14 @@ export function useRemoteLink(input: UseRemoteLinkInput) {
   const liveRef = useRef<RemoteTimerBinding | null>(null);
   const idleRef = useRef({ snapshot: input.idleSnapshot, config: input.idleConfig });
   const onPresetRef = useRef(input.onPreset);
+  const onBrandRef = useRef(input.onBrand);
   const loadPresetsRef = useRef(input.loadPresets);
+  const logoAssembly = useRef<{
+    transfer: string;
+    bytes: number;
+    mime: 'jpeg' | 'png';
+    parts: (string | null)[];
+  } | null>(null);
   const previousRef = useRef<TimerSnapshot | null>(null);
   const seqRef = useRef(0);
   const lastKeyRef = useRef('');
@@ -105,9 +116,10 @@ export function useRemoteLink(input: UseRemoteLinkInput) {
 
   useEffect(() => {
     onPresetRef.current = input.onPreset;
+    onBrandRef.current = input.onBrand;
     loadPresetsRef.current = input.loadPresets;
     tvNameRef.current = input.tvName;
-  }, [input.onPreset, input.loadPresets, input.tvName]);
+  }, [input.onBrand, input.onPreset, input.loadPresets, input.tvName]);
 
   const nextSeq = useCallback(() => {
     seqRef.current += 1;
@@ -229,6 +241,67 @@ export function useRemoteLink(input: UseRemoteLinkInput) {
         const presetId = message.presetId ?? '';
         void onPresetRef.current(presetId).then(
           (ok) => reply(ok, ok ? 'preset' : 'ignore'),
+          () => reply(false, 'ignore'),
+        );
+        return;
+      }
+      if (message.name === 'setBrand') {
+        const gymName = message.gymName ?? '';
+        const apply = onBrandRef.current;
+        if (!apply || !gymName) {
+          reply(false, 'ignore');
+          return;
+        }
+        void apply({ gymName }).then(
+          () => reply(true, 'setBrand'),
+          () => reply(false, 'ignore'),
+        );
+        return;
+      }
+      if (message.name === 'logoBegin') {
+        if (!message.transfer || message.chunks == null || message.bytes == null || !message.mime) {
+          reply(false, 'ignore');
+          return;
+        }
+        logoAssembly.current = {
+          transfer: message.transfer,
+          bytes: message.bytes,
+          mime: message.mime,
+          parts: Array.from({ length: message.chunks }, () => null),
+        };
+        reply(true, 'logoBegin');
+        return;
+      }
+      if (message.name === 'logoChunk') {
+        const assembly = logoAssembly.current;
+        if (!assembly || assembly.transfer !== message.transfer || message.index == null || !message.data) {
+          reply(false, 'ignore');
+          return;
+        }
+        if (message.index < 0 || message.index >= assembly.parts.length) {
+          reply(false, 'ignore');
+          return;
+        }
+        assembly.parts[message.index] = message.data;
+        reply(true, 'logoChunk');
+        return;
+      }
+      if (message.name === 'logoEnd') {
+        const assembly = logoAssembly.current;
+        logoAssembly.current = null;
+        const apply = onBrandRef.current;
+        if (!assembly || assembly.transfer !== message.transfer || !apply || assembly.parts.some((part) => part == null)) {
+          reply(false, 'ignore');
+          return;
+        }
+        const decoded = decodeBase64(assembly.parts.join(''));
+        const kind = decoded ? imageKindForCloud(decoded) : null;
+        if (!decoded || decoded.byteLength !== assembly.bytes || kind !== assembly.mime) {
+          reply(false, 'ignore');
+          return;
+        }
+        void apply({ logoBytes: decoded, mime: kind }).then(
+          () => reply(true, 'logoEnd'),
           () => reply(false, 'ignore'),
         );
         return;

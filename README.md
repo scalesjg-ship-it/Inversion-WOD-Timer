@@ -1,6 +1,6 @@
 # Anthem Gym Timer
 
-Anthem Gym Timer is a gym timer for any gym that wants the clock with its own name, colors, and logo. One Expo codebase ships to iPhone, iPad, Apple TV, Google Play (phones and Android TV from one app bundle), a sideloadable Android APK, and Amazon Fire TV.
+Anthem Gym Timer is a gym timer for any gym that wants the clock with its own name, colors, and logo. One Expo codebase ships to iPhone, iPad, Apple TV, Google Play (phones and Android TV from one app bundle), a sideloadable Android APK, Amazon Fire TV on Fire OS, and Vega OS 2.0.
 
 The default gym name is Your Gym. A gym can replace the name, work/rest colors, and logo on the device. Nothing is uploaded. A name already saved on a device stays until someone edits it or resets branding.
 
@@ -63,7 +63,8 @@ The Brand tab stores, on this device only:
 - Gym name
 - Colors for work, rest, lead-in, warning, the clock digits, the background, and the accent. Each one has swatches, a hue strip, and a hex field, and the open color row shows a ring and a dot on the swatch that is in use. Preset templates are Default, Dark, High-contrast, Neon, and Fight (red/blue), plus a few more one-tap looks. If a digit color cannot be read on the background, Anthem Gym Timer swaps in black or white.
 - A logo from the photo library or from Files on a phone. Any image is accepted. It is resized and kept locally. The default placement is a large faded watermark, about 88% of the shorter screen edge, centered. Full bleed (optional blur) and a corner mark are the other placements.
-- On Apple TV and Fire TV, the Logo section of Brand shows a QR code. Scan it with a phone on the same Wi-Fi, pick a logo, and optionally set the gym name, colors, and placement. The TV saves that logo with the same resize step as a photo picked on the device. The page is served by the TV. The image is not sent to a server on the internet. The listener stops when you leave Brand, or after 10 minutes. If the TV cannot open that link, paste an https image address in the same Logo section.
+- On Apple TV, Android TV, and Fire OS, Settings → Logo shows a QR code. Scan it with a phone on the same Wi-Fi, pick a logo, and optionally set the gym name, colors, and placement. The TV saves that logo with the same resize step as a photo picked on the device. The page is served by the TV. The image is not sent to a server on the internet. The listener stops when you leave Settings, or after 10 minutes. If the TV cannot open that link, paste an https image address in the same Logo section.
+- On Vega OS 2.0, Settings → Logo shows a QR code that opens the hosted `site/logo.html` page. The phone needs internet, not the TV's Wi-Fi address. The photo travels over the Supabase Realtime relay and is not stored. Set `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `LOGO_UPLOAD_ORIGIN` (the https origin of the deployed `site/` folder) in the Vega build. A paired phone can also send its gym name and logo from the Remote tab.
 - Reset to default, which restores the name Your Gym and the default colors and clears the logo.
 
 Every mode has a lead-in length, including zero.
@@ -125,17 +126,18 @@ Set these in the build environment for both the iOS build (the watch ships insid
 
 - `SUPABASE_URL` — `https://<project-ref>.supabase.co`
 - `SUPABASE_ANON_KEY` — the project anon key
+- `LOGO_UPLOAD_ORIGIN` — Vega OS 2.0 only. The https origin of the deployed `site/` folder, for example `https://timer.example`. The Logo QR opens `{LOGO_UPLOAD_ORIGIN}/logo.html`.
 
-`app.config.js` copies them to `extra.supabaseUrl` and `extra.supabaseAnonKey`. `plugins/withAppleWatch.js` copies them into the app Info.plist and the watch target’s build settings. Empty strings are the placeholders until you set the variables. See the pull request notes for the Supabase project toggles. Realtime must allow public channels, and broadcast replay stays off.
+`app.config.js` copies the Supabase values to `extra.supabaseUrl` and `extra.supabaseAnonKey`, and `LOGO_UPLOAD_ORIGIN` to `extra.logoUploadOrigin`. The Vega build reads the same three variables from its environment through `vega/shims/expo-constants.ts`. `plugins/withAppleWatch.js` copies the Supabase values into the app Info.plist and the watch target’s build settings. Empty strings are the placeholders until you set the variables. See the pull request notes for the Supabase project toggles. Realtime must allow public channels, and broadcast replay stays off. Deploy `site/` (including `logo.html` and `logo.js`) before a Vega logo QR can open.
 
 ### Phone remote
 
-A phone running the app can drive any TV build (Apple TV, Android TV, Fire TV). On the TV, Settings → Remote → Pair a phone shows a QR code and a 6-digit code. On the phone, the Remote tab has the clock mirror (time, phase color, round), Start/Pause/Resume, ±10 s, previous/next round, Reset, and the TV's presets. Several phones can pair with one TV (up to eight controllers, watches included; the oldest phone drops first). Unpair works from either side: the side that unpairs sends a signed `bye`, and the other side forgets the pairing.
+A phone running the app can drive any TV build (Apple TV, Android TV, Fire OS, and Vega OS 2.0). On the TV, Settings → Remote → Pair a phone shows a QR code and a 6-digit code. Vega has no local TCP port, so its QR leaves out `lan=` and the phone uses the Supabase Realtime relay. On the phone, the Remote tab has the clock mirror (time, phase color, round), Start/Pause/Resume, ±10 s, previous/next round, Reset, and the TV's presets. Several phones can pair with one TV (up to eight controllers, watches included; the oldest phone drops first). Unpair works from either side: the side that unpairs sends a signed `bye`, and the other side forgets the pairing.
 
 The watch and the phone share one protocol (`src/remote/protocol.ts`, newline-delimited JSON, version 1) and one pairing stack (`src/remote/relay/`). The watch only knows `state`, `event`, `ack`, and its four commands, and ignores the rest. Phones add `seekBack`, `seekForward`, `previousRound`, `nextRound`, `preset`, and `sync` commands, optional state fields (`color`, `label`, `active`, `canSeek`, `canStep`, `lan`), a `presets` list, and `bye`. `src/watch/*` re-exports the shared modules under the old names.
 
 - **Pairing.** The QR code is `americana://remote?code=<6 digits>&t=<one-time token>&lan=<ip:port>`, opened by the phone's camera app, so the app does not ask for camera access. With the token, the phone proves it in its hello (`HMAC(token, "hello." + nonce)`), and the TV wraps the secret with `HMAC(token, "wrap." + pairingId + "." + nonce)` instead of sending it in the clear. A typed code, and every Apple Watch, gets the plain offer the watch already understood.
-- **Transport.** The TV listens on TCP port 47820 (or a free port if that one is taken) with the same line framing. Each frame is the relay envelope plus `pid`, signed with that phone's secret. The handshake on that port needs the QR proof. The phone tries the LAN first, keeps the Realtime session open as a fallback, and moves back to the LAN when a state line reports a new `lan` address. Without `SUPABASE_URL`/`SUPABASE_ANON_KEY` in the build, only the LAN path works.
+- **Transport.** Apple TV, Android TV, and Fire OS listen on TCP port 47820 (or a free port if that one is taken) with the same line framing. Each frame is the relay envelope plus `pid`, signed with that phone's secret. The handshake on that port needs the QR proof. The phone tries the LAN first, keeps the Realtime session open as a fallback, and moves back to the LAN when a state line reports a new `lan` address. Vega OS 2.0 never opens that TCP port. Its pairing QR has no `lan` address, so the phone uses Realtime only. Without `SUPABASE_URL`/`SUPABASE_ANON_KEY` in the build, LAN TVs keep the local path and Vega shows that phone remote is unavailable.
 - **Storage.** The TV keeps every controller under `americana.remote.pairings.v1`. The first launch after this update moves the single watch record from `americana.watch.relay.v1` into that list, so a paired watch stays paired. The phone keeps its TV under `americana.remote.phone.v1`.
 
 ### Local logo transfer
@@ -238,9 +240,9 @@ Play Console is set to use the same release track and artifacts as the mobile ap
 
 ## Not in this version
 
-- No accounts, cloud sync, or shared gym profiles. Branding is per device, including each TV. A phone can hand a logo to a TV on the same Wi-Fi. That transfer stays on the local network. Apple Watch code pairing sends timer commands through Supabase Realtime only long enough to deliver them. They are not stored.
+- No accounts, cloud sync, or shared gym profiles. Branding is per device, including each TV. A phone can hand a logo to Apple TV, Android TV, or Fire OS on the same Wi-Fi. That transfer stays on the local network. Vega OS 2.0 receives a logo over the Realtime relay after the phone scans the TV QR code. Apple Watch and phone-remote messages go through Supabase Realtime only long enough to deliver them. They are not stored.
 - No store submission is performed from this repo.
-- On a phone, the logo comes from the photo library or Files. On a TV, it comes from the QR page.
+- On a phone, the logo comes from the photo library or Files. On a TV, it comes from the QR page. A paired phone can also send its gym name and logo from the Remote tab.
 - Locked-screen sound on phones depends on notification permission. TVs keep the screen on.
 - Expo Go can try the phone clock. It cannot run the TV build.
 - Store art is generated. Look at the mark before you upload it.

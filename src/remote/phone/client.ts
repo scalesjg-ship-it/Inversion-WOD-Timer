@@ -39,6 +39,7 @@ import {
   type RemotePresetItem,
   type RemoteState,
 } from '../protocol';
+import { encodeBase64, splitBase64 } from '../../branding/cloud/protocol';
 import { hexEncode } from '../relay/crypto';
 import {
   comparisonCode,
@@ -257,6 +258,44 @@ export class PhoneRemote {
       if (name === 'preset' && presetId) link.presetAt = presetId;
       if (CLOCK_AT.has(name) && link.offsetMs == null) link.needsClock = true;
     }
+    return any;
+  }
+
+  /** Push this phone's gym name, and optionally a prepared logo, to every connected TV. */
+  sendBrand(input: { gymName: string; logo?: Uint8Array | null; mime?: 'jpeg' | 'png' }): boolean {
+    if (this.stopped || this.links.size === 0) return false;
+    const gymName = input.gymName.trim().slice(0, 48);
+    if (!gymName) return false;
+    let any = false;
+    const nameLine = encodeMessage({ v: 1, type: 'command', id: this.mint(), name: 'setBrand', gymName });
+    for (const link of this.links.values()) {
+      if (link.sendLine(nameLine)) any = true;
+    }
+    const logo = input.logo;
+    const mime = input.mime;
+    if (!logo || !mime || logo.byteLength < 24) return any;
+    const transfer = hexEncode(this.deps.randomBytes(8)).slice(0, 16);
+    const data = encodeBase64(logo);
+    const chunks = splitBase64(data);
+    const begin = encodeMessage({
+      v: 1,
+      type: 'command',
+      id: this.mint(),
+      name: 'logoBegin',
+      transfer,
+      chunks: chunks.length,
+      bytes: logo.byteLength,
+      mime,
+    });
+    for (const link of this.links.values()) {
+      if (link.sendLine(begin)) any = true;
+    }
+    chunks.forEach((chunk, index) => {
+      const line = encodeMessage({ v: 1, type: 'command', id: this.mint(), name: 'logoChunk', transfer, index, data: chunk });
+      for (const link of this.links.values()) link.sendLine(line);
+    });
+    const end = encodeMessage({ v: 1, type: 'command', id: this.mint(), name: 'logoEnd', transfer });
+    for (const link of this.links.values()) link.sendLine(end);
     return any;
   }
 

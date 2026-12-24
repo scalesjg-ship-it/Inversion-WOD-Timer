@@ -111,6 +111,17 @@ describe('shared remote protocol', () => {
       roundTrip({ v: 1, type: 'command', id: `c-${name}`, name });
     }
     roundTrip({ v: 1, type: 'command', id: 'c-p', name: 'preset', presetId: 'saved:preset-lx2-ab12cd' });
+    roundTrip({ v: 1, type: 'command', id: 'c-b', name: 'setBrand', gymName: 'North Gym' });
+    roundTrip({
+      v: 1,
+      type: 'command',
+      id: 'c-l',
+      name: 'logoBegin',
+      transfer: 'abcd1234',
+      chunks: 2,
+      bytes: 48,
+      mime: 'png',
+    });
     roundTrip({ v: 1, type: 'ack', id: 'c-p', ok: true, action: 'preset' });
     roundTrip({ v: 1, type: 'presets', seq: 3, items: [{ id: 'builtin:tabata', name: 'Tabata', detail: '20s on' }] });
     roundTrip({ v: 1, type: 'bye' });

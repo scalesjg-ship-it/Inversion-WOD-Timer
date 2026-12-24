@@ -2,7 +2,10 @@ import { router, usePathname } from 'expo-router';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Platform } from 'react-native';
 
+import { File, Paths } from 'expo-file-system';
+
 import { useBranding } from '@/src/branding/BrandingProvider';
+import { prepareLogo } from '@/src/branding/logo';
 import { unlockAudio } from '@/src/audio/sounds';
 import { useTimerSession } from '@/src/session/TimerSession';
 import { defaultConfig } from '@/src/timer/presets';
@@ -46,7 +49,7 @@ const RemoteLinkContext = createContext<RemoteLinkValue | null>(null);
 export function RemoteLinkProvider({ children }: { children: ReactNode }) {
   const tv = Platform.isTV === true;
   const appleWatch = watchLinkEnabled({ os: Platform.OS, tv });
-  const { branding } = useBranding();
+  const { branding, update } = useBranding();
   const tvNameRef = useRef(branding.gymName);
   useEffect(() => {
     tvNameRef.current = branding.gymName;
@@ -80,6 +83,20 @@ export function RemoteLinkProvider({ children }: { children: ReactNode }) {
     onPreset,
     loadPresets,
     tvName: () => tvNameRef.current,
+    onBrand: async (patch) => {
+      if (patch.gymName) await update({ gymName: patch.gymName });
+      if (patch.logoBytes && patch.mime) {
+        const file = new File(Paths.cache, `americana-remote-logo.${patch.mime === 'png' ? 'png' : 'jpg'}`);
+        file.create({ overwrite: true });
+        await file.write(patch.logoBytes);
+        try {
+          const logoUri = await prepareLogo(file.uri);
+          await update({ logoUri });
+        } finally {
+          if (file.exists) file.delete();
+        }
+      }
+    },
   });
   const latest = useRef(link);
   useEffect(() => {

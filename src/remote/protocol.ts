@@ -104,6 +104,10 @@ export const REMOTE_COMMANDS = [
   'undoRound',
   'setReps',
   'adopt',
+  'setBrand',
+  'logoBegin',
+  'logoChunk',
+  'logoEnd',
 ] as const;
 export type RemoteCommandName = (typeof REMOTE_COMMANDS)[number];
 
@@ -206,6 +210,20 @@ export interface RemoteCommand {
   running?: boolean;
   /** Only with `adopt`. */
   paused?: boolean;
+  /** Only with `setBrand`. */
+  gymName?: string;
+  /** Only with `logoBegin`, `logoChunk`, and `logoEnd`. */
+  transfer?: string;
+  /** Only with `logoBegin`. */
+  chunks?: number;
+  /** Only with `logoBegin`. */
+  bytes?: number;
+  /** Only with `logoBegin`. */
+  mime?: 'jpeg' | 'png';
+  /** Only with `logoChunk`. */
+  index?: number;
+  /** Only with `logoChunk`. Base64 slice. */
+  data?: string;
 }
 
 export type RemoteAckAction = RemoteCommandName | 'ignore';
@@ -519,6 +537,39 @@ function decodeCommand(value: Record<string, unknown>): RemoteCommand | null {
       paused: value.paused,
       at: value.at,
     };
+  }
+  if (value.name === 'setBrand') {
+    if (typeof value.gymName !== 'string') return null;
+    const gymName = value.gymName.trim().slice(0, 48);
+    if (!gymName) return null;
+    return { v: version, type: 'command', id: value.id, name: 'setBrand', gymName };
+  }
+  if (value.name === 'logoBegin') {
+    if (typeof value.transfer !== 'string' || !/^[A-Za-z0-9]{8,32}$/.test(value.transfer)) return null;
+    if (typeof value.chunks !== 'number' || !Number.isInteger(value.chunks) || value.chunks < 1 || value.chunks > 600) return null;
+    if (typeof value.bytes !== 'number' || !Number.isInteger(value.bytes) || value.bytes < 24 || value.bytes > 900_000) return null;
+    if (value.mime !== 'jpeg' && value.mime !== 'png') return null;
+    return {
+      v: version,
+      type: 'command',
+      id: value.id,
+      name: 'logoBegin',
+      transfer: value.transfer,
+      chunks: value.chunks,
+      bytes: value.bytes,
+      mime: value.mime,
+    };
+  }
+  if (value.name === 'logoChunk') {
+    if (typeof value.transfer !== 'string' || !/^[A-Za-z0-9]{8,32}$/.test(value.transfer)) return null;
+    if (typeof value.index !== 'number' || !Number.isInteger(value.index) || value.index < 0 || value.index > 599) return null;
+    if (typeof value.data !== 'string' || value.data.length < 1 || value.data.length > 1808) return null;
+    if (!/^[A-Za-z0-9+/=]+$/.test(value.data)) return null;
+    return { v: version, type: 'command', id: value.id, name: 'logoChunk', transfer: value.transfer, index: value.index, data: value.data };
+  }
+  if (value.name === 'logoEnd') {
+    if (typeof value.transfer !== 'string' || !/^[A-Za-z0-9]{8,32}$/.test(value.transfer)) return null;
+    return { v: version, type: 'command', id: value.id, name: 'logoEnd', transfer: value.transfer };
   }
   return attachAt({ v: version, type: 'command', id: value.id, name: value.name }, value);
 }

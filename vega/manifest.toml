@@ -15,6 +15,12 @@ target = "2.0"
 [wants]
 [[wants.module]]
 id = "/com.amazon.kepler.net.net_manager@INetManager"
+# Remote keys. Without this, useTVEventHandler registers and no events fire.
+[[wants.service]]
+id = "com.amazon.inputd.service"
+# On-screen keyboard. Without this, TextInput can take focus and no keyboard opens.
+[[wants.service]]
+id = "com.amazon.inputmethod.service"
 
 [components]
 [[components.interactive]]

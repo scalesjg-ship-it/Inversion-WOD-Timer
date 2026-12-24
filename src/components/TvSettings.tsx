@@ -4,6 +4,7 @@ import {
   BackHandler,
   findNodeHandle,
   Platform,
+  Image,
   ScrollView,
   StyleSheet,
   Text,
@@ -176,6 +177,7 @@ export function TvSettings({
   includeWatch = false,
   watch = null,
   remote = null,
+  phonePairing = true,
 }: {
   branding: Branding;
   accent: string;
@@ -186,6 +188,7 @@ export function TvSettings({
   includeWatch?: boolean;
   watch?: TvWatchPane | null;
   remote?: TvRemotePane | null;
+  phonePairing?: boolean;
 }) {
   const { width, height } = useWindowDimensions();
   const metrics = tvSettingsMetrics(width, height);
@@ -223,8 +226,6 @@ export function TvSettings({
   const categories = useMemo(() => visibleSettingsCategories(includeWatch), [includeWatch]);
   const phoneKey = (remote?.phones ?? []).map((phone) => phone.pairingId).join(',');
   const pendingApproval = Boolean(remote?.pendingLabel);
-  // Vega has no phone remote, so the page only explains that and offers no pairing button.
-  const phonePairing = (Platform.OS as string) !== 'kepler';
   const categoryRows = useMemo(
     () => settingsRows(includeWatch, phoneKey ? phoneKey.split(',') : [], pendingApproval, phonePairing),
     [includeWatch, phoneKey, pendingApproval, phonePairing],
@@ -648,6 +649,7 @@ export function TvSettings({
               onVoiceCountdown={onVoiceCountdown}
               watch={includeWatch ? watch : null}
               remote={remote}
+              phonePairing={phonePairing}
               metricsHeader={metrics.header}
               metricsBody={metrics.body}
               contentWidth={contentWidth}
@@ -693,6 +695,7 @@ function DetailBody({
   onVoiceCountdown,
   watch,
   remote,
+  phonePairing,
   metricsHeader,
   metricsBody,
   contentWidth,
@@ -722,6 +725,7 @@ function DetailBody({
   onVoiceCountdown: (value: boolean) => void;
   watch: TvWatchPane | null;
   remote: TvRemotePane | null;
+  phonePairing: boolean;
   metricsHeader: number;
   metricsBody: number;
   contentWidth: number;
@@ -793,6 +797,20 @@ function DetailBody({
       return (
         <View style={{ gap }} onLayout={(e) => rememberDetailRoot(e.nativeEvent.layout.y)}>
           {heading('Gym name')}
+          {branding.logoUri ? (
+            <Image
+              source={{ uri: branding.logoUri }}
+              style={{
+                width: tvScaled(96, width, height),
+                height: tvScaled(96, width, height),
+                borderRadius: tvScaled(12, width, height),
+                backgroundColor: chrome.surface,
+              }}
+              resizeMode="contain"
+              accessibilityLabel="Current gym logo"
+              testID="brand-logo-preview"
+            />
+          ) : null}
           <View
             onLayout={(event) => {
               const next = event.nativeEvent.layout;
@@ -810,7 +828,21 @@ function DetailBody({
               onFocus={() => onDetail('brand-name')}
               {...optionLinks('brand-name')}
               onEndEditing={commitBrandName}
-              style={[styles.name, { minHeight: tvScaled(64, width, height), fontSize: metricsBody, borderRadius: tvScaled(14, width, height), paddingHorizontal: tvScaled(16, width, height) }]}
+              placeholder="Gym name"
+              placeholderTextColor={chrome.muted}
+              autoCorrect={false}
+              style={[
+                styles.name,
+                {
+                  width: '100%',
+                  minHeight: Math.max(tvScaled(64, width, height), metricsBody + tvScaled(28, width, height)),
+                  fontSize: metricsBody,
+                  lineHeight: metricsBody + 6,
+                  borderRadius: tvScaled(14, width, height),
+                  paddingHorizontal: tvScaled(16, width, height),
+                  paddingVertical: tvScaled(10, width, height),
+                },
+              ]}
               maxLength={48}
             />
           </View>
@@ -910,7 +942,6 @@ function DetailBody({
       const code = watch?.code ?? null;
       const actionLabel = code ? formatPairingCode(code) : 'Pair Apple Watch';
       const phoneCode = remote?.code ?? null;
-      const phonePairing = (Platform.OS as string) !== 'kepler';
       const rowStyle = {
         minHeight: Math.max(tvScaled(56, width, height), metricsBody + tvScaled(28, width, height)),
         borderRadius: tvScaled(14, width, height),

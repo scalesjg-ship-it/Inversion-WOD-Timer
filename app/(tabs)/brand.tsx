@@ -139,6 +139,7 @@ export default function BrandScreen() {
               }
             : null
         }
+        phonePairing={(Platform.OS as string) !== 'kepler' || watchLink.relayConfigured}
         remote={{
           code: watchLink.phoneCode,
           pairUrl: watchLink.phoneCode
@@ -146,9 +147,9 @@ export default function BrandScreen() {
             : null,
           message:
             watchLink.protocolNotice ??
-            (Platform.OS as string) === 'kepler'
-              ? 'Phone remote is not available on this Vega TV. Use the Fire TV remote.'
-              : phonePaneMessage(watchLink.phoneCode !== null, watchLink.relayConfigured, watchLink.lanEndpoint),
+            ((Platform.OS as string) === 'kepler' && !watchLink.relayConfigured
+              ? 'Phone remote needs SUPABASE_URL and SUPABASE_ANON_KEY in this Vega build. Both the TV and the phone need internet.'
+              : phonePaneMessage(watchLink.phoneCode !== null, watchLink.relayConfigured, watchLink.lanEndpoint)),
           phones: watchLink.phones.map((phone) => ({
             pairingId: phone.pairingId,
             label: deviceLabel(phone),

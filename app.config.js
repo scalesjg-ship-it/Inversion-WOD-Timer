@@ -28,6 +28,7 @@ const plugins = app.expo.plugins.map((plugin) => {
 // The anon key is the public client key. Never put the service role key here.
 const supabaseUrl = typeof process.env.SUPABASE_URL === 'string' ? process.env.SUPABASE_URL.trim() : '';
 const supabaseAnonKey = typeof process.env.SUPABASE_ANON_KEY === 'string' ? process.env.SUPABASE_ANON_KEY.trim() : '';
+const logoUploadOrigin = typeof process.env.LOGO_UPLOAD_ORIGIN === 'string' ? process.env.LOGO_UPLOAD_ORIGIN.trim().replace(/\/$/, '') : '';
 
 module.exports = {
   expo: {
@@ -37,6 +38,7 @@ module.exports = {
       ...app.expo.extra,
       supabaseUrl,
       supabaseAnonKey,
+      logoUploadOrigin,
       fireTv: process.env.EXPO_FIRE_TV === '1',
     },
   },
