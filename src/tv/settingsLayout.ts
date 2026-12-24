@@ -257,7 +257,7 @@ export function settingsDetailRows(
     case 'sound':
       return [{ columns: 1, ids: ['voice-countdown'] }];
     case 'remote': {
-      // Phones pair with every TV. The Apple Watch block follows on Apple TV.
+      // Phones and the Apple Watch pair with every TV.
       // Allow sits above New code so Up from the code reaches the prompt.
       const paired = [
         ...(input.phonePairing === false ? [] : ['phone-pair']),
@@ -277,8 +277,8 @@ export function settingsDetailRows(
 }
 
 /**
- * Every TV shows every category. Remote pairs phones everywhere and adds the
- * Apple Watch on Apple TV. The argument is kept for callers that still pass it.
+ * Every TV shows every category. Remote pairs phones and the Apple Watch on
+ * every TV. The argument is kept for callers that still pass it.
  */
 export function visibleSettingsCategories(_includeWatch: boolean) {
   return TV_SETTINGS_CATEGORIES;

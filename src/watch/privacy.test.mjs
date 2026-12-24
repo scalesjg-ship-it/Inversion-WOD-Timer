@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { watchLinkEnabled } from './gate';
+import { watchDirectLinkEnabled, watchLinkEnabled, watchPairingPath } from './gate';
 import { WATCH_SERVICE_NAME } from './protocol';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -52,7 +52,9 @@ describe('watch privacy and platform gate', () => {
     }
     expect(face).toContain('WatchPreviewFace.getReady.model');
     expect(session).toContain('showsLaunchPreview');
-    expect(session).toContain('Waiting for Apple TV');
+    expect(session).toContain('Waiting for TV');
+    expect(session).toContain('directReady ? "Apple TV" : "TV"');
+    expect(session).not.toContain('Waiting for Apple TV');
     expect(session).toContain('noteForeground');
     expect(session).toContain('scheduleRestart');
     expect(source('targets/watch/TimerFace.swift')).toContain('scenePhase');
@@ -65,9 +67,10 @@ describe('watch privacy and platform gate', () => {
     expect(tv).not.toMatch(/com\.apple\.developer\.networking/);
   });
 
-  it('runs on Apple TV only', () => {
+  it('pairs a watch on every TV and keeps phones from hosting the code', () => {
     expect(watchLinkEnabled({ os: 'ios', tv: true })).toBe(true);
-    expect(watchLinkEnabled({ os: 'android', tv: true })).toBe(false);
+    expect(watchLinkEnabled({ os: 'android', tv: true })).toBe(true);
+    expect(watchLinkEnabled({ os: 'kepler', tv: true })).toBe(true);
     expect(watchLinkEnabled({ os: 'ios', tv: false })).toBe(false);
     expect(watchLinkEnabled({ os: 'web', tv: false })).toBe(false);
     const android = source(
@@ -75,5 +78,11 @@ describe('watch privacy and platform gate', () => {
     );
     expect(android).not.toMatch(/INTERNET|Bluetooth|Health|socket/i);
     expect(android).toContain('return false');
+    expect(watchDirectLinkEnabled({ os: 'ios', tv: true })).toBe(true);
+    expect(watchDirectLinkEnabled({ os: 'android', tv: true })).toBe(false);
+    expect(watchPairingPath(false)).toBe('relay-code');
+    const link = source('src/remote/useRemoteLink.ts');
+    expect(link).toContain("watchPairingPath(input.appleTv) === 'relay-code'");
+    expect(link).toContain("startCode('watch', true)");
   });
 });

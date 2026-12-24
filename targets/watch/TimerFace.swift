@@ -144,7 +144,7 @@ struct TimerFace: View {
 }
 
 /// Sample faces for the SwiftUI canvas and for debug screenshot launches.
-/// The values match the timer labels the Apple TV already sends.
+/// The values match the timer labels a paired TV already sends.
 enum WatchPreviewFace: String {
   case waiting
   case getReady
@@ -165,7 +165,7 @@ enum WatchPreviewFace: String {
         primaryTitle: "Pause",
         primaryCommand: "pause",
         canReset: true,
-        status: "Apple TV",
+        status: "TV",
         connected: true,
         showsForget: false
       )
@@ -178,7 +178,7 @@ enum WatchPreviewFace: String {
         primaryTitle: "Pause",
         primaryCommand: "pause",
         canReset: true,
-        status: "Apple TV",
+        status: "TV",
         connected: true,
         showsForget: false
       )
@@ -191,7 +191,7 @@ enum WatchPreviewFace: String {
         primaryTitle: "Pause",
         primaryCommand: "pause",
         canReset: true,
-        status: "Apple TV",
+        status: "TV",
         connected: true,
         showsForget: false
       )
@@ -204,7 +204,7 @@ enum WatchPreviewFace: String {
         primaryTitle: "Start",
         primaryCommand: "start",
         canReset: true,
-        status: "Apple TV",
+        status: "TV",
         connected: true,
         showsForget: false
       )

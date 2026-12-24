@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 import Security
 
-/// Supabase Realtime broadcast for Apple TV HD.
+/// Supabase Realtime broadcast for a TV that pairs with a 6-digit code.
 /// HMAC-SHA256 matches src/watch/relay/crypto.ts: key is the raw secret bytes,
 /// and the signed UTF-8 string is `1.<seq>.<ts>.<body>`.
 struct WatchRelayConfig {
@@ -147,7 +147,7 @@ final class WatchRelayClient {
     isConnected = false
     mode = .idle
     WatchRelayStore.clear()
-    report("Waiting for Apple TV", connected: false)
+    report("Waiting for TV", connected: false)
   }
 
   private enum Mode {
@@ -251,7 +251,7 @@ final class WatchRelayClient {
         armOfferWait(gen: gen)
       } else {
         isConnected = true
-        report("Apple TV", connected: true)
+        report("TV", connected: true)
       }
     case .broadcast(let frameTopic, let event, let payload):
       guard frameTopic == topic, event == "americana" else { return }

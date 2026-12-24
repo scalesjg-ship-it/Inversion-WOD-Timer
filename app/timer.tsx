@@ -63,7 +63,7 @@ import { useTvFocusTag } from '@/src/tv/useTvFocusTag';
 import type { RemoteClockAction } from '@/src/remote/commands';
 import { REMOTE_SEEK_SECONDS } from '@/src/remote/protocol';
 import { useRemoteLinkContext } from '@/src/remote/RemoteLinkProvider';
-import { watchLinkEnabled } from '@/src/watch/gate';
+import { watchDirectLinkEnabled } from '@/src/watch/gate';
 
 const KEEP_AWAKE = 'americana-timer';
 const FocusGuide = TVFocusGuideView ?? View;
@@ -124,7 +124,7 @@ function TimerScreen() {
   const [primaryNode, setPrimaryNode] = useState<ComponentRef<typeof Pressable> | null>(null);
   const [stopTag, onStopHost] = useTvFocusTag();
   const [resetTag, onResetHost] = useTvFocusTag();
-  const appleTv = watchLinkEnabled({ os: Platform.OS, tv });
+  const appleTv = watchDirectLinkEnabled({ os: Platform.OS, tv });
   const [confirmResetTag, onConfirmResetHost] = useTvFocusTag();
   const [confirmCancelTag, onConfirmCancelHost] = useTvFocusTag();
   const confirmKindRef = useRef(confirmKind);

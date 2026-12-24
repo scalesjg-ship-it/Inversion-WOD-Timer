@@ -15,7 +15,7 @@ import {
   watchUnpairVisible,
   type WatchLinkPhase,
 } from '@/src/watch/linkStatus';
-import { eventJson, watchNative } from '@/src/watch/native';
+import { eventJson, watchNative, watchPairingPath } from '@/src/watch/native';
 
 import { decodeBase64, imageKindForCloud } from '@/src/branding/cloud/protocol';
 
@@ -67,7 +67,7 @@ export type WatchTimerBinding = RemoteTimerBinding;
 interface UseRemoteLinkInput {
   /** Any TV. Phones pair with Apple TV, Android TV, and Fire TV. */
   tv: boolean;
-  /** Apple TV only: the Apple Watch direct link and the Watch settings pane. */
+  /** Apple TV only: the Apple Watch direct link. Other TVs pair a watch with the 6-digit relay code. */
   appleTv: boolean;
   idleSnapshot: TimerSnapshot;
   idleConfig: TimerConfig;
@@ -463,7 +463,13 @@ export function useRemoteLink(input: UseRemoteLinkInput) {
   }, []);
 
   const presentPicker = useCallback(() => {
-    if (!input.appleTv) return;
+    if (!input.tv) return;
+    // Vega, Fire TV, and Android TV have no DeviceDiscoveryUI. Skip the native
+    // picker so a missing module cannot crash, and show the 6-digit relay code.
+    if (watchPairingPath(input.appleTv) === 'relay-code') {
+      startCode('watch', true);
+      return;
+    }
     if (directPhase === 'pairing' || (codeFor === 'watch' && hub.snapshot.code)) {
       startCode('watch', true);
       return;
@@ -493,7 +499,7 @@ export function useRemoteLink(input: UseRemoteLinkInput) {
         setDirectPhase((current) => (current === 'looking' || current === 'idle' ? 'unavailable' : current));
         setDirectConnected(false);
       });
-  }, [codeFor, directPhase, hub.snapshot.code, input.appleTv, startCode]);
+  }, [codeFor, directPhase, hub.snapshot.code, input.appleTv, input.tv, startCode]);
 
   const watchRelay: RelaySnapshot = relaySnapshotFor('watch', hub.snapshot, hub.devices, codeFor, hub.configured);
   const phase = displayedWatchPhase(directPhase, watchRelay);

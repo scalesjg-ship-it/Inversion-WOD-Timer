@@ -17,7 +17,7 @@ Bundle id / package, already set for iOS, tvOS, Android, and Fire TV: `com.garre
 
 ### Description
 
-Anthem Gym Timer is a gym clock for intervals, rounds, and countdowns. It is built for any gym. The default look is dark and high contrast. Put your own gym name, colors, and logo on the screen. That branding stays on the device. On Apple TV, Android TV, and Fire OS, open Settings → Logo and scan the code with a phone on the same Wi-Fi to send a logo. That transfer stays on the local network. On Vega OS 2.0, the same Logo QR opens a page on the phone over the internet and delivers the photo to that TV.
+Anthem Gym Timer is a gym clock for intervals, rounds, and countdowns. It is built for any gym. The default look is dark and high contrast. Put your own gym name, colors, and logo on the screen. That branding stays on the device. On a TV, type the gym name under Settings → Brand, and set templates, accent, digit, and background colors. On Apple TV, Android TV, and Fire OS, open Settings → Logo and scan the code with a phone on the same Wi-Fi to send a logo. That transfer stays on the local network. On Vega OS 2.0, the same Logo QR opens a hosted page on the phone over the internet and delivers the photo to that TV.
 
 CrossFit-style modes: For Time with an optional cap, AMRAP, EMOM, Tabata, and intervals you set yourself. Every mode can start with a lead-in, including zero.
 
@@ -25,7 +25,7 @@ Martial-arts rounds: BJJ, boxing, MMA, and Muay Thai, plus round lengths you sav
 
 The digits stay large in portrait and landscape. Work, rest, lead-in, and warning each have their own color. Tap to pause. The phone stays awake while the clock runs, and local notifications can chime if the screen locks.
 
-Anthem Gym Timer runs on iPhone, iPad, Apple TV, Android TV, Fire OS, and Vega OS 2.0. Each TV keeps its own clock until a phone is paired. A paired phone can start, pause, skip time, and reset that TV, and can send the phone’s gym name and logo. On a TV, the remote starts and pauses, skips time, and resets. There is no account and no tracking.
+Anthem Gym Timer runs on iPhone, iPad, Apple TV, Android TV, Fire OS, and Vega OS 2.0. Each TV keeps its own clock until a phone or Apple Watch is paired. A paired phone can start, pause, skip time, and reset that TV, and can send the phone’s gym name and logo, over Wi-Fi or a 6-digit code. Vega OS 2.0 uses the cloud relay. An Apple Watch can start, pause, resume, and reset an Apple TV on the same Wi-Fi, or any of those TVs with a 6-digit code. On a TV, the remote starts and pauses, skips time, and resets. There is no account and no tracking.
 
 ### Age rating answers
 
@@ -51,7 +51,7 @@ Expected rating: 4+.
 
 ### App Privacy
 
-Data not collected. Photos are used only to pick a logo and are not linked to an identity or used for tracking. Notifications are local. Apple Watch code pairing sends the clock and timer commands through Supabase Realtime only long enough to deliver them. They are not stored, not tied to an account, and not used for tracking. The direct Apple TV 4K link stays on the local network.
+Data not collected. Photos are used only to pick a logo and are not linked to an identity or used for tracking. Notifications are local. Apple Watch code pairing on Apple TV HD, Fire TV, Android TV, and Vega OS 2.0 sends the clock and timer commands through Supabase Realtime only long enough to deliver them. They are not stored, not tied to an account, and not used for tracking. The direct Apple TV 4K link stays on the local network.
 
 Phone remote (Settings → Remote on the TV, Remote tab on the phone) follows the same rule. On the same Wi-Fi the phone talks straight to the TV. Otherwise, or when the code is typed, the clock (time, phase, round, timer and preset names, phase color), the TV's local network address, and the commands go through Supabase Realtime and are discarded once delivered. Pairing stores a random pairing ID and key on both devices, plus the phone type ("iPhone" or "Android phone") on the TV. Every message after pairing is signed with that key. Nothing is linked to an identity, nothing is used for tracking, and nothing is collected by the developer, so the answers stay "Data not collected". The phone does not request camera access: the phone's own camera app scans the QR code and opens the app.
 
@@ -67,7 +67,7 @@ Google Play Data safety: same answers. No data collected or shared. Data in tran
 
 Anthem Gym Timer is a gym clock for any box or fight gym. Run For Time, AMRAP, EMOM, Tabata, and custom intervals. Run BJJ, boxing, MMA, and Muay Thai rounds, or save your own. Start a countdown with warning marks.
 
-The clock is large and high contrast. Work and rest use different colors. Your gym name, colors, and logo stay on the Fire TV or phone you set them on. On Fire OS, open Settings → Logo and scan the code with a phone on the same Wi-Fi to send a logo. That stays on the local network. Vega OS 2.0 uses the same Logo QR over the internet relay, because that TV cannot host a Wi-Fi page. Anthem Gym Timer has no account, no analytics, and no data upload.
+The clock is large and high contrast. Work and rest use different colors. Your gym name, colors, and logo stay on the Fire TV or phone you set them on. On Fire OS, type the gym name under Settings → Brand, set templates and colors, then open Settings → Logo and scan the code with a phone on the same Wi-Fi to send a logo. That stays on the local network. Vega OS 2.0 uses the same Logo QR over the hosted internet page, because that TV cannot host a Wi-Fi page. A paired phone can run the clock and send its gym name and logo. An Apple Watch can start, pause, resume, and reset the TV after you enter the 6-digit code from Settings → Remote. Anthem Gym Timer has no account, no analytics, and no data upload.
 
 On Fire TV, the remote starts and pauses the clock, moves by ten seconds or by round, and resets after a confirm.
 
@@ -91,7 +91,7 @@ One app bundle covers phones and Android TV. Play Console for `com.garrettscales
 
 **Contact email:** anthemgymtimer@gmail.com
 
-**Full description:** Use the App Store description above. On a phone, tap to pause. On Android TV, the remote starts and pauses, skips time, and resets. A paired phone can also run the TV clock. There is no account and no tracking.
+**Full description:** Use the App Store description above. On a phone, tap to pause. On Android TV, the remote starts and pauses, skips time, and resets. A paired phone can also run the TV clock and send a gym name and logo. An Apple Watch pairs with a 6-digit code from Settings → Remote. There is no account and no tracking.
 
 `production-google-play` sets `EXPO_TV=1` and `EXPO_KEEP_ADAPTIVE_ICON=1`. That prebuild keeps `android.intent.category.LAUNCHER`, adds `android.intent.category.LEANBACK_LAUNCHER`, and sets `android.hardware.touchscreen`, `android.hardware.faketouch`, and `android.software.leanback` to `required="false"`. `androidTVRequired` is left unset, so leanback is not required and phones stay eligible. The TV home row uses `android:banner` (`assets/tv/android-tv-banner.png`, 320×180). The phone launcher stays `@mipmap/ic_launcher`. Without `EXPO_KEEP_ADAPTIVE_ICON`, config-tv would point `android:icon` at the square Fire TV drawable (`assets/tv/android-tv-icon.png`).
 

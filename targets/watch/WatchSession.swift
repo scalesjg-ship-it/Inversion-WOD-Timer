@@ -34,7 +34,7 @@ enum WatchScreen: Equatable {
   case pad
 }
 
-/// Listens for the Apple TV. The TV presents DeviceDiscoveryUI and connects here.
+/// Listens for an Apple TV direct link. Other TVs pair with a 6-digit relay code.
 /// A tap fires when a phase, round, or the finish arrives. No health data is read.
 @MainActor
 final class WatchSession: ObservableObject {
@@ -105,7 +105,7 @@ final class WatchSession: ObservableObject {
   func forgetTV() {
     relay.forget()
     screen = .face
-    refreshLink(status: directReady ? "Apple TV" : "Waiting for Apple TV")
+    refreshLink(status: connectedStatus)
   }
 
   /// Foreground launches the listener again after a failure or a cancel.
@@ -233,11 +233,11 @@ final class WatchSession: ObservableObject {
     case .failed(_):
       directReady = false
       connection = nil
-      refreshLink(status: relayReady ? "Apple TV" : "Waiting for Apple TV")
+      refreshLink(status: connectedStatus)
     case .cancelled:
       directReady = false
       connection = nil
-      refreshLink(status: relayReady ? "Apple TV" : "Waiting for Apple TV")
+      refreshLink(status: connectedStatus)
     case .setup, .preparing:
       break
     case .waiting(_):
@@ -249,10 +249,17 @@ final class WatchSession: ObservableObject {
 
   private var relayReady: Bool { relay.isConnected }
 
+  /// Direct Apple TV link keeps the Apple TV label. A relay pairing can be any TV.
+  private var connectedStatus: String {
+    if directReady { return "Apple TV" }
+    if relayReady { return "TV" }
+    return "Waiting for TV"
+  }
+
   private func noteRelay(_ text: String, connected: Bool) {
     if connected {
       screen = .face
-      refreshLink(status: "Apple TV")
+      refreshLink(status: "TV")
       return
     }
     if screen == .pad {
@@ -265,7 +272,7 @@ final class WatchSession: ObservableObject {
     model.connected = directReady || relay.isConnected
     model.showsForget = relay.hasPairing
     if model.status == "Not now" { return }
-    if !model.connected && !relay.hasPairing && (status == "Waiting for Apple TV" || status.isEmpty) {
+    if !model.connected && !relay.hasPairing && (status == "Waiting for TV" || status.isEmpty) {
       model.status = "Not paired. Open Settings to pair."
       return
     }
@@ -284,7 +291,7 @@ final class WatchSession: ObservableObject {
         }
         if isComplete || error != nil {
           self.directReady = false
-          self.refreshLink(status: self.relay.isConnected ? "Apple TV" : "Waiting for Apple TV")
+          self.refreshLink(status: self.connectedStatus)
           return
         }
         self.receive(on: connection)
@@ -335,8 +342,8 @@ final class WatchSession: ObservableObject {
     model.primaryTitle = title(for: primary)
     model.canReset = canReset
     model.connected = true
-    if model.status == "Not now" || model.status == "Waiting for Apple TV" || model.status == "Reconnecting…" {
-      model.status = "Apple TV"
+    if model.status == "Not now" || model.status == "Waiting for TV" || model.status == "Reconnecting…" {
+      model.status = directReady ? "Apple TV" : "TV"
     }
   }
 

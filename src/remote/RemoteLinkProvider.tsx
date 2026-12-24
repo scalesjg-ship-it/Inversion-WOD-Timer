@@ -11,7 +11,7 @@ import { useTimerSession } from '@/src/session/TimerSession';
 import { defaultConfig } from '@/src/timer/presets';
 import { loadPresets } from '@/src/timer/presetStorage';
 import type { TimerConfig, TimerSnapshot } from '@/src/timer/types';
-import { watchLinkEnabled } from '@/src/watch/gate';
+import { watchDirectLinkEnabled, watchLinkEnabled } from '@/src/watch/gate';
 
 import { resolveRemotePreset } from './presets';
 import { useRemoteLink, type RemoteTimerBinding } from './useRemoteLink';
@@ -35,7 +35,7 @@ const IDLE_CONFIG: TimerConfig = defaultConfig('forTime');
 type RemoteLinkValue = ReturnType<typeof useRemoteLink> & {
   /** Any TV. Phones can pair. */
   enabled: boolean;
-  /** Apple TV. The Apple Watch can pair too. */
+  /** Any TV. The Apple Watch can pair with a 6-digit code, or the Apple TV direct link. */
   appleWatch: boolean;
 };
 
@@ -49,6 +49,7 @@ const RemoteLinkContext = createContext<RemoteLinkValue | null>(null);
 export function RemoteLinkProvider({ children }: { children: ReactNode }) {
   const tv = Platform.isTV === true;
   const appleWatch = watchLinkEnabled({ os: Platform.OS, tv });
+  const appleTv = watchDirectLinkEnabled({ os: Platform.OS, tv });
   const { branding, update } = useBranding();
   const tvNameRef = useRef(branding.gymName);
   useEffect(() => {
@@ -77,7 +78,7 @@ export function RemoteLinkProvider({ children }: { children: ReactNode }) {
 
   const link = useRemoteLink({
     tv,
-    appleTv: appleWatch,
+    appleTv,
     idleSnapshot: IDLE_SNAPSHOT,
     idleConfig: IDLE_CONFIG,
     onPreset,

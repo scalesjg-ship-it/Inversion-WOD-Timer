@@ -40,19 +40,19 @@ function watchBlock(platform: HelpPlatform): HelpBlock {
       return {
         id: 'help-watch',
         title: 'Apple Watch',
-        body: 'On an Apple TV 4K with tvOS 16 or later, the watch and this Apple TV use the same Wi-Fi and the same iCloud account, or a Family Sharing account. Open the Anthem Gym Timer watch app. On the Apple TV, open Settings, choose Remote, then Pair Apple Watch. Apple TV HD, and a 4K that cannot use that direct link, pairs with a 6-digit code instead. The TV shows the code, you enter it once on the watch, and both need internet. After that they reconnect on their own. The watch can start, pause, resume, and reset. It taps your wrist when the round or phase changes, and when the timer finishes. A phone paired with this Apple TV runs those four controls on the other TVs that phone is paired with. Unpair watch in Settings, or Forget TV on the watch, ends that pairing. The messages are not stored on a server.',
+        body: 'On an Apple TV 4K with tvOS 16 or later, the watch and this Apple TV use the same Wi-Fi and the same iCloud account, or a Family Sharing account. Open the Anthem Gym Timer watch app. On the Apple TV, open Settings, choose Remote, then Pair Apple Watch. Apple TV HD, and a 4K that cannot use that direct link, pairs with a 6-digit code instead. The TV shows the code, you enter it once on the watch, and both need internet. After that they reconnect on their own. The watch can start, pause, resume, and reset. It taps your wrist when the round or phase changes, and when the timer finishes. Unpair watch in Settings, or Forget TV on the watch, ends that pairing. The messages are not stored on a server.',
       };
     case 'phone':
       return {
         id: 'help-watch',
         title: 'Apple Watch',
-        body: 'The watch controls the Apple TV app. An Apple TV 4K on tvOS 16 or later can pair on the same Wi-Fi with the same iCloud account, or Family Sharing. Apple TV HD pairs with a 6-digit code: the TV shows it, you enter it on the watch, and both need internet. Open the Anthem Gym Timer watch app, then on the Apple TV open Settings, choose Remote, then Pair Apple Watch. The watch can start, pause, resume, and reset, and it taps your wrist when the round or phase changes. When this phone is also paired with that Apple TV, those four controls run on every TV this phone is paired with. Forget TV on the watch, or Unpair watch in Settings, ends a code pairing. Those messages are not stored on a server.',
+        body: 'The watch can start, pause, resume, and reset a TV. An Apple TV 4K on tvOS 16 or later can pair on the same Wi-Fi with the same iCloud account, or Family Sharing. Apple TV HD, Fire TV, Android TV, and Vega OS 2.0 pair with a 6-digit code: the TV shows it, you enter it on the watch, and both need internet. Open the Anthem Gym Timer watch app, then on the TV open Settings, choose Remote, then Pair Apple Watch. The watch taps your wrist when the round or phase changes. Forget TV on the watch, or Unpair watch in Settings, ends a code pairing. Those messages are not stored on a server.',
       };
     case 'androidtv':
       return {
         id: 'help-watch',
         title: 'Apple Watch',
-        body: 'Apple Watch control works with the Apple TV app (Apple TV 4K or Apple TV HD), not with this TV.',
+        body: 'Open the Anthem Gym Timer watch app. On this TV, open Settings, choose Remote, then Pair Apple Watch. The TV shows a 6-digit code. Enter it once on the watch. Both need internet. After that they reconnect on their own. The watch can start, pause, resume, and reset. It taps your wrist when the round or phase changes, and when the timer finishes. Unpair watch in Settings, or Forget TV on the watch, ends that pairing. The messages are not stored on a server.',
       };
     default: {
       const unexpected: never = platform;
@@ -88,20 +88,20 @@ function logoBlock(platform: HelpPlatform): HelpBlock {
     case 'appletv':
       return {
         id: 'help-logo',
-        title: 'Gym logo',
-        body: 'On the Settings tab, open Logo and scan the QR code with your phone camera. The phone and this TV need the same Wi-Fi. The photo is saved on this TV and is not sent to a server.',
+        title: 'Gym branding',
+        body: 'On the Settings tab, open Brand to type the gym name. Look, Colors, and Display set templates, accent, digit, and background colors. Open Logo and scan the QR code with your phone camera. The phone and this TV need the same Wi-Fi. The photo is saved on this TV and is not sent to a server.',
       };
     case 'androidtv':
       return {
         id: 'help-logo',
-        title: 'Gym logo',
-        body: 'On the Settings tab, open Logo and scan the QR code with your phone camera. Android TV and Fire OS need the same Wi-Fi. Vega OS uses internet: the phone opens a page, sends the photo, and the TV saves it. The photo is not stored on a server.',
+        title: 'Gym branding',
+        body: 'On the Settings tab, open Brand to type the gym name. Look, Colors, and Display set templates, accent, digit, and background colors. Open Logo and scan the QR code with your phone camera. Android TV and Fire OS need the same Wi-Fi. Vega OS uses internet: the phone opens the hosted logo page, sends the photo, and the TV saves it. The photo is not stored on a server.',
       };
     case 'phone':
       return {
         id: 'help-logo',
-        title: 'Gym logo',
-        body: 'On the Brand tab, use Photo library or Files. The logo stays on this phone. To send one to the gym TV, open Settings, then Logo, and scan its QR code. Apple TV, Android TV, and Fire OS need the same Wi-Fi. Vega OS uses internet instead. A paired phone can also send this phone’s gym name and logo from the Remote tab.',
+        title: 'Gym branding',
+        body: 'On the Brand tab, set the gym name, colors, and templates, and pick a logo from Photo library or Files. The look stays on this phone. To send a logo to the gym TV, open Settings, then Logo, and scan its QR code. Apple TV, Android TV, and Fire OS need the same Wi-Fi. Vega OS uses the hosted logo page and internet instead. A paired phone can also send this phone’s gym name and logo from the Remote tab.',
       };
     default: {
       const unexpected: never = platform;
@@ -146,7 +146,7 @@ function phoneRemoteBlock(platform: HelpPlatform): HelpBlock {
   const tv =
     'Open Settings, choose Remote, then Pair a phone. Scan the QR code with the phone camera, or open the Remote tab in Anthem Gym Timer on the phone and type the 6-digit code.';
   const what =
-    'One phone can pair with up to 6 TVs and run them together, so the gym clocks stay in step. The phone can start, pause, resume, and reset, move a clock 10 seconds, step between rounds, count a round, and start a preset. Those actions go to every TV that is connected. A TV that is off catches up when it comes back. On the same Wi-Fi the phone talks to each TV directly. Otherwise both need internet, and the messages are not stored on a server. Several phones can still pair with one TV. Unpair one TV on the phone, or on that TV under Remote. Add another TV from the Remote tab.';
+    'One phone can pair with up to 6 TVs and run them together, so the gym clocks stay in step. The phone can start, pause, resume, and reset, move a clock 10 seconds, step between rounds, count a round, and start a preset. A paired phone can also send its gym name and logo. Those actions go to every TV that is connected. A TV that is off catches up when it comes back. On Apple TV, Android TV, and Fire OS, the phone talks to each TV on the same Wi-Fi when it can. Vega OS 2.0 uses the cloud relay. Otherwise both need internet, and the messages are not stored on a server. Several phones can still pair with one TV. Unpair one TV on the phone, or on that TV under Remote. Add another TV from the Remote tab.';
   switch (platform) {
     case 'appletv':
     case 'androidtv':
