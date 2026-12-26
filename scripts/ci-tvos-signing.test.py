@@ -250,7 +250,7 @@ class PrebuildTests(unittest.TestCase):
         try:
             self.assertEqual(signing.read_plugin_tvos_build_number(ROOT), "31")
             self.assertEqual(signing.read_tvos_build_number(ROOT), "31")
-            self.assertEqual(signing.assert_repo_identity(ROOT), "1.0.7")
+            self.assertEqual(signing.assert_repo_identity(ROOT), "1.0.8")
         finally:
             if previous is not None:
                 os.environ["TVOS_BUILD_NUMBER"] = previous
@@ -279,7 +279,7 @@ class PrebuildTests(unittest.TestCase):
             app.mkdir()
             with (app / "Info.plist").open("wb") as handle:
                 plistlib.dump(
-                    {"CFBundleVersion": "31", "CFBundleShortVersionString": "1.0.7", **watch_browse()},
+                    {"CFBundleVersion": "31", "CFBundleShortVersionString": "1.0.8", **watch_browse()},
                     handle,
                 )
             env_file = ios / "prebuild.env"
@@ -306,13 +306,13 @@ class PrebuildTests(unittest.TestCase):
             exported = github_env.read_text()
             self.assertIn("SCHEME=Americana", exported)
             self.assertIn("TVOS_BUILD_NUMBER=31", exported)
-            self.assertIn("MARKETING_VERSION=1.0.7", exported)
-            self.assertIn("SOURCE_MARKETING_VERSION=1.0.7", exported)
+            self.assertIn("MARKETING_VERSION=1.0.8", exported)
+            self.assertIn("SOURCE_MARKETING_VERSION=1.0.8", exported)
             self.assertIn("Americana.xcworkspace", exported)
             self.assertIn("SCHEME=Americana", env_file.read_text())
             self.assertEqual(
                 plistlib.loads((app / "Info.plist").read_bytes())["CFBundleShortVersionString"],
-                "1.0.7",
+                "1.0.8",
             )
 
     def test_real_prebuild_tree_is_tvos_build_24(self):
@@ -332,14 +332,14 @@ class PrebuildTests(unittest.TestCase):
                 workspace.rmdir()
         self.assertEqual(result["SCHEME"], "Americana")
         self.assertEqual(result["TVOS_BUILD_NUMBER"], "31")
-        self.assertEqual(result["MARKETING_VERSION"], "1.0.7")
-        self.assertEqual(result["SOURCE_MARKETING_VERSION"], "1.0.7")
+        self.assertEqual(result["MARKETING_VERSION"], "1.0.8")
+        self.assertEqual(result["SOURCE_MARKETING_VERSION"], "1.0.8")
         self.assertTrue(result["WORKSPACE"].endswith("Americana.xcworkspace"))
 
 
 def write_tvos_tree(
     ios: Path,
-    short_version: str = "1.0.7",
+    short_version: str = "1.0.8",
     *,
     variable_short_version: bool = False,
     build_number: str = "31",
@@ -457,7 +457,7 @@ class WatchBrowseTests(unittest.TestCase):
 
 class MarketingVersionTests(unittest.TestCase):
     def test_marketing_version_must_be_higher_than_the_approved_release(self):
-        self.assertEqual(signing.normalize_marketing_version("1.0.7"), "1.0.7")
+        self.assertEqual(signing.normalize_marketing_version("1.0.8"), "1.0.8")
         self.assertEqual(signing.normalize_marketing_version(" 1.2 "), "1.2")
         self.assertEqual(signing.normalize_marketing_version("2.0.0"), "2.0.0")
         expect_fail(self, "1.0.2", lambda: signing.normalize_marketing_version("1.0.2"))
@@ -473,7 +473,7 @@ class MarketingVersionTests(unittest.TestCase):
         self.assertEqual(signing.normalize_build_number("24"), "24")
         self.assertEqual(signing.normalize_build_number(" 25 "), "25")
         signing.reject_known_tvos_build("1.0.1", "24")
-        signing.reject_known_tvos_build("1.0.7", "31")
+        signing.reject_known_tvos_build("1.0.8", "31")
         expect_fail(self, "CFBundleVersion", lambda: signing.normalize_build_number("0"))
         expect_fail(self, "CFBundleVersion", lambda: signing.normalize_build_number("024"))
         expect_fail(self, "CFBundleVersion", lambda: signing.normalize_build_number("24;rm"))
@@ -507,15 +507,15 @@ class MarketingVersionTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 ios = Path(tmp)
                 write_tvos_tree(ios, build_number="25")
-                result = signing.verify_prebuild(ROOT, ios, "1.0.7")
+                result = signing.verify_prebuild(ROOT, ios, "1.0.8")
                 plist = plistlib.loads((ios / "Americana" / "Info.plist").read_bytes())
             self.assertEqual(result["TVOS_BUILD_NUMBER"], "25")
-            self.assertEqual(result["MARKETING_VERSION"], "1.0.7")
+            self.assertEqual(result["MARKETING_VERSION"], "1.0.8")
             self.assertEqual(plist["CFBundleVersion"], "25")
-            self.assertEqual(plist["CFBundleShortVersionString"], "1.0.7")
+            self.assertEqual(plist["CFBundleShortVersionString"], "1.0.8")
             self.assertEqual((ROOT / "app.json").read_bytes(), app_json)
             stored = json.loads(app_json)
-            self.assertEqual(stored["expo"]["version"], "1.0.7")
+            self.assertEqual(stored["expo"]["version"], "1.0.8")
             self.assertEqual(stored["expo"]["ios"]["buildNumber"], "24")
             self.assertEqual(stored["expo"]["android"]["versionCode"], 20)
         finally:
@@ -534,7 +534,7 @@ class MarketingVersionTests(unittest.TestCase):
                 expect_fail(self, "1.0.2", lambda: signing.verify_prebuild(ROOT, ios, "1.0.1"))
                 stored = json.loads((ROOT / "app.json").read_text())
                 self.assertEqual(stored["expo"]["ios"]["buildNumber"], "24")
-                self.assertEqual(stored["expo"]["version"], "1.0.7")
+                self.assertEqual(stored["expo"]["version"], "1.0.8")
         finally:
             if previous is None:
                 os.environ.pop("TVOS_BUILD_NUMBER", None)
@@ -594,15 +594,15 @@ class MarketingVersionTests(unittest.TestCase):
                 "\t\t};",
             ]
         )
-        updated = signing.apply_tvos_marketing_version(project, "1.0.7")
-        self.assertEqual(updated.count("MARKETING_VERSION = 1.0.7;"), 2)
+        updated = signing.apply_tvos_marketing_version(project, "1.0.8")
+        self.assertEqual(updated.count("MARKETING_VERSION = 1.0.8;"), 2)
         self.assertNotIn("MARKETING_VERSION = 1.0;", updated)
-        self.assertIn("INFOPLIST_KEY_CFBundleShortVersionString = 1.0.7;", updated)
+        self.assertIn("INFOPLIST_KEY_CFBundleShortVersionString = 1.0.8;", updated)
         self.assertIn("CURRENT_PROJECT_VERSION = 23;", updated)
         self.assertIn('PRODUCT_BUNDLE_IDENTIFIER = "com.garrettscales.americana.uitests";', updated)
         app_block = updated.split("TESTS /* Release */", 1)[0]
         test_block = updated.split("TESTS /* Release */", 1)[1]
-        self.assertEqual(app_block.count("MARKETING_VERSION = 1.0.7;"), 2)
+        self.assertEqual(app_block.count("MARKETING_VERSION = 1.0.8;"), 2)
         self.assertNotIn("MARKETING_VERSION", test_block)
         expect_fail(self, "90062", lambda: signing.apply_tvos_marketing_version(project, "1.0.0"))
 
@@ -626,7 +626,7 @@ class MarketingVersionTests(unittest.TestCase):
                         "--env-file",
                         str(env_file),
                         "--marketing-version",
-                        "1.0.7",
+                        "1.0.8",
                     ]
                 )
             finally:
@@ -635,11 +635,11 @@ class MarketingVersionTests(unittest.TestCase):
                 else:
                     os.environ["GITHUB_ENV"] = previous
             exported = github_env.read_text()
-            self.assertIn("MARKETING_VERSION=1.0.7", exported)
-            self.assertIn("SOURCE_MARKETING_VERSION=1.0.7", exported)
+            self.assertIn("MARKETING_VERSION=1.0.8", exported)
+            self.assertIn("SOURCE_MARKETING_VERSION=1.0.8", exported)
             self.assertIn("TVOS_BUILD_NUMBER=31", exported)
             app_plist = plistlib.loads((ios / "Americana" / "Info.plist").read_bytes())
-            self.assertEqual(app_plist["CFBundleShortVersionString"], "1.0.7")
+            self.assertEqual(app_plist["CFBundleShortVersionString"], "1.0.8")
             self.assertEqual(app_plist["CFBundleVersion"], "31")
             self.assertEqual(app_plist["CFBundleName"], "Americana")
             other = plistlib.loads((ios / "Other" / "Info.plist").read_bytes())
@@ -648,18 +648,18 @@ class MarketingVersionTests(unittest.TestCase):
             pods = plistlib.loads((ios / "Pods" / "Info.plist").read_bytes())
             self.assertEqual(pods["CFBundleShortVersionString"], "1.0.0")
             project_text = pbx.read_text()
-            self.assertIn("MARKETING_VERSION = 1.0.7;", project_text)
-            self.assertIn("INFOPLIST_KEY_CFBundleShortVersionString = 1.0.7;", project_text)
+            self.assertIn("MARKETING_VERSION = 1.0.8;", project_text)
+            self.assertIn("INFOPLIST_KEY_CFBundleShortVersionString = 1.0.8;", project_text)
             self.assertIn("CURRENT_PROJECT_VERSION = 23;", project_text)
             signed, count = signing.apply_manual_signing(
                 project_text, "Americana tvOS App Store b17", "23"
             )
             self.assertEqual(count, 1)
-            self.assertIn("MARKETING_VERSION = 1.0.7;", signed)
+            self.assertIn("MARKETING_VERSION = 1.0.8;", signed)
             self.assertIn("CURRENT_PROJECT_VERSION = 23;", signed)
             self.assertEqual((ROOT / "app.json").read_bytes(), app_json)
             stored = json.loads(app_json)
-            self.assertEqual(stored["expo"]["version"], "1.0.7")
+            self.assertEqual(stored["expo"]["version"], "1.0.8")
             self.assertEqual(stored["expo"]["ios"]["buildNumber"], "24")
             self.assertEqual(stored["expo"]["android"]["versionCode"], 20)
 
@@ -667,11 +667,11 @@ class MarketingVersionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             ios = Path(tmp)
             write_tvos_tree(ios, variable_short_version=True)
-            result = signing.verify_prebuild(ROOT, ios, "1.0.7")
+            result = signing.verify_prebuild(ROOT, ios, "1.0.8")
             plist = plistlib.loads((ios / "Americana" / "Info.plist").read_bytes())
-            self.assertEqual(plist["CFBundleShortVersionString"], "1.0.7")
-            self.assertEqual(result["MARKETING_VERSION"], "1.0.7")
-            self.assertEqual(result["SOURCE_MARKETING_VERSION"], "1.0.7")
+            self.assertEqual(plist["CFBundleShortVersionString"], "1.0.8")
+            self.assertEqual(result["MARKETING_VERSION"], "1.0.8")
+            self.assertEqual(result["SOURCE_MARKETING_VERSION"], "1.0.8")
 
 
 class SecretHandlingTests(unittest.TestCase):
