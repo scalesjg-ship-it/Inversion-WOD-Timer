@@ -18,11 +18,14 @@ import { readableDigitColor } from '@/src/branding/color';
 import { TvSettings } from '@/src/components/TvSettings';
 import { prepareLogo } from '@/src/branding/logo';
 import { TvLogoTransfer } from '@/src/branding/lan/TvLogoTransfer';
+import { gymLookPatch } from '@/src/branding/festive';
 import { clockFontFamily } from '@/src/branding/palettes';
 import { RESET_BRAND_LABEL, RESET_BRAND_MESSAGE, type LogoPlacement } from '@/src/branding/types';
 import { BeatRingControls } from '@/src/components/BeatRingControls';
 import { BrandChoices } from '@/src/components/BrandChoices';
 import { ColorPicker } from '@/src/components/ColorPicker';
+import { FestiveBackdrop } from '@/src/components/FestiveBackdrop';
+import { FestiveThemeChoices } from '@/src/components/FestiveThemeChoices';
 import { CornerLogo, LogoBackdrop } from '@/src/components/LogoBackdrop';
 import { ProductMark } from '@/src/components/ProductMark';
 import { RouteErrorBoundary } from '@/src/components/RouteErrorBoundary';
@@ -209,6 +212,7 @@ export default function BrandScreen() {
             setFrame({ width, height });
           }}
         >
+          <FestiveBackdrop themeId={branding.festiveTheme} width={frame.width} height={frame.height} />
           <LogoBackdrop branding={branding} width={frame.width} height={frame.height} />
           <View style={styles.previewTop}>
             <Text style={styles.previewGym} numberOfLines={1}>
@@ -234,7 +238,9 @@ export default function BrandScreen() {
           onCommit={(gymName) => void update({ gymName })}
         />
 
-        <BrandChoices branding={branding} onChange={(patch) => void update(patch)} />
+        <BrandChoices branding={branding} onChange={(patch) => void update(gymLookPatch(patch))} />
+
+        <FestiveThemeChoices branding={branding} onChange={(patch) => void update(patch)} />
 
         <Text style={labelStyle}>Colors</Text>
         <ColorPicker label="Work" testID="color-work" value={branding.workColor} onChange={(workColor) => void update({ workColor })} />

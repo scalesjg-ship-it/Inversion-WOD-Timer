@@ -12,6 +12,7 @@ import { showsClockBackdrop, showsTvHeaderLogo } from '@/src/branding/watermark'
 import type { Branding } from '@/src/branding/types';
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { LiveBeatRing } from '@/src/components/BeatRingView';
+import { FestiveBackdrop } from '@/src/components/FestiveBackdrop';
 import { CornerLogo, LogoBackdrop } from '@/src/components/LogoBackdrop';
 import { TvFocusPressable } from '@/src/components/TvFocus';
 import { RoundSummaryCard, RoundTapBar } from '@/src/components/RoundCounter';
@@ -786,6 +787,7 @@ function TimerScreen() {
       }}
     >
       <View style={[styles.edge, { height: clockEdgeHeight(branding.backgroundStyle), backgroundColor: phaseColor }]} />
+      <FestiveBackdrop themeId={branding.festiveTheme} width={frame.width} height={frame.height} />
       {showsClockBackdrop(branding.logoPlacement) ? (
         <LogoBackdrop branding={branding} width={frame.width} height={frame.height} insets={safe} />
       ) : null}

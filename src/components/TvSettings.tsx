@@ -16,6 +16,7 @@ import {
 import { useTVEventHandler } from '@/src/tv/tvEvents';
 
 import { committedGymName, GYM_NAME_SAVE_MS } from '@/src/branding/gymNameDraft';
+import { FESTIVE_THEMES, festiveThemePatch, gymLookPatch } from '@/src/branding/festive';
 import { BRAND_TEMPLATES, COLOR_PALETTES, paletteColors, paletteMatches, templateMatches, templatePatch } from '@/src/branding/palettes';
 import { RESET_BRAND_LABEL, type BackgroundStyle, type Branding, type ClockWeight, type LogoPlacement } from '@/src/branding/types';
 import { QrMark } from '@/src/branding/lan/QrMark';
@@ -873,7 +874,7 @@ function DetailBody({
             return choice(id, template?.name ?? id, template ? templateMatches(branding, template) : false, () => {
               if (!template) return;
               const patch = templatePatch(template);
-              if (patch) void update(patch);
+              if (patch) void update(gymLookPatch(patch));
             }, itemWidth);
           })}
           {lines('Placement', groups[1], (id, itemWidth) => {
@@ -924,7 +925,13 @@ function DetailBody({
           {lines('Palettes', groups[0], (id, itemWidth) => {
             const palette = COLOR_PALETTES.find((item) => `palette-${item.id}` === id);
             return choice(id, palette?.name ?? id, palette ? paletteMatches(branding, palette) : false, () => {
-              if (palette) void update(paletteColors(palette));
+              if (palette) void update(gymLookPatch(paletteColors(palette)));
+            }, itemWidth);
+          })}
+          {lines('Festive theme', groups[1], (id, itemWidth) => {
+            const theme = FESTIVE_THEMES.find((item) => `festive-${item.id}` === id);
+            return choice(id, theme?.name ?? id, branding.festiveTheme === theme?.id, () => {
+              if (theme) void update(festiveThemePatch(branding, theme.id));
             }, itemWidth);
           })}
           {heading('Colors')}

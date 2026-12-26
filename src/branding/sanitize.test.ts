@@ -16,6 +16,8 @@ describe('saved gym branding', () => {
     expect(saved.backgroundColor).toBe('#07080A');
     expect(saved.clockWeight).toBe('bold');
     expect(saved.backgroundStyle).toBe('solid');
+    expect(saved.festiveTheme).toBe('off');
+    expect(saved.festiveRestore).toBeNull();
   });
 
   it('keeps a saved clock weight and background style and ignores unknown ones', () => {
