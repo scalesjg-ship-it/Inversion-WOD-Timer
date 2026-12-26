@@ -1,3 +1,4 @@
+import { FESTIVE_CHOICE_IDS } from '../branding/festive';
 import { TV_FOCUS_SCALE, tvTabBarHeight } from './controls';
 import { tvFocusGutter, tvSafeBox, tvScaled } from './layout';
 
@@ -6,6 +7,7 @@ export const SETTINGS_SIDEBAR_FRACTION = 0.3;
 
 export const SETTINGS_TEMPLATE_COLUMNS = 2;
 export const SETTINGS_PALETTE_COLUMNS = 2;
+export const SETTINGS_FESTIVE_COLUMNS = 2;
 export const SETTINGS_PLACEMENT_COLUMNS = 3;
 export const SETTINGS_BACKGROUND_COLUMNS = 3;
 export const SETTINGS_CLOCK_COLUMNS = 2;
@@ -245,6 +247,7 @@ export function settingsDetailRows(
     case 'colors':
       return [
         { columns: SETTINGS_PALETTE_COLUMNS, ids: [...input.paletteIds] },
+        { columns: SETTINGS_FESTIVE_COLUMNS, ids: [...FESTIVE_CHOICE_IDS] },
         { columns: 1, ids: SETTINGS_COLOR_IDS.map((id) => settingsColorToggleId(id)) },
       ].filter(filled);
     case 'logo':

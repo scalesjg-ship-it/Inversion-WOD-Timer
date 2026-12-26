@@ -75,7 +75,7 @@ describe('neutral default gym', () => {
     expect(types).toContain("gymName: DEFAULT_GYM_NAME");
     expect(types).toContain("export const RESET_BRAND_LABEL = 'Reset to default'");
     expect(types).toContain(
-      'Restore the default colors and the name ${DEFAULT_GYM_NAME}, and remove the logo from this device?',
+      'Restore the default colors and the name ${DEFAULT_GYM_NAME}, turn off any festive theme, and remove the logo from this device?',
     );
 
     const provider = readFileSync(join(ROOT, 'src/branding/BrandingProvider.tsx'), 'utf8');

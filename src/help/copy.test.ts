@@ -72,16 +72,20 @@ describe('help copy', () => {
     expect(tv?.body).toContain('not sent to a server');
     expect(tv?.body).toContain('gym name');
     expect(tv?.body).toContain('templates');
+    expect(tv?.body).toContain('Festive theme');
+    expect(tv?.body).toContain('Christmas');
     const androidLogo = helpSections('androidtv').find((section) => section.id === 'help-logo');
     expect(androidLogo?.body).toContain('gym name');
     expect(androidLogo?.body).toContain('Vega OS');
     expect(androidLogo?.body).toContain('hosted logo page');
+    expect(androidLogo?.body).toContain('Festive theme');
     const phone = helpSections('phone').find((section) => section.id === 'help-logo');
     expect(phone?.body).toContain('Photo library');
     expect(phone?.body).toContain('Files');
     expect(phone?.body).toContain('Brand tab');
     expect(phone?.body).toContain('gym name');
     expect(phone?.body).toContain('templates');
+    expect(phone?.body).toContain('Festive theme');
   });
 
   it('tells the phone and the TV where to turn on the spoken countdown', () => {

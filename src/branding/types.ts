@@ -6,6 +6,9 @@ export type ClockWeight = 'regular' | 'bold';
 /** Solid is the flat field the app shipped with. */
 export type BackgroundStyle = 'solid' | 'vignette' | 'edge';
 
+/** Off keeps the gym colors. A holiday look swaps in its own palette until Off is chosen. */
+export type FestiveThemeId = 'off' | 'christmas' | 'halloween' | 'july4' | 'newYear' | 'stPatrick' | 'cinco';
+
 export interface BrandColors {
   workColor: string;
   restColor: string;
@@ -24,6 +27,9 @@ export interface Branding extends BrandColors {
   logoBlur: boolean;
   clockWeight: ClockWeight;
   backgroundStyle: BackgroundStyle;
+  festiveTheme: FestiveThemeId;
+  /** Gym colors saved when a festive theme was turned on. Restored by Off. */
+  festiveRestore: BrandColors | null;
 }
 
 /** First-run gym name. A name already stored on the device is left as saved. */
@@ -32,7 +38,7 @@ export const DEFAULT_GYM_NAME = 'Your Gym';
 /** Brand-screen control. Reset writes DEFAULT_BRANDING, including this name, and clears the logo. */
 export const RESET_BRAND_LABEL = 'Reset to default';
 
-export const RESET_BRAND_MESSAGE = `Restore the default colors and the name ${DEFAULT_GYM_NAME}, and remove the logo from this device?`;
+export const RESET_BRAND_MESSAGE = `Restore the default colors and the name ${DEFAULT_GYM_NAME}, turn off any festive theme, and remove the logo from this device?`;
 
 export const DEFAULT_BRANDING: Branding = {
   gymName: DEFAULT_GYM_NAME,
@@ -48,6 +54,8 @@ export const DEFAULT_BRANDING: Branding = {
   logoBlur: true,
   clockWeight: 'bold',
   backgroundStyle: 'solid',
+  festiveTheme: 'off',
+  festiveRestore: null,
 };
 
 export interface ThemePreset extends BrandColors {

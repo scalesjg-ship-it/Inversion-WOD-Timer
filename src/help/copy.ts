@@ -89,19 +89,19 @@ function logoBlock(platform: HelpPlatform): HelpBlock {
       return {
         id: 'help-logo',
         title: 'Gym branding',
-        body: 'On the Settings tab, open Brand to type the gym name. Look, Colors, and Display set templates, accent, digit, and background colors. Open Logo and scan the QR code with your phone camera. The phone and this TV need the same Wi-Fi. The photo is saved on this TV and is not sent to a server.',
+        body: 'On the Settings tab, open Brand to type the gym name. Look, Colors, and Display set templates, accent, digit, and background colors. Colors also has Festive theme: Off, Christmas, Halloween, 4th of July, New Year\'s, St. Patrick\'s, and Cinco de Mayo. Off keeps the gym colors. A holiday look adds a light animation behind the logo and leaves the clock and the three-second warning in front. Open Logo and scan the QR code with your phone camera. The phone and this TV need the same Wi-Fi. The photo is saved on this TV and is not sent to a server.',
       };
     case 'androidtv':
       return {
         id: 'help-logo',
         title: 'Gym branding',
-        body: 'On the Settings tab, open Brand to type the gym name. Look, Colors, and Display set templates, accent, digit, and background colors. Open Logo and scan the QR code with your phone camera. Android TV and Fire OS need the same Wi-Fi. Vega OS uses internet: the phone opens the hosted logo page, sends the photo, and the TV saves it. The photo is not stored on a server.',
+        body: 'On the Settings tab, open Brand to type the gym name. Look, Colors, and Display set templates, accent, digit, and background colors. Colors also has Festive theme: Off, Christmas, Halloween, 4th of July, New Year\'s, St. Patrick\'s, and Cinco de Mayo. Off keeps the gym colors. A holiday look adds a light animation behind the logo and leaves the clock and the three-second warning in front. Open Logo and scan the QR code with your phone camera. Android TV and Fire OS need the same Wi-Fi. Vega OS uses internet: the phone opens the hosted logo page, sends the photo, and the TV saves it. The photo is not stored on a server.',
       };
     case 'phone':
       return {
         id: 'help-logo',
         title: 'Gym branding',
-        body: 'On the Brand tab, set the gym name, colors, and templates, and pick a logo from Photo library or Files. The look stays on this phone. To send a logo to the gym TV, open Settings, then Logo, and scan its QR code. Apple TV, Android TV, and Fire OS need the same Wi-Fi. Vega OS uses the hosted logo page and internet instead. A paired phone can also send this phone’s gym name and logo from the Remote tab.',
+        body: 'On the Brand tab, set the gym name, colors, templates, and Festive theme, and pick a logo from Photo library or Files. Festive theme offers Off, Christmas, Halloween, 4th of July, New Year\'s, St. Patrick\'s, and Cinco de Mayo. Off keeps the gym colors. A holiday look adds a light animation behind the logo. The look stays on this phone. To send a logo to the gym TV, open Settings, then Logo, and scan its QR code. Apple TV, Android TV, and Fire OS need the same Wi-Fi. Vega OS uses the hosted logo page and internet instead. A paired phone can also send this phone’s gym name and logo from the Remote tab.',
       };
     default: {
       const unexpected: never = platform;

@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { normalizeHex } from './color';
+import { festiveThemeId, sanitizeFestiveRestore } from './festive';
 import {
   DEFAULT_BRANDING,
   type BackgroundStyle,
@@ -52,6 +53,8 @@ export function sanitizeBranding(value: unknown): Branding {
     logoBlur: raw.logoBlur !== false,
     clockWeight: clockWeight(raw.clockWeight),
     backgroundStyle: backgroundStyle(raw.backgroundStyle),
+    festiveTheme: festiveThemeId(raw.festiveTheme),
+    festiveRestore: sanitizeFestiveRestore(raw.festiveRestore),
   };
 }
 

@@ -1,3 +1,4 @@
+import { gymLookPatch } from '../festive';
 import type { Branding } from '../types';
 import { LogoSaveError } from './session';
 import type { AcceptedUpload } from './upload';
@@ -23,7 +24,11 @@ export async function applyUploadedLogo(upload: AcceptedUpload, deps: LogoSaveDe
           : 'This TV could not save that image. Try a smaller JPEG or PNG.',
       );
     }
-    await deps.update({ ...upload.patch, logoUri });
+    const patch = { ...upload.patch, logoUri };
+    const painted = Boolean(
+      patch.workColor || patch.restColor || patch.leadInColor || patch.warningColor || patch.digitColor || patch.backgroundColor || patch.uiColor,
+    );
+    await deps.update(painted ? gymLookPatch(patch) : patch);
   } finally {
     await deps.deleteTempFile(uri).catch(() => undefined);
   }

@@ -132,9 +132,29 @@ describe('TV settings layout', () => {
       zone: 'detail',
       id: 'palette-0',
     });
+    expect(settingsNeighbor({ zone: 'detail', index: colors, id: 'palette-8' }, 'down', categories)).toEqual({
+      zone: 'detail',
+      id: 'festive-off',
+    });
+    expect(settingsNeighbor({ zone: 'detail', index: colors, id: 'festive-off' }, 'left', categories)).toEqual({
+      zone: 'sidebar',
+      index: colors,
+    });
+    expect(settingsNeighbor({ zone: 'detail', index: colors, id: 'festive-off' }, 'right', categories)).toEqual({
+      zone: 'detail',
+      id: 'festive-christmas',
+    });
+    expect(settingsNeighbor({ zone: 'detail', index: colors, id: 'festive-cinco' }, 'down', categories)).toEqual({
+      zone: 'detail',
+      id: 'color-work-toggle',
+    });
     expect(settingsNeighbor({ zone: 'detail', index: colors, id: 'color-work-toggle' }, 'left', categories)).toEqual({
       zone: 'sidebar',
       index: colors,
+    });
+    expect(settingsNeighbor({ zone: 'detail', index: colors, id: 'color-work-toggle' }, 'up', categories)).toEqual({
+      zone: 'detail',
+      id: 'festive-cinco',
     });
     expect(settingsNeighbor({ zone: 'detail', index: colors, id: 'color-work-toggle' }, 'down', categories)).toEqual({
       zone: 'detail',
