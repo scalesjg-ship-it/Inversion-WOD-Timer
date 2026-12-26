@@ -41,6 +41,7 @@ import {
 } from '@/src/timer/roundCounter';
 import { formatSeconds } from '@/src/timer/format';
 import { configForPart } from '@/src/timer/engine';
+import { timerScreenTint } from '@/src/timer/screenTint';
 import { useTimer } from '@/src/timer/useTimer';
 import type { Phase } from '@/src/timer/types';
 import { applyClockZoom, showsClockZoom, stepClockZoom } from '@/src/tv/clockZoom';
@@ -137,6 +138,12 @@ function TimerScreen() {
   const handleMenuRef = useRef<(finish?: () => void) => void>(() => {});
   const palette = screenColors(branding);
   const phaseColor = phaseInk(timer.snapshot.phase, branding, timer.snapshot.warningActive);
+  const screenTint = timerScreenTint({
+    phase: timer.snapshot.phase,
+    remainingInPhaseMs: timer.snapshot.remainingInPhaseMs,
+    paused: timer.snapshot.paused,
+    running: timer.snapshot.running,
+  });
   const digits = palette.digits;
   const clockText = formatSnapshot(timer.snapshot, config);
   // Multi-part: the clock follows the current part. AMRAP and For Time parts
@@ -785,7 +792,16 @@ function TimerScreen() {
       {branding.backgroundStyle === 'vignette' ? (
         <View pointerEvents="none" style={[styles.vignette, tv && { borderWidth: tvScaled(72, width, height) }]} />
       ) : null}
-      <View pointerEvents="none" style={[styles.wash, { backgroundColor: phaseColor }]} />
+      <View
+        pointerEvents="none"
+        testID="timer-phase-tint"
+        style={[
+          styles.wash,
+          screenTint.kind === 'none'
+            ? { backgroundColor: phaseColor }
+            : { backgroundColor: screenTint.color, opacity: screenTint.opacity },
+        ]}
+      />
       <View
         pointerEvents="box-none"
         onLayout={
