@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { packagedCuePath, stripFileScheme } from '../src/audio/cueAssets';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from './shims/expo-keep-awake';
 import { impactAsync } from './shims/expo-haptics';
-import { bytesToBase64, createFileSystem, type FileSystemBackend } from './shims/fileSystemCore';
+import { base64ToBytes, bytesToBase64, createFileSystem, type FileSystemBackend } from './shims/fileSystemCore';
 import tcp from './shims/react-native-tcp-socket';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,6 +15,7 @@ function memoryBackend(): FileSystemBackend & { files: Map<string, Uint8Array> }
   return {
     files,
     cacheDirectory: 'file:///cache/',
+    documentDirectory: 'file:///data/',
     async download(_url, destination) {
       const bytes = new TextEncoder().encode('logo');
       files.set(destination, bytes);
@@ -26,6 +27,11 @@ function memoryBackend(): FileSystemBackend & { files: Map<string, Uint8Array> }
     },
     async writeBytes(uri, bytes) {
       files.set(uri, bytes);
+    },
+    async readBytes(uri) {
+      const bytes = files.get(uri);
+      if (!bytes) throw new Error('missing');
+      return bytes;
     },
     async remove(uri) {
       files.delete(uri);
@@ -57,6 +63,14 @@ describe('Vega adapters', () => {
 
   it('encodes logo bytes for the Vega file-system port', () => {
     expect(bytesToBase64(new Uint8Array([77, 97, 110]))).toBe('TWFu');
+    expect(Array.from(base64ToBytes('TWFu'))).toEqual([77, 97, 110]);
+  });
+
+  it('keeps a durable document directory for saved logos and settings', () => {
+    const backend = memoryBackend();
+    const { Paths } = createFileSystem(backend);
+    expect(Paths.document).toBe('file:///data/');
+    expect(Paths.cache).toBe('file:///cache/');
   });
 
   it('points cue playback at the packaged WAV files', () => {
@@ -112,6 +126,21 @@ describe('Vega adapters', () => {
     await expect(deactivate).resolves.toBeUndefined();
   });
 
+  it('keeps the Vega timer clock, logo page, and text-field ring on the fixed paths', () => {
+    const timer = readFileSync(join(__dirname, '../app/timer.tsx'), 'utf8');
+    const clock = timer.slice(timer.indexOf('testID="timer-clock"') - 280, timer.indexOf('testID="timer-clock"') + 40);
+    expect(clock).toContain('adjustsFontSizeToFit={!tv}');
+    const logoPage = readFileSync(join(__dirname, '../site/logo.js'), 'utf8');
+    expect(logoPage).toContain('heartbeat');
+    expect(logoPage).toContain('ensureJoined');
+    expect(logoPage).toContain('onclose');
+    const field = readFileSync(join(__dirname, '../src/components/TvFocus.tsx'), 'utf8');
+    expect(field).toContain('Vega insets a native TextInput border');
+    const settings = readFileSync(join(__dirname, '../src/components/TvSettings.tsx'), 'utf8');
+    expect(settings).toContain('GYM_NAME_SAVE_MS');
+    expect(settings).toContain('onBlur={commitBrandName}');
+  });
+
   it('resolves Amazon packages from the Vega project, not the phone package', () => {
     const tsconfig = readFileSync(join(__dirname, 'tsconfig.json'), 'utf8');
     expect(tsconfig).toContain('@amazon-devices/react-native-w3cmedia');
@@ -128,6 +157,10 @@ describe('Vega adapters', () => {
     expect(readFileSync(join(__dirname, 'metro.config.js'), 'utf8')).toContain(
       "'expo-modules-core': path.resolve(projectRoot, 'shims/expo-modules-core.ts')",
     );
+    expect(readFileSync(join(__dirname, 'metro.config.js'), 'utf8')).toContain(
+      "'@react-native-async-storage/async-storage': path.resolve(projectRoot, 'shims/async-storage.ts')",
+    );
+    expect(readFileSync(join(__dirname, 'metro.config.js'), 'utf8')).toContain('preferNativePlatform: true');
     expect(typeof expoModulesCoreShim.UnavailabilityError).toBe('function');
     expect(expoModulesCoreShim.uuid.v4()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   });

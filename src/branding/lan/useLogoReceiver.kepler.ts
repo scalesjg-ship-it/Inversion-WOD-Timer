@@ -88,12 +88,12 @@ export function useLogoReceiver(
               void onMessage(payload);
             },
             closed: () => {
-              if (!stopped) {
-                setPhase({
-                  kind: 'error',
-                  message: 'The logo link dropped. Start a new code and scan again.',
-                });
-              }
+              if (stopped) return;
+              // Stay on the same QR. A dropped relay socket should rejoin instead of
+              // leaving the phone sending into a channel the TV already left.
+              setTimeout(() => {
+                if (!stopped) link = connect(token);
+              }, 600);
             },
           },
         });

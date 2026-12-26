@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useBranding } from '@/src/branding/BrandingProvider';
 import { readableDigitColor } from '@/src/branding/color';
+import { readLogoBytes } from '@/src/branding/persistLogo';
 import { RouteErrorBoundary } from '@/src/components/RouteErrorBoundary';
 import { RoundTapBar } from '@/src/components/RoundCounter';
 import { BigButton } from '@/src/components/ui';
@@ -373,13 +374,14 @@ function PhoneRemoteScreen() {
           color={accent}
           variant="ghost"
           onPress={() => {
-            const logo = logoFromDataUri(branding.logoUri);
-            const sent = remote.sendBrand({
-              gymName: branding.gymName,
-              logo: logo?.bytes ?? null,
-              mime: logo?.mime,
+            void readLogoBytes(branding.logoUri).then((logo) => {
+              const sent = remote.sendBrand({
+                gymName: branding.gymName,
+                logo: logo?.bytes ?? logoFromDataUri(branding.logoUri)?.bytes ?? null,
+                mime: logo?.mime ?? logoFromDataUri(branding.logoUri)?.mime,
+              });
+              setNotice(sent ? 'Sent this phone’s gym name and logo to the TV.' : 'Connect to the TV first.');
             });
-            setNotice(sent ? 'Sent this phone’s gym name and logo to the TV.' : 'Connect to the TV first.');
           }}
           testID="remote-send-brand"
         />
