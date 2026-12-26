@@ -17,8 +17,8 @@ import warning from '../../assets/sounds/warning.wav';
  * played with the W3C AudioPlayer. Packaged copies live at
  * `/pkg/assets/raw/<file>` and are also copied into the Metro bundle.
  *
- * Keep-awake is a separate no-op on Vega: silent looping audio is not used
- * to hold the screensaver off.
+ * Keep-awake is a separate silent loop in the Vega expo-keep-awake shim.
+ * Cue playback stays on these players so a beep does not own the screensaver hold.
  */
 
 const sources: Record<SoundName, number> = {

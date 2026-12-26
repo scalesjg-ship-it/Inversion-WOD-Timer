@@ -2,9 +2,11 @@ export type FileInfo = { exists: boolean; size: number };
 
 export interface FileSystemBackend {
   cacheDirectory: string;
+  documentDirectory: string;
   download(url: string, destination: string): Promise<FileInfo>;
   info(uri: string): Promise<FileInfo>;
   writeBytes(uri: string, bytes: Uint8Array): Promise<void>;
+  readBytes(uri: string): Promise<Uint8Array>;
   remove(uri: string): Promise<void>;
 }
 
@@ -45,6 +47,13 @@ export class FileHandle {
     this.size = bytes.byteLength;
   }
 
+  async bytes(): Promise<Uint8Array> {
+    const bytes = await this.backend.readBytes(this.uri);
+    this.exists = true;
+    this.size = bytes.byteLength;
+    return bytes;
+  }
+
   delete(): void {
     this.exists = false;
     this.size = 0;
@@ -78,11 +87,29 @@ export function createFileSystem(backend: FileSystemBackend) {
 
   return {
     File,
-    Paths: { cache: backend.cacheDirectory },
+    Paths: { cache: backend.cacheDirectory, document: backend.documentDirectory },
   };
 }
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+export function base64ToBytes(value: string): Uint8Array {
+  const clean = value.replace(/[^A-Za-z0-9+/=]/g, '');
+  const padding = clean.endsWith('==') ? 2 : clean.endsWith('=') ? 1 : 0;
+  const out = new Uint8Array(Math.max(0, (clean.length * 3) / 4 - padding));
+  let offset = 0;
+  for (let index = 0; index < clean.length; index += 4) {
+    const a = B64.indexOf(clean[index] ?? 'A');
+    const b = B64.indexOf(clean[index + 1] ?? 'A');
+    const c = clean[index + 2] === '=' ? 0 : B64.indexOf(clean[index + 2] ?? 'A');
+    const d = clean[index + 3] === '=' ? 0 : B64.indexOf(clean[index + 3] ?? 'A');
+    const triple = (a << 18) | (b << 12) | (c << 6) | d;
+    if (offset < out.length) out[offset++] = (triple >> 16) & 255;
+    if (offset < out.length) out[offset++] = (triple >> 8) & 255;
+    if (offset < out.length) out[offset++] = triple & 255;
+  }
+  return out;
+}
 
 export function bytesToBase64(bytes: Uint8Array): string {
   let out = '';

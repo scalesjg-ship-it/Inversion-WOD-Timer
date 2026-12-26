@@ -59,4 +59,13 @@ describe('voice countdown preference', () => {
       beatRingBpm: 128,
     });
   });
+
+  it('keeps a saved clock zoom and clamps a value that would clip or vanish', async () => {
+    expect(sanitizePreferences({}).clockZoom).toBe(1);
+    expect(sanitizePreferences({ clockZoom: 0.2 }).clockZoom).toBe(0.6);
+    expect(sanitizePreferences({ clockZoom: 9 }).clockZoom).toBe(1.2);
+    await savePreferences({ ...DEFAULT_PREFERENCES, clockZoom: 0.8 });
+    expect(await AsyncStorage.getItem(PREFERENCES_STORAGE_KEY)).toContain('"clockZoom":0.8');
+    expect((await loadPreferences()).clockZoom).toBe(0.8);
+  });
 });

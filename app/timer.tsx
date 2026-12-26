@@ -1,4 +1,3 @@
-import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { router, useFocusEffect, usePreventRemove } from 'expo-router';
@@ -11,6 +10,7 @@ import { phaseLabelInk, readableDigitColor, screenColors } from '@/src/branding/
 import { clockEdgeHeight, clockFontFamily } from '@/src/branding/palettes';
 import { showsClockBackdrop, showsTvHeaderLogo } from '@/src/branding/watermark';
 import type { Branding } from '@/src/branding/types';
+import { BrandLogo } from '@/src/components/BrandLogo';
 import { LiveBeatRing } from '@/src/components/BeatRingView';
 import { CornerLogo, LogoBackdrop } from '@/src/components/LogoBackdrop';
 import { TvFocusPressable } from '@/src/components/TvFocus';
@@ -41,8 +41,10 @@ import {
 } from '@/src/timer/roundCounter';
 import { formatSeconds } from '@/src/timer/format';
 import { configForPart } from '@/src/timer/engine';
+import { timerScreenTint } from '@/src/timer/screenTint';
 import { useTimer } from '@/src/timer/useTimer';
 import type { Phase } from '@/src/timer/types';
+import { applyClockZoom, showsClockZoom, stepClockZoom } from '@/src/tv/clockZoom';
 import { clockStatusHint } from '@/src/tv/copy';
 import { fitClock, fitTvStyle, isTenFootLayout, scaleTvStyle, tvClockChrome, tvSafeBox, tvSafeInset, tvScale, tvScaled } from '@/src/tv/layout';
 import { tvAppleTimerFrame } from '@/src/tv/timerFrame';
@@ -77,7 +79,7 @@ export default function TimerRoute() {
 function TimerScreen() {
   const { session, rounds, restoredEngine, rememberEngine, dismissActiveWorkout } = useTimerSession();
   const { branding } = useBranding();
-  const { preferences } = usePreferences();
+  const { preferences, update: updatePreferences } = usePreferences();
   const [config] = useState(session.config);
   const [label] = useState(session.label);
   const [bootEngine] = useState(() =>
@@ -124,6 +126,8 @@ function TimerScreen() {
   const [primaryNode, setPrimaryNode] = useState<ComponentRef<typeof Pressable> | null>(null);
   const [stopTag, onStopHost] = useTvFocusTag();
   const [resetTag, onResetHost] = useTvFocusTag();
+  const [zoomOutTag, onZoomOutHost] = useTvFocusTag();
+  const [zoomInTag, onZoomInHost] = useTvFocusTag();
   const appleTv = watchDirectLinkEnabled({ os: Platform.OS, tv });
   const [confirmResetTag, onConfirmResetHost] = useTvFocusTag();
   const [confirmCancelTag, onConfirmCancelHost] = useTvFocusTag();
@@ -134,6 +138,12 @@ function TimerScreen() {
   const handleMenuRef = useRef<(finish?: () => void) => void>(() => {});
   const palette = screenColors(branding);
   const phaseColor = phaseInk(timer.snapshot.phase, branding, timer.snapshot.warningActive);
+  const screenTint = timerScreenTint({
+    phase: timer.snapshot.phase,
+    remainingInPhaseMs: timer.snapshot.remainingInPhaseMs,
+    paused: timer.snapshot.paused,
+    running: timer.snapshot.running,
+  });
   const digits = palette.digits;
   const clockText = formatSnapshot(timer.snapshot, config);
   // Multi-part: the clock follows the current part. AMRAP and For Time parts
@@ -551,13 +561,15 @@ function TimerScreen() {
     morePartsAfter: timer.snapshot.nextPartName != null,
   });
   const transportRoles = transport.map((button) => button.role);
+  const zoomVisible = showsClockZoom(tv, timer.snapshot.phase, timer.snapshot.running, timer.snapshot.paused);
+  const lastTransportRole = transportRoles[transportRoles.length - 1] ?? 'primary';
   const appleFrame = appleTv
     ? tvAppleTimerFrame({
         screenWidth: width,
         screenHeight: height,
         safeBottom: safe.bottom,
         safeHorizontal: Math.max(safe.left, safe.right),
-        buttonCount: transport.length,
+        buttonCount: transport.length + (zoomVisible ? 2 : 0),
         linkStatus: false,
         warning: timer.snapshot.warningActive,
         paused: timer.snapshot.paused,
@@ -573,21 +585,30 @@ function TimerScreen() {
   const liftClock = counting && !tv && !landscape && controlsHeight > 0;
   const faceBottom = liftClock ? controlsHeight + safe.bottom + 8 : 0;
   const metaReserve = (appleFrame ? appleFrame.metaBlock : 150) + roundReserve + (tv ? partReserve : 0);
-  const clock = fitClock({
+  const clockInset = tv
+    ? faceReady
+      ? clockChrome.phase + 16 + metaReserve
+      : headerBlock + (appleFrame ? appleFrame.faceBottom : safe.bottom) + clockChrome.phase + (appleFrame ? metaReserve + 20 : 170)
+    : liftClock
+      ? safe.top + 58 + 36 + 150
+      : safe.top + safe.bottom + 58 + 36 + 96 + (landscape ? 16 : 80) + partReserve;
+  const fittedClock = fitClock({
     text: clockText,
     screenWidth: faceReady ? faceBox.width : width,
     screenHeight: faceReady ? faceBox.height : height - faceBottom,
     tenFoot,
     fillFrame: tv,
     horizontalInset: side * 2,
-    verticalInset: tv
-      ? faceReady
-        ? clockChrome.phase + 16 + metaReserve
-        : headerBlock + (appleFrame ? appleFrame.faceBottom : safe.bottom) + clockChrome.phase + (appleFrame ? metaReserve + 20 : 170)
-      : liftClock
-        ? safe.top + 58 + 36 + 150
-        : safe.top + safe.bottom + 58 + 36 + 96 + (landscape ? 16 : 80) + partReserve,
+    verticalInset: clockInset,
   });
+  const clock = tv
+    ? applyClockZoom(
+        fittedClock,
+        preferences.clockZoom,
+        clockText,
+        (faceReady ? faceBox.height : height - faceBottom) - clockInset,
+      )
+    : fittedClock;
   const labelGap = tv ? 8 : 10 - Math.round(clock.fontSize * 0.22);
 
   const tagFor = (role: TransportRole) => {
@@ -680,10 +701,66 @@ function TimerScreen() {
                 : undefined
           }
           focusLeft={tagFor(transportNeighbor(transportRoles, button.role, -1))}
-          focusRight={tagFor(transportNeighbor(transportRoles, button.role, 1))}
+          focusRight={
+            zoomVisible && button.role === lastTransportRole
+              ? zoomOutTag
+              : tagFor(transportNeighbor(transportRoles, button.role, 1))
+          }
           focusUp={null}
         />
       ))}
+      {zoomVisible ? (
+        <>
+          <TvFocusPressable
+            accent={digits}
+            accessibilityRole="button"
+            accessibilityLabel="Zoom clock out"
+            testID="timer-zoom-out"
+            onHost={onZoomOutHost}
+            focusable={confirmKind === null}
+            focusLeft={tagFor(lastTransportRole)}
+            focusRight={zoomInTag}
+            focusUp={null}
+            onPress={() => void updatePreferences({ clockZoom: stepClockZoom(preferences.clockZoom, -1) })}
+            style={{
+              minHeight: appleFrame?.button.minHeight ?? Math.round(72 * typeScale),
+              minWidth: appleFrame ? Math.round(appleFrame.button.minWidth * 0.42) : Math.round(96 * typeScale),
+              borderRadius: appleFrame?.button.radius ?? 18,
+              borderWidth: 1,
+              borderColor: digits,
+              alignItems: 'center',
+              justifyContent: 'center',
+              paddingHorizontal: 12,
+            }}
+          >
+            <Text style={{ color: digits, fontFamily: 'Oswald', fontSize: appleFrame?.button.fontSize ?? Math.round(32 * typeScale) }}>−</Text>
+          </TvFocusPressable>
+          <TvFocusPressable
+            accent={digits}
+            accessibilityRole="button"
+            accessibilityLabel="Zoom clock in"
+            testID="timer-zoom-in"
+            onHost={onZoomInHost}
+            focusable={confirmKind === null}
+            focusLeft={zoomOutTag}
+            focusRight={zoomInTag}
+            focusUp={null}
+            onPress={() => void updatePreferences({ clockZoom: stepClockZoom(preferences.clockZoom, 1) })}
+            style={{
+              minHeight: appleFrame?.button.minHeight ?? Math.round(72 * typeScale),
+              minWidth: appleFrame ? Math.round(appleFrame.button.minWidth * 0.42) : Math.round(96 * typeScale),
+              borderRadius: appleFrame?.button.radius ?? 18,
+              borderWidth: 1,
+              borderColor: digits,
+              alignItems: 'center',
+              justifyContent: 'center',
+              paddingHorizontal: 12,
+            }}
+          >
+            <Text style={{ color: digits, fontFamily: 'Oswald', fontSize: appleFrame?.button.fontSize ?? Math.round(32 * typeScale) }}>+</Text>
+          </TvFocusPressable>
+        </>
+      ) : null}
     </>
   );
   // On Vega OS 2.0 (kepler), wrapping the whole screen in TVFocusGuideView with destinations
@@ -715,7 +792,16 @@ function TimerScreen() {
       {branding.backgroundStyle === 'vignette' ? (
         <View pointerEvents="none" style={[styles.vignette, tv && { borderWidth: tvScaled(72, width, height) }]} />
       ) : null}
-      <View pointerEvents="none" style={[styles.wash, { backgroundColor: phaseColor }]} />
+      <View
+        pointerEvents="none"
+        testID="timer-phase-tint"
+        style={[
+          styles.wash,
+          screenTint.kind === 'none'
+            ? { backgroundColor: phaseColor }
+            : { backgroundColor: screenTint.color, opacity: screenTint.opacity },
+        ]}
+      />
       <View
         pointerEvents="box-none"
         onLayout={
@@ -798,8 +884,9 @@ function TimerScreen() {
                 },
               ]}
               numberOfLines={1}
-              adjustsFontSizeToFit
+              adjustsFontSizeToFit={!tv}
               minimumFontScale={0.35}
+              allowFontScaling={!tv}
               testID="timer-clock"
             >
               {clockText}
@@ -939,10 +1026,9 @@ function TimerScreen() {
           {tv ? (
             <View pointerEvents="none" style={styles.tvBrand}>
               {headerLogo && branding.logoUri ? (
-                <Image
-                  source={{ uri: branding.logoUri }}
+                <BrandLogo
+                  uri={branding.logoUri}
                   contentFit="contain"
-                  accessible={false}
                   testID="timer-logo"
                   style={{ width: clockChrome.logo, height: clockChrome.logo }}
                 />

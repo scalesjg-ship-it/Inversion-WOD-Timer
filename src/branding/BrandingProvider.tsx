@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
+import { persistLogo } from './persistLogo';
 import { loadBranding, sanitizeBranding, saveBranding } from './storage';
 import { DEFAULT_BRANDING, type Branding } from './types';
 
@@ -23,10 +24,23 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-    void loadBranding().then((loaded) => {
+    void loadBranding().then(async (loaded) => {
       if (cancelled) return;
-      brandingRef.current = loaded;
-      setBranding(loaded);
+      let next = loaded;
+      if (loaded.logoUri) {
+        try {
+          const logoUri = await persistLogo(loaded.logoUri);
+          if (logoUri !== loaded.logoUri) {
+            next = sanitizeBranding({ ...loaded, logoUri });
+            await saveBranding(next);
+          }
+        } catch {
+          next = loaded;
+        }
+      }
+      if (cancelled) return;
+      brandingRef.current = next;
+      setBranding(next);
       setReady(true);
     });
     return () => {

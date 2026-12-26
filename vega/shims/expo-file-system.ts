@@ -1,6 +1,6 @@
 import * as LegacyFileSystem from '@amazon-devices/expo-file-system';
 
-import { bytesToBase64, createFileSystem, type FileSystemBackend } from './fileSystemCore';
+import { base64ToBytes, bytesToBase64, createFileSystem, type FileSystemBackend } from './fileSystemCore';
 
 type Legacy = {
   cacheDirectory?: string | null;
@@ -8,6 +8,7 @@ type Legacy = {
   downloadAsync: (url: string, fileUri: string) => Promise<{ uri: string; status?: number }>;
   getInfoAsync: (uri: string) => Promise<{ exists: boolean; size?: number }>;
   writeAsStringAsync: (uri: string, contents: string, options?: { encoding?: string }) => Promise<void>;
+  readAsStringAsync: (uri: string, options?: { encoding?: string }) => Promise<string>;
   deleteAsync: (uri: string, options?: { idempotent?: boolean }) => Promise<void>;
 };
 
@@ -15,6 +16,7 @@ const legacy = LegacyFileSystem as unknown as Legacy;
 
 const backend: FileSystemBackend = {
   cacheDirectory: legacy.cacheDirectory || legacy.documentDirectory || 'file:///cache/',
+  documentDirectory: legacy.documentDirectory || legacy.cacheDirectory || 'file:///data/',
   async download(url, destination) {
     const result = await legacy.downloadAsync(url, destination);
     const info = await legacy.getInfoAsync(result.uri || destination);
@@ -26,6 +28,10 @@ const backend: FileSystemBackend = {
   },
   async writeBytes(uri, bytes) {
     await legacy.writeAsStringAsync(uri, bytesToBase64(bytes), { encoding: 'base64' });
+  },
+  async readBytes(uri) {
+    const encoded = await legacy.readAsStringAsync(uri, { encoding: 'base64' });
+    return base64ToBytes(encoded);
   },
   async remove(uri) {
     await legacy.deleteAsync(uri, { idempotent: true });

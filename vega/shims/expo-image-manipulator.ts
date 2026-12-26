@@ -42,15 +42,11 @@ export const ImageManipulator = {
               save.format === SaveFormat.JPEG || save.format === 'jpeg'
                 ? (manipulator.SaveFormat?.JPEG ?? 'jpeg')
                 : (manipulator.SaveFormat?.PNG ?? 'png');
-            try {
-              return await manipulator.manipulateAsync(uri, actions, {
-                base64: save.base64,
-                compress: save.compress,
-                format,
-              });
-            } catch {
-              return { uri, width: 0, height: 0 };
-            }
+            return manipulator.manipulateAsync(uri, actions, {
+              base64: save.base64,
+              compress: save.compress,
+              format,
+            });
           },
         };
       },

@@ -23,10 +23,11 @@ const fileAliases = {
   // Upstream expo-modules-core reads react-native NativeModules at load, which is
   // a fatal bridgeless invariant on Vega OS 2.0.
   'expo-modules-core': path.resolve(projectRoot, 'shims/expo-modules-core.ts'),
+  // Native AsyncStorage plus a document-file fallback so settings survive restart.
+  '@react-native-async-storage/async-storage': path.resolve(projectRoot, 'shims/async-storage.ts'),
 };
 
 const packageAliases = {
-  '@react-native-async-storage/async-storage': '@amazon-devices/react-native-async-storage__async-storage',
   'react-native-svg': '@amazon-devices/react-native-svg',
   'react-native-safe-area-context': '@amazon-devices/react-native-safe-area-context',
   'expo-font': '@amazon-devices/expo-font',
@@ -42,6 +43,8 @@ const config = {
   resolver: {
     nodeModulesPaths: [path.resolve(projectRoot, 'node_modules')],
     disableHierarchicalLookup: true,
+    platforms: ['kepler', 'android', 'ios'],
+    preferNativePlatform: true,
     extraNodeModules: {
       // Vega's runtime is the Kepler fork. Stock react-native 0.83 omits TV modules
       // that the Amazon Expo ports import, including registerGeneratedViewConfig.

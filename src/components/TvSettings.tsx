@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { useTVEventHandler } from '@/src/tv/tvEvents';
 
+import { committedGymName, GYM_NAME_SAVE_MS } from '@/src/branding/gymNameDraft';
 import { BRAND_TEMPLATES, COLOR_PALETTES, paletteColors, paletteMatches, templateMatches, templatePatch } from '@/src/branding/palettes';
 import { RESET_BRAND_LABEL, type BackgroundStyle, type Branding, type ClockWeight, type LogoPlacement } from '@/src/branding/types';
 import { QrMark } from '@/src/branding/lan/QrMark';
@@ -749,6 +750,28 @@ function DetailBody({
   onDetail: (id: string) => void;
   focusOption: (id: string) => void;
 }) {
+  const nameRef = useRef(name);
+  const savedNameRef = useRef(branding.gymName);
+  useEffect(() => {
+    nameRef.current = name;
+    savedNameRef.current = branding.gymName;
+  }, [branding.gymName, name]);
+  const commitBrandName = useCallback(() => {
+    const next = committedGymName(nameRef.current, savedNameRef.current);
+    if (next !== nameRef.current) setName(next);
+    if (next !== savedNameRef.current) void update({ gymName: next });
+  }, [setName, update]);
+  useEffect(() => {
+    if (categoryId !== 'brand') return undefined;
+    const timer = setTimeout(() => commitBrandName(), GYM_NAME_SAVE_MS);
+    return () => clearTimeout(timer);
+  }, [categoryId, commitBrandName, name]);
+  useEffect(() => {
+    return () => {
+      const next = committedGymName(nameRef.current, savedNameRef.current);
+      if (next !== savedNameRef.current) void update({ gymName: next });
+    };
+  }, [update]);
   const heading = (label: string) => (
     <Text key={label} style={[styles.header, { fontSize: metricsHeader, lineHeight: metricsHeader + 4 }]}>
       {label}
@@ -786,14 +809,6 @@ function DetailBody({
 
   switch (categoryId) {
     case 'brand': {
-      const commitBrandName = () => {
-        const next = name.trim().slice(0, 48);
-        if (!next) {
-          setName(branding.gymName);
-          return;
-        }
-        void update({ gymName: next });
-      };
       return (
         <View style={{ gap }} onLayout={(e) => rememberDetailRoot(e.nativeEvent.layout.y)}>
           {heading('Gym name')}
@@ -827,6 +842,7 @@ function DetailBody({
               onHost={(node) => bind('brand-name', node)}
               onFocus={() => onDetail('brand-name')}
               {...optionLinks('brand-name')}
+              onBlur={commitBrandName}
               onEndEditing={commitBrandName}
               placeholder="Gym name"
               placeholderTextColor={chrome.muted}

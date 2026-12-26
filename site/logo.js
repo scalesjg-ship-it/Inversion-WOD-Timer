@@ -2,6 +2,9 @@
   var TOKEN = /^[0-9a-f]{32}$/;
   var CHUNK = 1800;
   var MAX_BYTES = 900000;
+  var HEARTBEAT_MS = 20000;
+  var JOIN_WAIT_MS = 8000;
+  var OPEN = 1;
   var params = new URLSearchParams(location.search);
   var token = (params.get('t') || '').trim();
   var supabaseUrl = (params.get('u') || '').trim().replace(/\/$/, '');
@@ -29,67 +32,169 @@
     encodeURIComponent(anonKey) +
     '&vsn=1.0.0';
   var topic = 'realtime:americana-logo-' + token;
-  var socket = new WebSocket(wsUrl);
+  var socket = null;
   var joined = false;
+  var closed = false;
   var ref = 1;
+  var joinRef = '1';
   var pendingAck = null;
+  var heartTimer = null;
+  var reconnectTimer = null;
+  var waiters = [];
 
   function nextRef() {
     ref += 1;
     return String(ref);
   }
 
-  function broadcast(payload) {
-    socket.send(
-      JSON.stringify({
-        topic: topic,
-        event: 'broadcast',
-        payload: { type: 'broadcast', event: 'americana', payload: payload },
-        ref: nextRef(),
-        join_ref: '1',
-      }),
-    );
+  function stopHeart() {
+    if (heartTimer) {
+      clearTimeout(heartTimer);
+      heartTimer = null;
+    }
   }
 
-  socket.onopen = function () {
-    socket.send(
-      JSON.stringify({
-        topic: topic,
-        event: 'phx_join',
-        payload: {
-          config: { broadcast: { ack: false, self: false }, presence: { enabled: false }, private: false },
-          access_token: anonKey,
-        },
-        ref: '1',
-        join_ref: '1',
-      }),
-    );
-  };
-  socket.onmessage = function (event) {
-    var frame;
+  function resolveWaiters() {
+    var current = waiters;
+    waiters = [];
+    current.forEach(function (waiter) {
+      clearTimeout(waiter.timer);
+      waiter.resolve();
+    });
+  }
+
+  function rejectWaiters(message) {
+    var current = waiters;
+    waiters = [];
+    current.forEach(function (waiter) {
+      clearTimeout(waiter.timer);
+      waiter.reject(new Error(message));
+    });
+  }
+
+  function sendFrame(frame) {
+    if (!socket || socket.readyState !== OPEN) throw new Error('socket-closed');
+    socket.send(JSON.stringify(frame));
+  }
+
+  function broadcast(payload) {
+    sendFrame({
+      topic: topic,
+      event: 'broadcast',
+      payload: { type: 'broadcast', event: 'americana', payload: payload },
+      ref: nextRef(),
+      join_ref: joinRef,
+    });
+  }
+
+  function beat() {
+    if (closed || !joined) return;
     try {
-      frame = JSON.parse(event.data);
+      sendFrame({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: nextRef() });
     } catch (error) {
+      drop();
       return;
     }
-    if (frame.event === 'phx_reply' && frame.ref === '1' && frame.payload && frame.payload.status === 'ok') {
-      joined = true;
-      broadcast({ kind: 'logo-hello', token: token });
-      return;
-    }
-    var payload = frame.payload && frame.payload.payload ? frame.payload.payload : frame.payload;
-    if (!payload || typeof payload !== 'object') return;
-    if (payload.kind === 'logo-ready' && typeof payload.gymName === 'string' && !gym.value) {
-      gym.value = payload.gymName;
-    }
-    if (payload.kind === 'logo-ack' && pendingAck) {
-      pendingAck(payload);
-      pendingAck = null;
-    }
-  };
-  socket.onerror = function () {
-    say('The phone could not reach the TV. Both need internet.');
-  };
+    heartTimer = setTimeout(beat, HEARTBEAT_MS);
+  }
+
+  function drop() {
+    if (closed) return;
+    joined = false;
+    stopHeart();
+    socket = null;
+    if (reconnectTimer) return;
+    reconnectTimer = setTimeout(function () {
+      reconnectTimer = null;
+      connect();
+    }, 800);
+  }
+
+  function connect() {
+    if (closed) return;
+    joined = false;
+    stopHeart();
+    try {
+      if (socket) socket.close();
+    } catch (error) {}
+    var next = new WebSocket(wsUrl);
+    socket = next;
+    next.onopen = function () {
+      if (closed || socket !== next) return;
+      joinRef = nextRef();
+      try {
+        sendFrame({
+          topic: topic,
+          event: 'phx_join',
+          payload: {
+            config: { broadcast: { ack: false, self: false }, presence: { enabled: false }, private: false },
+            access_token: anonKey,
+          },
+          ref: joinRef,
+          join_ref: joinRef,
+        });
+      } catch (error) {
+        drop();
+      }
+    };
+    next.onmessage = function (event) {
+      if (closed || socket !== next) return;
+      var frame;
+      try {
+        frame = JSON.parse(event.data);
+      } catch (error) {
+        return;
+      }
+      if (frame.event === 'phx_reply' && String(frame.ref) === joinRef && frame.payload && frame.payload.status === 'ok') {
+        joined = true;
+        stopHeart();
+        heartTimer = setTimeout(beat, HEARTBEAT_MS);
+        resolveWaiters();
+        try {
+          broadcast({ kind: 'logo-hello', token: token });
+        } catch (error) {
+          drop();
+        }
+        return;
+      }
+      var payload = frame.payload && frame.payload.payload ? frame.payload.payload : frame.payload;
+      if (!payload || typeof payload !== 'object') return;
+      if (payload.kind === 'logo-ready' && typeof payload.gymName === 'string' && !gym.value) {
+        gym.value = payload.gymName;
+      }
+      if (payload.kind === 'logo-ack' && pendingAck) {
+        pendingAck(payload);
+        pendingAck = null;
+      }
+    };
+    next.onerror = function () {
+      if (socket === next) drop();
+    };
+    next.onclose = function () {
+      if (socket === next) drop();
+    };
+  }
+
+  function ensureJoined() {
+    if (joined && socket && socket.readyState === OPEN) return Promise.resolve();
+    if (closed) return Promise.reject(new Error('closed'));
+    if (!socket) connect();
+    return new Promise(function (resolve, reject) {
+      var waiter = {
+        resolve: resolve,
+        reject: reject,
+        timer: setTimeout(function () {
+          waiters = waiters.filter(function (item) {
+            return item !== waiter;
+          });
+          reject(new Error('join-timeout'));
+        }, JOIN_WAIT_MS),
+      };
+      waiters.push(waiter);
+    });
+  }
+
+  connect();
 
   function loadImage(file) {
     return new Promise(function (resolve, reject) {
@@ -144,13 +249,13 @@
       say('Choose a photo first.');
       return;
     }
-    if (!joined) {
-      say('Still connecting to the TV. Wait a moment and try again.');
-      return;
-    }
     send.disabled = true;
-    say('Sending…');
-    loadImage(file)
+    say('Connecting to the TV…');
+    ensureJoined()
+      .then(function () {
+        say('Sending…');
+        return loadImage(file);
+      })
       .then(resize)
       .then(function (blob) {
         if (!blob) throw new Error('resize');
@@ -161,26 +266,28 @@
         var data = toBase64(bytes);
         var chunks = [];
         for (var i = 0; i < data.length; i += CHUNK) chunks.push(data.slice(i, i + CHUNK));
-        broadcast({
-          kind: 'logo-meta',
-          token: token,
-          gymName: (gym.value || '').trim().slice(0, 48),
-          mime: 'jpeg',
-          bytes: bytes.length,
-          chunks: chunks.length,
-        });
-        chunks.forEach(function (chunk, index) {
-          broadcast({ kind: 'logo-chunk', token: token, index: index, data: chunk });
-        });
-        return new Promise(function (resolve) {
-          pendingAck = resolve;
-          broadcast({ kind: 'logo-done', token: token });
-          setTimeout(function () {
-            if (pendingAck) {
-              pendingAck({ ok: false, message: 'The TV did not confirm. Keep Settings → Logo open and try again.' });
-              pendingAck = null;
-            }
-          }, 20000);
+        return ensureJoined().then(function () {
+          broadcast({
+            kind: 'logo-meta',
+            token: token,
+            gymName: (gym.value || '').trim().slice(0, 48),
+            mime: 'jpeg',
+            bytes: bytes.length,
+            chunks: chunks.length,
+          });
+          chunks.forEach(function (chunk, index) {
+            broadcast({ kind: 'logo-chunk', token: token, index: index, data: chunk });
+          });
+          return new Promise(function (resolve) {
+            pendingAck = resolve;
+            broadcast({ kind: 'logo-done', token: token });
+            setTimeout(function () {
+              if (pendingAck) {
+                pendingAck({ ok: false, message: 'The TV did not confirm. Keep Settings → Logo open and try again.' });
+                pendingAck = null;
+              }
+            }, 20000);
+          });
         });
       })
       .then(function (ack) {
@@ -188,7 +295,7 @@
         if (!ack.ok) send.disabled = false;
       })
       .catch(function () {
-        say('That photo could not be sent. Use a JPEG or PNG.');
+        say('That photo could not be sent. Keep Settings → Logo open and try again.');
         send.disabled = false;
       });
   });

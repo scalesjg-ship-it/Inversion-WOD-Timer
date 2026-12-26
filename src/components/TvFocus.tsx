@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState, type ComponentRef, type React
 import {
   Platform,
   Pressable,
+  StyleSheet,
   TextInput,
+  View,
   useWindowDimensions,
   type PressableProps,
   type StyleProp,
@@ -143,7 +145,13 @@ export function TvTextField({
   }, []);
   const linked =
     tv && (focusUp != null || focusDown != null || focusLeft != null || focusRight != null || onHost != null);
-  return (
+  const flat = StyleSheet.flatten(style) ?? {};
+  const ring = focusChrome(tv, focused, accent, {
+    scale: false,
+    tint: false,
+    borderWidth: tv ? tvScaled(TV_FOCUS_BORDER, width, height) : undefined,
+  });
+  const field = (
     <TextInput
       {...rest}
       editable={rest.editable !== false}
@@ -164,14 +172,24 @@ export function TvTextField({
         if (tv) setFocused(false);
         onBlur?.(event);
       }}
-      style={[
-        style,
-        focusChrome(tv, focused, accent, {
-          scale: false,
-          tint: false,
-          borderWidth: tv ? tvScaled(TV_FOCUS_BORDER, width, height) : undefined,
-        }),
-      ]}
+      style={[style, tv ? { borderWidth: 0, width: '100%' } : ring]}
     />
+  );
+  if (!tv) return field;
+  // Vega insets a native TextInput border, so the yellow ring sits on a wrapper.
+  return (
+    <View
+      collapsable={false}
+      style={[
+        {
+          alignSelf: 'stretch',
+          borderRadius: typeof flat.borderRadius === 'number' ? flat.borderRadius : 14,
+          backgroundColor: typeof flat.backgroundColor === 'string' ? flat.backgroundColor : undefined,
+        },
+        ring,
+      ]}
+    >
+      {field}
+    </View>
   );
 }

@@ -20,6 +20,7 @@
     "@amazon-devices/expo-network": "~3.0.2",
     "@amazon-devices/expo-splash-screen": "~3.0.0",
     "@amazon-devices/react-native-async-storage__async-storage": "~2.1.0",
+    "@react-native-async-storage/async-storage": "1.23.1",
     "@amazon-devices/react-native-kepler": "~4.0.0",
     "@amazon-devices/react-native-safe-area-context": "~8.0.0",
     "@amazon-devices/react-native-svg": "~3.0.0",
