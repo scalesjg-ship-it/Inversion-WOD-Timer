@@ -13,6 +13,7 @@ import { PreferencesProvider, usePreferences } from '@/src/preferences/Preferenc
 import { PhoneRemoteProvider } from '@/src/remote/phone/PhoneRemoteProvider';
 import { RemoteLinkProvider } from '@/src/remote/RemoteLinkProvider';
 import { StoreReviewLaunch } from '@/src/review/StoreReviewLaunch';
+import { TvKeepAwake } from '@/src/tv/TvKeepAwake';
 import { ResumeActiveWorkout } from '@/src/session/ResumeActiveWorkout';
 import { TimerSessionProvider, useTimerSession } from '@/src/session/TimerSession';
 import { chrome } from '@/src/theme/chrome';
@@ -81,6 +82,7 @@ function RootGate({ fontsLoaded }: { fontsLoaded: boolean }) {
   return (
     <>
       <StatusBar style="light" />
+      <TvKeepAwake />
       <Stack
         screenOptions={{
           headerShown: false,

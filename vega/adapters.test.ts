@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { packagedCuePath, stripFileScheme } from '../src/audio/cueAssets';
-import { activateKeepAwakeAsync, deactivateKeepAwake } from './shims/expo-keep-awake';
 import { impactAsync } from './shims/expo-haptics';
+import { createKeepAwakeController } from './shims/keepAwakeCore';
 import { base64ToBytes, bytesToBase64, createFileSystem, type FileSystemBackend } from './shims/fileSystemCore';
 import tcp from './shims/react-native-tcp-socket';
 import { readFileSync } from 'node:fs';
@@ -79,10 +79,14 @@ describe('Vega adapters', () => {
     expect(stripFileScheme('file:///pkg/assets/raw/tick.wav')).toBe('/pkg/assets/raw/tick.wav');
   });
 
-  it('keeps keep-awake and haptics as no-ops', async () => {
-    await expect(activateKeepAwakeAsync()).resolves.toBeUndefined();
-    await expect(deactivateKeepAwake()).resolves.toBeUndefined();
+  it('keeps haptics as a no-op and wires Vega keep-awake to a silent playback session', async () => {
     await expect(impactAsync('light')).resolves.toBeUndefined();
+    const source = readFileSync(join(__dirname, 'shims/expo-keep-awake.ts'), 'utf8');
+    expect(source).toContain('AudioPlayer');
+    expect(source).toContain('silence.wav');
+    expect(source).toContain('loop = true');
+    expect(source).not.toContain('setMediaControlFocus');
+    expect(readFileSync(join(__dirname, 'assets/raw/silence.wav')).byteLength).toBeGreaterThan(1000);
   });
 
   it('reports the Wi-Fi logo upload and TCP server as unavailable', () => {
@@ -96,6 +100,8 @@ describe('Vega adapters', () => {
     const manifest = readFileSync(join(__dirname, 'manifest.toml'), 'utf8');
     expect(manifest).toContain('com.amazon.inputmethod.service');
     expect(manifest).toContain('com.amazon.inputd.service');
+    expect(manifest).toContain('com.amazon.media.playersession.service');
+    expect(manifest).toContain('com.amazon.audio.stream');
   });
 
   it('reads pairing keys from the Vega build environment and never hardcodes them', () => {
@@ -116,14 +122,30 @@ describe('Vega adapters', () => {
 
   it('returns Promises from keep-awake so the timer can chain .catch() when it stops', async () => {
     // Regression: a non-Promise deactivateKeepAwake crashed Pause, Finish, Reset, and Back on Vega.
-    const activate = activateKeepAwakeAsync('timer');
-    const deactivate = deactivateKeepAwake('timer');
+    const controller = createKeepAwakeController({
+      start: async () => undefined,
+      stop: async () => undefined,
+    });
+    const activate = controller.activate('timer');
+    const deactivate = controller.deactivate('timer');
     expect(activate).toBeInstanceOf(Promise);
     expect(deactivate).toBeInstanceOf(Promise);
     expect(() => activate.catch(() => undefined)).not.toThrow();
     expect(() => deactivate.catch(() => undefined)).not.toThrow();
     await expect(activate).resolves.toBeUndefined();
     await expect(deactivate).resolves.toBeUndefined();
+    const source = readFileSync(join(__dirname, 'shims/expo-keep-awake.ts'), 'utf8');
+    expect(source).toContain('export async function activateKeepAwakeAsync');
+    expect(source).toContain('export function deactivateKeepAwake');
+    expect(source).toContain('return controller.deactivate(tag)');
+  });
+
+  it('holds the TV screen awake from the root layout while the app is active', () => {
+    const layout = readFileSync(join(__dirname, '../app/_layout.tsx'), 'utf8');
+    expect(layout).toContain('<TvKeepAwake />');
+    const keep = readFileSync(join(__dirname, '../src/tv/TvKeepAwake.tsx'), 'utf8');
+    expect(keep).toContain('americana-tv');
+    expect(keep).toContain('Platform.isTV');
   });
 
   it('keeps the Vega timer clock, logo page, and text-field ring on the fixed paths', () => {
