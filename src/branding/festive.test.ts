@@ -35,25 +35,30 @@ vi.mock('@react-native-async-storage/async-storage', () => {
 });
 
 describe('festive themes', () => {
-  it('lists Off and the six holiday looks', () => {
+  it('lists Off, Auto, and the holiday looks', () => {
     expect(FESTIVE_THEMES.map((theme) => theme.name)).toEqual([
       'Off',
+      'Auto (by date)',
       'Christmas',
       'Halloween',
       '4th of July',
       "New Year's",
       "St. Patrick's",
+      "Valentine's Day",
+      'Thanksgiving',
       'Cinco de Mayo',
     ]);
     expect(FESTIVE_THEMES[0]?.id).toBe('off');
     expect(FESTIVE_THEMES[0]?.motion).toBe('none');
+    expect(FESTIVE_THEMES[1]?.id).toBe('auto');
+    expect(FESTIVE_THEMES[1]?.motion).toBe('none');
     expect(DEFAULT_BRANDING.festiveTheme).toBe('off');
     expect(DEFAULT_BRANDING.festiveRestore).toBeNull();
   });
 
   it('gives every holiday a readable clock and its own particle motion', () => {
     for (const theme of FESTIVE_THEMES) {
-      if (theme.id === 'off') {
+      if (theme.id === 'off' || theme.id === 'auto') {
         expect(theme.colors).toBeNull();
         expect(festiveParticles(theme.id, 1280, 720)).toEqual([]);
         continue;
@@ -66,13 +71,19 @@ describe('festive themes', () => {
       for (const particle of particles) {
         expect(particle.opacity).toBeLessThanOrEqual(FESTIVE_PARTICLE_OPACITY);
         expect(particle.opacity).toBeGreaterThan(0);
+        expect(particle.x).toBeGreaterThanOrEqual(0);
+        expect(particle.y).toBeGreaterThanOrEqual(0);
+        expect(particle.x).toBeLessThan(1280);
+        expect(particle.y).toBeLessThan(720);
       }
     }
     expect(festiveThemeByMotion('christmas')).toBe('fall');
-    expect(festiveThemeByMotion('halloween')).toBe('float');
-    expect(festiveThemeByMotion('july4')).toBe('twinkle');
-    expect(festiveThemeByMotion('newYear')).toBe('fall');
+    expect(festiveThemeByMotion('halloween')).toBe('fly');
+    expect(festiveThemeByMotion('july4')).toBe('fireworks');
+    expect(festiveThemeByMotion('newYear')).toBe('fireworks');
     expect(festiveThemeByMotion('stPatrick')).toBe('float');
+    expect(festiveThemeByMotion('valentine')).toBe('float');
+    expect(festiveThemeByMotion('thanksgiving')).toBe('fall');
     expect(festiveThemeByMotion('cinco')).toBe('fall');
   });
 
@@ -128,6 +139,8 @@ describe('saved festive theme', () => {
     expect(sanitizeBranding({}).festiveTheme).toBe('off');
     expect(sanitizeBranding({ festiveTheme: 'easter' }).festiveTheme).toBe('off');
     expect(sanitizeBranding({ festiveTheme: 'christmas' }).festiveTheme).toBe('christmas');
+    expect(sanitizeBranding({ festiveTheme: 'auto' }).festiveTheme).toBe('auto');
+    expect(sanitizeBranding({ festiveTheme: 'valentine' }).festiveTheme).toBe('valentine');
   });
 
   it('survives a close and reopen through branding storage', async () => {
@@ -141,6 +154,8 @@ describe('saved festive theme', () => {
   });
 });
 
-function festiveThemeByMotion(id: 'christmas' | 'halloween' | 'july4' | 'newYear' | 'stPatrick' | 'cinco') {
+function festiveThemeByMotion(
+  id: 'christmas' | 'halloween' | 'july4' | 'newYear' | 'stPatrick' | 'valentine' | 'thanksgiving' | 'cinco',
+) {
   return FESTIVE_THEMES.find((theme) => theme.id === id)?.motion;
 }

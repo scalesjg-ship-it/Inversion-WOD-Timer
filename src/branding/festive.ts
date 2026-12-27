@@ -3,8 +3,8 @@ import type { BrandColors, Branding, FestiveThemeId } from './types';
 
 export type { FestiveThemeId };
 
-export type FestiveMotion = 'none' | 'fall' | 'float' | 'twinkle';
-export type FestiveShape = 'dot' | 'rect' | 'star' | 'clover';
+export type FestiveMotion = 'none' | 'fall' | 'float' | 'twinkle' | 'fly' | 'fireworks';
+export type FestiveShape = 'dot' | 'rect' | 'star' | 'clover' | 'heart' | 'ghost' | 'bat' | 'leaf' | 'flake';
 
 export interface FestiveTheme {
   id: FestiveThemeId;
@@ -53,6 +53,14 @@ export const FESTIVE_THEMES: readonly FestiveTheme[] = [
     particleColors: [],
   },
   {
+    id: 'auto',
+    name: 'Auto (by date)',
+    colors: OFF_COLORS,
+    motion: 'none',
+    shapes: [],
+    particleColors: [],
+  },
+  {
     id: 'christmas',
     name: 'Christmas',
     colors: {
@@ -65,7 +73,7 @@ export const FESTIVE_THEMES: readonly FestiveTheme[] = [
       uiColor: '#E4C36A',
     },
     motion: 'fall',
-    shapes: ['dot'],
+    shapes: ['flake', 'dot'],
     particleColors: ['#F4F7FB', '#E8EEF6', '#D9E4F0'],
   },
   {
@@ -80,9 +88,9 @@ export const FESTIVE_THEMES: readonly FestiveTheme[] = [
       backgroundColor: '#120814',
       uiColor: '#FF8A2A',
     },
-    motion: 'float',
-    shapes: ['dot'],
-    particleColors: ['#FF8A2A', '#C084FC', '#FFB020'],
+    motion: 'fly',
+    shapes: ['ghost', 'bat'],
+    particleColors: ['#F4F7FB', '#FF8A2A', '#C084FC'],
   },
   {
     id: 'july4',
@@ -96,7 +104,7 @@ export const FESTIVE_THEMES: readonly FestiveTheme[] = [
       backgroundColor: '#0B1D36',
       uiColor: '#FF4D5A',
     },
-    motion: 'twinkle',
+    motion: 'fireworks',
     shapes: ['star', 'dot'],
     particleColors: ['#FF4D5A', '#F4F7FB', '#6AA6FF'],
   },
@@ -112,9 +120,9 @@ export const FESTIVE_THEMES: readonly FestiveTheme[] = [
       backgroundColor: '#0C0A08',
       uiColor: '#E8C872',
     },
-    motion: 'fall',
-    shapes: ['rect', 'dot'],
-    particleColors: ['#E8C872', '#FFF4D6', '#F4E4C1'],
+    motion: 'fireworks',
+    shapes: ['star', 'dot'],
+    particleColors: ['#E8C872', '#FFF4D6', '#F4E4C1', '#F4F7FB'],
   },
   {
     id: 'stPatrick',
@@ -131,6 +139,38 @@ export const FESTIVE_THEMES: readonly FestiveTheme[] = [
     motion: 'float',
     shapes: ['clover', 'dot'],
     particleColors: ['#3DDC84', '#E4C36A', '#8DFF78'],
+  },
+  {
+    id: 'valentine',
+    name: "Valentine's Day",
+    colors: {
+      workColor: '#FF5A8A',
+      restColor: '#FFB3C7',
+      leadInColor: '#F4F7FB',
+      warningColor: '#FFB020',
+      digitColor: '#FFF0F4',
+      backgroundColor: '#14080C',
+      uiColor: '#FF5A8A',
+    },
+    motion: 'float',
+    shapes: ['heart'],
+    particleColors: ['#FF5A8A', '#FFB3C7', '#F4F7FB'],
+  },
+  {
+    id: 'thanksgiving',
+    name: 'Thanksgiving',
+    colors: {
+      workColor: '#E08A2A',
+      restColor: '#C45C26',
+      leadInColor: '#E4C36A',
+      warningColor: '#FFB020',
+      digitColor: '#F8F1DE',
+      backgroundColor: '#140E08',
+      uiColor: '#E08A2A',
+    },
+    motion: 'fall',
+    shapes: ['leaf'],
+    particleColors: ['#E08A2A', '#C45C26', '#E4C36A', '#8B4518'],
   },
   {
     id: 'cinco',
@@ -219,9 +259,14 @@ function hexOrEmpty(value: unknown): string {
   return typeof value === 'string' ? normalizeHex(value) ?? '' : '';
 }
 
+function restoreGymColors(branding: Branding): Partial<Branding> {
+  return branding.festiveRestore ?? {};
+}
+
 /**
- * Turns a holiday look on or off. Off restores the gym colors saved when the
- * first holiday was chosen. Switching holidays keeps that saved set.
+ * Turns a holiday look on or off. Off and Auto restore the gym colors saved
+ * when the first holiday was chosen. Auto then follows the local date without
+ * swapping the palette. Switching holidays keeps that saved set.
  */
 export function festiveThemePatch(branding: Branding, next: FestiveThemeId): Partial<Branding> {
   const theme = festiveThemeById(next);
@@ -230,15 +275,26 @@ export function festiveThemePatch(branding: Branding, next: FestiveThemeId): Par
       return {
         festiveTheme: 'off',
         festiveRestore: null,
-        ...(branding.festiveRestore ?? {}),
+        ...restoreGymColors(branding),
+      };
+    case 'auto':
+      return {
+        festiveTheme: 'auto',
+        festiveRestore: null,
+        ...restoreGymColors(branding),
       };
     case 'christmas':
     case 'halloween':
     case 'july4':
     case 'newYear':
     case 'stPatrick':
+    case 'valentine':
+    case 'thanksgiving':
     case 'cinco': {
-      const restore = branding.festiveTheme === 'off' || !branding.festiveRestore ? brandColorsOf(branding) : branding.festiveRestore;
+      const restore =
+        branding.festiveTheme === 'off' || branding.festiveTheme === 'auto' || !branding.festiveRestore
+          ? brandColorsOf(branding)
+          : branding.festiveRestore;
       return {
         festiveTheme: theme.id,
         festiveRestore: restore,
@@ -269,13 +325,15 @@ export function festiveParticles(themeId: FestiveThemeId, width: number, height:
     const seed = hash(`${theme.id}:${index}`);
     const shape = theme.shapes[index % theme.shapes.length] ?? 'dot';
     const color = theme.particleColors[index % theme.particleColors.length] ?? '#F4F7FB';
+    const fly = theme.motion === 'fly';
+    const burst = theme.motion === 'fireworks';
     return {
       key: `${theme.id}-${index}`,
       x: ((seed % 1000) / 1000) * Math.max(1, width - 12),
-      y: (((seed >> 3) % 1000) / 1000) * Math.max(1, height - 12),
-      size: 5 + (seed % 6),
+      y: ((((seed >>> 3) % 1000) / 1000) * Math.max(1, height - 12)),
+      size: fly ? 26 + (seed % 12) : burst ? 12 + (seed % 8) : 5 + (seed % 6),
       delay: (seed % 2400) / 1000,
-      duration: 9 + (seed % 7),
+      duration: fly ? 11 + (seed % 6) : burst ? 2.4 + (seed % 3) : 9 + (seed % 7),
       drift: ((seed % 17) - 8) * 2,
       opacity: FESTIVE_PARTICLE_OPACITY * (0.7 + ((seed % 30) / 100)),
       color,

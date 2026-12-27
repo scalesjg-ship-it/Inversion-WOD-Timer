@@ -142,7 +142,7 @@ describe('TV settings layout', () => {
     });
     expect(settingsNeighbor({ zone: 'detail', index: colors, id: 'festive-off' }, 'right', categories)).toEqual({
       zone: 'detail',
-      id: 'festive-christmas',
+      id: 'festive-auto',
     });
     expect(settingsNeighbor({ zone: 'detail', index: colors, id: 'festive-cinco' }, 'down', categories)).toEqual({
       zone: 'detail',
@@ -154,7 +154,7 @@ describe('TV settings layout', () => {
     });
     expect(settingsNeighbor({ zone: 'detail', index: colors, id: 'color-work-toggle' }, 'up', categories)).toEqual({
       zone: 'detail',
-      id: 'festive-cinco',
+      id: 'festive-thanksgiving',
     });
     expect(settingsNeighbor({ zone: 'detail', index: colors, id: 'color-work-toggle' }, 'down', categories)).toEqual({
       zone: 'detail',
@@ -192,6 +192,14 @@ describe('TV settings layout', () => {
     expect(settingsNeighbor({ zone: 'detail', index: display, id: 'beat-bpm-up' }, 'down', categories)).toEqual({
       zone: 'detail',
       id: 'background-edge',
+    });
+    expect(settingsNeighbor({ zone: 'detail', index: display, id: 'clock-regular' }, 'down', categories)).toEqual({
+      zone: 'detail',
+      id: 'holiday-animations',
+    });
+    expect(settingsNeighbor({ zone: 'detail', index: display, id: 'holiday-animations' }, 'left', categories)).toEqual({
+      zone: 'sidebar',
+      index: display,
     });
     expect(settingsAction({ zone: 'detail', index: display, id: 'beat-tap' }, 'back', categories)).toEqual({
       zone: 'sidebar',

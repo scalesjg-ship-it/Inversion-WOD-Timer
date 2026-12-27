@@ -21,6 +21,7 @@ import { TvLogoTransfer } from '@/src/branding/lan/TvLogoTransfer';
 import { gymLookPatch } from '@/src/branding/festive';
 import { clockFontFamily } from '@/src/branding/palettes';
 import { RESET_BRAND_LABEL, RESET_BRAND_MESSAGE, type LogoPlacement } from '@/src/branding/types';
+import { useResolvedFestiveTheme } from '@/src/branding/useResolvedFestiveTheme';
 import { BeatRingControls } from '@/src/components/BeatRingControls';
 import { BrandChoices } from '@/src/components/BrandChoices';
 import { ColorPicker } from '@/src/components/ColorPicker';
@@ -53,6 +54,7 @@ const PLACEMENTS: { id: LogoPlacement; label: string }[] = [
 export default function BrandScreen() {
   const { branding, update, reset } = useBranding();
   const { preferences, update: updatePreferences } = usePreferences();
+  const festiveTheme = useResolvedFestiveTheme();
   const accent = readableDigitColor(branding.uiColor, branding.backgroundColor);
   const digits = readableDigitColor(branding.digitColor, branding.backgroundColor);
   const [frame, setFrame] = useState({ width: 0, height: 0 });
@@ -185,6 +187,25 @@ export default function BrandScreen() {
 
         <Text style={labelStyle}>Display</Text>
         <BeatRingControls accent={accent} digits={digits} background={branding.backgroundColor} />
+        <View style={styles.switchRow}>
+          <View style={styles.switchCopy}>
+            <Text style={styles.voiceLabel}>Holiday animations</Text>
+            <Text style={styles.help}>
+              On holidays, a light animation plays behind the logo. Gym colors stay as they are. Off hides the date animation.
+            </Text>
+          </View>
+          <Switch
+            testID="holiday-animations"
+            accessibilityLabel="Holiday animations"
+            value={preferences.holidayAnimations}
+            onValueChange={(holidayAnimations) => {
+              void updatePreferences({ holidayAnimations });
+              if (holidayAnimations && branding.festiveTheme === 'off') void update({ festiveTheme: 'auto' });
+            }}
+            trackColor={{ false: '#2A3140', true: accent }}
+            thumbColor={chrome.text}
+          />
+        </View>
 
         <Text style={labelStyle}>Sound</Text>
         <View style={styles.switchRow}>
@@ -212,7 +233,7 @@ export default function BrandScreen() {
             setFrame({ width, height });
           }}
         >
-          <FestiveBackdrop themeId={branding.festiveTheme} width={frame.width} height={frame.height} />
+          <FestiveBackdrop themeId={festiveTheme} width={frame.width} height={frame.height} />
           <LogoBackdrop branding={branding} width={frame.width} height={frame.height} />
           <View style={styles.previewTop}>
             <Text style={styles.previewGym} numberOfLines={1}>

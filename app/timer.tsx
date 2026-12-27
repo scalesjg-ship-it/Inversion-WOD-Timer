@@ -10,6 +10,7 @@ import { phaseLabelInk, readableDigitColor, screenColors } from '@/src/branding/
 import { clockEdgeHeight, clockFontFamily } from '@/src/branding/palettes';
 import { showsClockBackdrop, showsTvHeaderLogo } from '@/src/branding/watermark';
 import type { Branding } from '@/src/branding/types';
+import { useResolvedFestiveTheme } from '@/src/branding/useResolvedFestiveTheme';
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { LiveBeatRing } from '@/src/components/BeatRingView';
 import { FestiveBackdrop } from '@/src/components/FestiveBackdrop';
@@ -81,6 +82,7 @@ function TimerScreen() {
   const { session, rounds, restoredEngine, rememberEngine, dismissActiveWorkout } = useTimerSession();
   const { branding } = useBranding();
   const { preferences, update: updatePreferences } = usePreferences();
+  const festiveTheme = useResolvedFestiveTheme();
   const [config] = useState(session.config);
   const [label] = useState(session.label);
   const [bootEngine] = useState(() =>
@@ -787,7 +789,7 @@ function TimerScreen() {
       }}
     >
       <View style={[styles.edge, { height: clockEdgeHeight(branding.backgroundStyle), backgroundColor: phaseColor }]} />
-      <FestiveBackdrop themeId={branding.festiveTheme} width={frame.width} height={frame.height} />
+      <FestiveBackdrop themeId={festiveTheme} width={frame.width} height={frame.height} />
       {showsClockBackdrop(branding.logoPlacement) ? (
         <LogoBackdrop branding={branding} width={frame.width} height={frame.height} insets={safe} />
       ) : null}
