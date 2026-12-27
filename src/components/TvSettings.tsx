@@ -17,6 +17,10 @@ import { useTVEventHandler } from '@/src/tv/tvEvents';
 
 import { committedGymName, GYM_NAME_SAVE_MS } from '@/src/branding/gymNameDraft';
 import { FESTIVE_THEMES, festiveThemePatch, gymLookPatch } from '@/src/branding/festive';
+import { HOLIDAY_WINDOWS } from '@/src/branding/holidayCalendar';
+import { holidayPreviewEnabled, setHolidayPreview } from '@/src/branding/holidayPreview';
+import { festivePickerSelection } from '@/src/branding/resolveFestive';
+import { useHolidayPreview } from '@/src/branding/useHolidayPreview';
 import { BRAND_TEMPLATES, COLOR_PALETTES, paletteColors, paletteMatches, templateMatches, templatePatch } from '@/src/branding/palettes';
 import { RESET_BRAND_LABEL, type BackgroundStyle, type Branding, type ClockWeight, type LogoPlacement } from '@/src/branding/types';
 import { QrMark } from '@/src/branding/lan/QrMark';
@@ -27,6 +31,7 @@ import { TvFocusPressable, TvTextField } from '@/src/components/TvFocus';
 import { requestTvFocus, useTvTabFocus, type TvFocusTag } from '@/src/components/TvTabFocus';
 import { TvLogoUrl } from '@/src/components/TvLogoUrl';
 import { TvToggle } from '@/src/components/ui';
+import { usePreferences } from '@/src/preferences/PreferencesProvider';
 import { chrome } from '@/src/theme/chrome';
 import { formatPairingCode } from '@/src/remote/relay/pairing';
 import { scrollOffsetForFocus } from '@/src/tv/scroll';
@@ -134,7 +139,7 @@ function settingsRows(
   return settingsCategoryRows(
     BRAND_TEMPLATES.map((template) => `template-${template.id}`),
     COLOR_PALETTES.map((palette) => `palette-${palette.id}`),
-    { includeWatch, phoneIds, pendingApproval, phonePairing },
+    { includeWatch, phoneIds, pendingApproval, phonePairing, holidayPreview: holidayPreviewEnabled() },
   );
 }
 
@@ -917,6 +922,15 @@ function DetailBody({
               if (weight) void update({ clockWeight: weight.id });
             }, itemWidth);
           })}
+          <HolidayAnimationsToggle
+            accent={accent}
+            rememberPlace={rememberPlace}
+            optionLinks={optionLinks}
+            bind={bind}
+            onDetail={onDetail}
+            branding={branding}
+            update={update}
+          />
         </View>
       );
     case 'colors':
@@ -930,10 +944,21 @@ function DetailBody({
           })}
           {lines('Festive theme', groups[1], (id, itemWidth) => {
             const theme = FESTIVE_THEMES.find((item) => `festive-${item.id}` === id);
-            return choice(id, theme?.name ?? id, branding.festiveTheme === theme?.id, () => {
-              if (theme) void update(festiveThemePatch(branding, theme.id));
-            }, itemWidth);
+            return (
+              <FestiveThemeChoice
+                key={id}
+                id={id}
+                theme={theme}
+                branding={branding}
+                update={update}
+                choice={choice}
+                itemWidth={itemWidth}
+              />
+            );
           })}
+          {groups[2]?.ids[0] === 'holiday-preview-live' ? (
+            <HolidayPreviewLines group={groups[2]} lines={lines} choice={choice} />
+          ) : null}
           {heading('Colors')}
           {COLOR_FIELDS.map(([label, testID, key]) => {
             const toggleId = settingsColorToggleId(testID);
@@ -1338,6 +1363,110 @@ function SettingChoice({
       </Text>
     </TvFocusPressable>
   );
+}
+
+function HolidayAnimationsToggle({
+  accent,
+  rememberPlace,
+  optionLinks,
+  bind,
+  onDetail,
+  branding,
+  update,
+}: {
+  accent: string;
+  rememberPlace: (id: string, y: number, height: number, section?: string) => void;
+  optionLinks: (id: string) => {
+    focusUp: TvFocusTag | null;
+    focusDown: TvFocusTag | null;
+    focusLeft: TvFocusTag | null;
+    focusRight: TvFocusTag | null;
+  };
+  bind: (id: string, node: unknown) => void;
+  onDetail: (id: string) => void;
+  branding: Branding;
+  update: (patch: Partial<Branding>) => Promise<void> | void;
+}) {
+  const { preferences, update: updatePreferences } = usePreferences();
+  const links = optionLinks('holiday-animations');
+  return (
+    <View
+      onLayout={(event) => {
+        const next = event.nativeEvent.layout;
+        rememberPlace('holiday-animations', next.y, next.height);
+      }}
+    >
+      <TvToggle
+        label="Holiday animations"
+        help="On holidays, a light animation plays behind the logo. Gym colors stay as they are."
+        value={preferences.holidayAnimations}
+        onValueChange={(holidayAnimations) => {
+          void updatePreferences({ holidayAnimations });
+          if (holidayAnimations && branding.festiveTheme === 'off') void update({ festiveTheme: 'auto' });
+        }}
+        testID="holiday-animations"
+        accent={accent}
+        scale={false}
+        onHost={(node) => bind('holiday-animations', node)}
+        onFocus={() => onDetail('holiday-animations')}
+        {...links}
+      />
+    </View>
+  );
+}
+
+function HolidayPreviewLines({
+  group,
+  lines,
+  choice,
+}: {
+  group: SettingsRow;
+  lines: (title: string, group: SettingsRow | undefined, render: (id: string, itemWidth: number | undefined) => ReactElement) => ReactElement | null;
+  choice: (id: string, label: string, active: boolean, onPress: () => void, itemWidth: number | undefined) => ReactElement;
+}) {
+  const preview = useHolidayPreview();
+  return lines('Preview holiday', group, (id, itemWidth) => {
+    if (id === 'holiday-preview-live') {
+      return choice(id, 'Live date', preview === null, () => setHolidayPreview(null), itemWidth);
+    }
+    const holiday = HOLIDAY_WINDOWS.find((item) => `holiday-preview-${item.id}` === id);
+    return choice(id, holiday?.name ?? id, preview === holiday?.id, () => {
+      if (holiday) setHolidayPreview(holiday.id);
+    }, itemWidth);
+  });
+}
+
+function FestiveThemeChoice({
+  id,
+  theme,
+  branding,
+  update,
+  choice,
+  itemWidth,
+}: {
+  id: string;
+  theme: (typeof FESTIVE_THEMES)[number] | undefined;
+  branding: Branding;
+  update: (patch: Partial<Branding>) => Promise<void> | void;
+  choice: (id: string, label: string, active: boolean, onPress: () => void, itemWidth: number | undefined) => ReactElement;
+  itemWidth: number | undefined;
+}) {
+  const { preferences, update: updatePreferences } = usePreferences();
+  const selected = festivePickerSelection(branding.festiveTheme, preferences.holidayAnimations);
+  return choice(id, theme?.name ?? id, selected === theme?.id, () => {
+    if (!theme) return;
+    if (theme.id === 'off') {
+      void updatePreferences({ holidayAnimations: false });
+      void update(festiveThemePatch(branding, 'off'));
+      return;
+    }
+    if (theme.id === 'auto') {
+      void updatePreferences({ holidayAnimations: true });
+      void update(festiveThemePatch(branding, 'auto'));
+      return;
+    }
+    void update(festiveThemePatch(branding, theme.id));
+  }, itemWidth);
 }
 
 const styles = StyleSheet.create({

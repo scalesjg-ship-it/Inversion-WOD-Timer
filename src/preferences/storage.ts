@@ -14,6 +14,8 @@ export interface AppPreferences {
   beatRingBpm: number;
   /** TV clock digit scale. 1 is the fitted size. */
   clockZoom: number;
+  /** On unless someone turns it off. Auto holiday animations follow the local date. */
+  holidayAnimations: boolean;
 }
 
 export const PREFERENCES_STORAGE_KEY = 'americana.preferences.v1';
@@ -25,6 +27,7 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   beatRingSensitivity: BEAT_SENSITIVITY_DEFAULT,
   beatRingBpm: 0,
   clockZoom: CLOCK_ZOOM_DEFAULT,
+  holidayAnimations: true,
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -42,6 +45,7 @@ export function sanitizePreferences(value: unknown): AppPreferences {
     beatRingSensitivity: sensitivity,
     beatRingBpm: bpm,
     clockZoom: raw.clockZoom === undefined ? CLOCK_ZOOM_DEFAULT : clampClockZoom(raw.clockZoom),
+    holidayAnimations: raw.holidayAnimations !== false,
   };
 }
 

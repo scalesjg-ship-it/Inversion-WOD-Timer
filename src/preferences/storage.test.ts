@@ -68,4 +68,12 @@ describe('voice countdown preference', () => {
     expect(await AsyncStorage.getItem(PREFERENCES_STORAGE_KEY)).toContain('"clockZoom":0.8');
     expect((await loadPreferences()).clockZoom).toBe(0.8);
   });
+
+  it('leaves holiday animations on until someone turns them off', async () => {
+    expect(sanitizePreferences({}).holidayAnimations).toBe(true);
+    expect(sanitizePreferences({ holidayAnimations: false }).holidayAnimations).toBe(false);
+    await savePreferences({ ...DEFAULT_PREFERENCES, holidayAnimations: false });
+    expect(await AsyncStorage.getItem(PREFERENCES_STORAGE_KEY)).toContain('"holidayAnimations":false');
+    expect((await loadPreferences()).holidayAnimations).toBe(false);
+  });
 });

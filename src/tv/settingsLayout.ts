@@ -1,6 +1,9 @@
 import { FESTIVE_CHOICE_IDS } from '../branding/festive';
+import { HOLIDAY_IDS } from '../branding/holidayCalendar';
 import { TV_FOCUS_SCALE, tvTabBarHeight } from './controls';
 import { tvFocusGutter, tvSafeBox, tvScaled } from './layout';
+
+const HOLIDAY_PREVIEW_IDS = HOLIDAY_IDS.map((id) => `holiday-preview-${id}`);
 
 /** Left column of the TV settings master-detail. The rest is the option pane. */
 export const SETTINGS_SIDEBAR_FRACTION = 0.3;
@@ -216,6 +219,8 @@ export function settingsDetailRows(
     pendingApproval?: boolean;
     /** False when this TV cannot pair a phone, so Pair a phone leaves the focus order. */
     phonePairing?: boolean;
+    /** Dev-only holiday preview chips under Festive theme. */
+    holidayPreview?: boolean;
   },
 ): SettingsRow[] {
   switch (category) {
@@ -243,11 +248,15 @@ export function settingsDetailRows(
           ids: ['background-solid', 'background-vignette', 'background-edge'],
         },
         { columns: SETTINGS_CLOCK_COLUMNS, ids: ['clock-bold', 'clock-regular'] },
+        { columns: 1, ids: ['holiday-animations'] },
       ];
     case 'colors':
       return [
         { columns: SETTINGS_PALETTE_COLUMNS, ids: [...input.paletteIds] },
         { columns: SETTINGS_FESTIVE_COLUMNS, ids: [...FESTIVE_CHOICE_IDS] },
+        ...(input.holidayPreview
+          ? [{ columns: SETTINGS_FESTIVE_COLUMNS, ids: ['holiday-preview-live', ...HOLIDAY_PREVIEW_IDS] }]
+          : []),
         { columns: 1, ids: SETTINGS_COLOR_IDS.map((id) => settingsColorToggleId(id)) },
       ].filter(filled);
     case 'logo':
@@ -295,14 +304,24 @@ export function settingsCategoryRows(
     phoneIds?: readonly string[];
     pendingApproval?: boolean;
     phonePairing?: boolean;
+    holidayPreview?: boolean;
   },
 ): SettingsRow[][] {
   const includeWatch = options?.includeWatch !== false;
   const phoneIds = options?.phoneIds ?? [];
   const pendingApproval = options?.pendingApproval === true;
   const phonePairing = options?.phonePairing !== false;
+  const holidayPreview = options?.holidayPreview === true;
   return visibleSettingsCategories(includeWatch).map((category) =>
-    settingsDetailRows(category.id, { templateIds, paletteIds, phoneIds, includeWatch, pendingApproval, phonePairing }),
+    settingsDetailRows(category.id, {
+      templateIds,
+      paletteIds,
+      phoneIds,
+      includeWatch,
+      pendingApproval,
+      phonePairing,
+      holidayPreview,
+    }),
   );
 }
 

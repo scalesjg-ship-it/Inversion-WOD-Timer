@@ -6,8 +6,21 @@ export type ClockWeight = 'regular' | 'bold';
 /** Solid is the flat field the app shipped with. */
 export type BackgroundStyle = 'solid' | 'vignette' | 'edge';
 
-/** Off keeps the gym colors. A holiday look swaps in its own palette until Off is chosen. */
-export type FestiveThemeId = 'off' | 'christmas' | 'halloween' | 'july4' | 'newYear' | 'stPatrick' | 'cinco';
+/**
+ * Off keeps the gym colors. Auto follows the local date and leaves the gym
+ * colors alone. A holiday look swaps in its own palette until Off is chosen.
+ */
+export type FestiveThemeId =
+  | 'off'
+  | 'auto'
+  | 'christmas'
+  | 'halloween'
+  | 'july4'
+  | 'newYear'
+  | 'stPatrick'
+  | 'valentine'
+  | 'thanksgiving'
+  | 'cinco';
 
 export interface BrandColors {
   workColor: string;
