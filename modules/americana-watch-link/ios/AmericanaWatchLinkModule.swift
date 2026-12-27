@@ -6,7 +6,8 @@ import DeviceDiscoveryUI
 import UIKit
 #endif
 
-@Record
+// tvOS also sees Combine.Record through DeviceDiscoveryUI/UIKit, so name Expo's Record.
+@ExpoModulesCore.Record
 struct WatchLinkEvent {
   var json: String = ""
 }
