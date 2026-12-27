@@ -1,8 +1,8 @@
 import { isHolidayId, type HolidayId } from './holidayCalendar';
 
 /**
- * In-memory preview so a tester can show a holiday without changing the device
- * date. Not persisted. Cleared when the JS runtime reloads.
+ * Preview so a tester can show a holiday without changing the device date.
+ * Kept for the current session. Cleared when the JS runtime reloads.
  *
  * How to use:
  * - Dev builds: Brand / Settings → Festive theme → Preview holiday chips.
