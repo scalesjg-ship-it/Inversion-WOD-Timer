@@ -73,3 +73,6 @@ export function subscribeHolidayPreview(listener: Listener): () => void {
 export function holidayPreviewEnabled(): boolean {
   return typeof __DEV__ !== 'undefined' && __DEV__ === true;
 }
+
+// Capture `?holidayPreview=` on first load, before a later route drops the query.
+void getHolidayPreview();

@@ -7,6 +7,7 @@ import { Image, Platform, View } from 'react-native';
 import 'react-native-reanimated';
 
 import { BrandingProvider, useBranding } from '@/src/branding/BrandingProvider';
+import { getHolidayPreview } from '@/src/branding/holidayPreview';
 import { BeatProvider } from '@/src/beat/BeatProvider';
 import { RouteErrorBoundary } from '@/src/components/RouteErrorBoundary';
 import { PreferencesProvider, usePreferences } from '@/src/preferences/PreferencesProvider';
@@ -23,6 +24,7 @@ export function ErrorBoundary(props: { error: Error; retry: () => Promise<void> 
 }
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
+void getHolidayPreview();
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
