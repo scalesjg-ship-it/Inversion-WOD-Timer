@@ -71,6 +71,10 @@ describe('festive themes', () => {
       for (const particle of particles) {
         expect(particle.opacity).toBeLessThanOrEqual(FESTIVE_PARTICLE_OPACITY);
         expect(particle.opacity).toBeGreaterThan(0);
+        expect(particle.x).toBeGreaterThanOrEqual(0);
+        expect(particle.y).toBeGreaterThanOrEqual(0);
+        expect(particle.x).toBeLessThan(1280);
+        expect(particle.y).toBeLessThan(720);
       }
     }
     expect(festiveThemeByMotion('christmas')).toBe('fall');

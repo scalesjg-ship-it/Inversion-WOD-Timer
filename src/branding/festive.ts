@@ -330,8 +330,8 @@ export function festiveParticles(themeId: FestiveThemeId, width: number, height:
     return {
       key: `${theme.id}-${index}`,
       x: ((seed % 1000) / 1000) * Math.max(1, width - 12),
-      y: (((seed >> 3) % 1000) / 1000) * Math.max(1, height - 12),
-      size: fly ? 18 + (seed % 10) : burst ? 6 + (seed % 5) : 5 + (seed % 6),
+      y: ((((seed >>> 3) % 1000) / 1000) * Math.max(1, height - 12)),
+      size: fly ? 26 + (seed % 12) : burst ? 12 + (seed % 8) : 5 + (seed % 6),
       delay: (seed % 2400) / 1000,
       duration: fly ? 11 + (seed % 6) : burst ? 2.4 + (seed % 3) : 9 + (seed % 7),
       drift: ((seed % 17) - 8) * 2,

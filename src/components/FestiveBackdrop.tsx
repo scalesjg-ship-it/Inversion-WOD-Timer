@@ -216,8 +216,8 @@ function spriteOpacity(
       });
     case 'fireworks':
       return progress.interpolate({
-        inputRange: [0, 0.15, 0.55, 1],
-        outputRange: [0, particle.opacity, particle.opacity * 0.7, 0],
+        inputRange: [0, 0.12, 0.7, 1],
+        outputRange: [particle.opacity * 0.35, particle.opacity, particle.opacity, particle.opacity * 0.35],
       });
     case 'fly':
     case 'float':
