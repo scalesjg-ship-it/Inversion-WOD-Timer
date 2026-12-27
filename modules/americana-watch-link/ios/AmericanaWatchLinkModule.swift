@@ -6,12 +6,6 @@ import DeviceDiscoveryUI
 import UIKit
 #endif
 
-// tvOS also sees Combine.Record through DeviceDiscoveryUI/UIKit, so name Expo's Record.
-@ExpoModulesCore.Record
-struct WatchLinkEvent {
-  var json: String = ""
-}
-
 /// Pipe between the Apple TV timer and one Apple Watch.
 /// The watch advertises Americana-Timer. This side presents the system picker and connects.
 /// Android and iPhone builds compile the same module as a no-op.
