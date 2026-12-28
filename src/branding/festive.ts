@@ -4,7 +4,41 @@ import type { BrandColors, Branding, FestiveThemeId } from './types';
 export type { FestiveThemeId };
 
 export type FestiveMotion = 'none' | 'fall' | 'float' | 'twinkle' | 'fly' | 'fireworks';
-export type FestiveShape = 'dot' | 'rect' | 'star' | 'clover' | 'heart' | 'ghost' | 'bat' | 'leaf' | 'flake';
+export type FestiveShape =
+  | 'dot'
+  | 'rect'
+  | 'star'
+  | 'clover'
+  | 'heart'
+  | 'ghost'
+  | 'bat'
+  | 'leaf'
+  | 'flake'
+  | 'tree'
+  | 'present'
+  | 'pumpkin'
+  | 'turkey'
+  | 'pie'
+  | 'flag'
+  | 'confetti'
+  | 'champagne'
+  | 'clock'
+  | 'pot'
+  | 'hat'
+  | 'cupid'
+  | 'papel'
+  | 'maraca'
+  | 'sombrero';
+
+export type FestiveFlyoverId =
+  | 'santaSleigh'
+  | 'witchBroom'
+  | 'turkey'
+  | 'eagle'
+  | 'yearSparkle'
+  | 'rainbow'
+  | 'cupid'
+  | 'sombrero';
 
 export interface FestiveTheme {
   id: FestiveThemeId;
@@ -13,7 +47,35 @@ export interface FestiveTheme {
   motion: FestiveMotion;
   shapes: readonly FestiveShape[];
   particleColors: readonly string[];
+  /** Occasional large character that crosses the screen. Null for Off and Auto. */
+  flyover: FestiveFlyoverId | null;
 }
+
+/** Marks that read as holiday characters rather than plain specks. */
+export const FESTIVE_CHARACTER_SHAPES: readonly FestiveShape[] = [
+  'star',
+  'clover',
+  'heart',
+  'ghost',
+  'bat',
+  'leaf',
+  'flake',
+  'tree',
+  'present',
+  'pumpkin',
+  'turkey',
+  'pie',
+  'flag',
+  'confetti',
+  'champagne',
+  'clock',
+  'pot',
+  'hat',
+  'cupid',
+  'papel',
+  'maraca',
+  'sombrero',
+];
 
 export interface FestiveParticle {
   key: string;
@@ -32,6 +94,8 @@ export interface FestiveParticle {
 export const FESTIVE_PARTICLE_OPACITY = 0.22;
 export const FESTIVE_PARTICLE_COUNT = 14;
 export const FESTIVE_DIGIT_CONTRAST = 4.5;
+/** Flyovers are larger than particles, so they stay fainter than the clock. */
+export const FESTIVE_FLYOVER_OPACITY = 0.18;
 
 /**
  * Timer backdrop order. Festive accents sit behind the gym logo, the vignette,
@@ -51,6 +115,7 @@ export const FESTIVE_THEMES: readonly FestiveTheme[] = [
     motion: 'none',
     shapes: [],
     particleColors: [],
+    flyover: null,
   },
   {
     id: 'auto',
@@ -59,6 +124,7 @@ export const FESTIVE_THEMES: readonly FestiveTheme[] = [
     motion: 'none',
     shapes: [],
     particleColors: [],
+    flyover: null,
   },
   {
     id: 'christmas',
@@ -73,8 +139,9 @@ export const FESTIVE_THEMES: readonly FestiveTheme[] = [
       uiColor: '#E4C36A',
     },
     motion: 'fall',
-    shapes: ['flake', 'dot'],
-    particleColors: ['#F4F7FB', '#E8EEF6', '#D9E4F0'],
+    shapes: ['flake', 'tree', 'present'],
+    particleColors: ['#F4F7FB', '#E8EEF6', '#2FBF71', '#E23B3B'],
+    flyover: 'santaSleigh',
   },
   {
     id: 'halloween',
@@ -89,8 +156,9 @@ export const FESTIVE_THEMES: readonly FestiveTheme[] = [
       uiColor: '#FF8A2A',
     },
     motion: 'fly',
-    shapes: ['ghost', 'bat'],
+    shapes: ['ghost', 'bat', 'pumpkin'],
     particleColors: ['#F4F7FB', '#FF8A2A', '#C084FC'],
+    flyover: 'witchBroom',
   },
   {
     id: 'july4',
@@ -105,8 +173,9 @@ export const FESTIVE_THEMES: readonly FestiveTheme[] = [
       uiColor: '#FF4D5A',
     },
     motion: 'fireworks',
-    shapes: ['star', 'dot'],
+    shapes: ['star', 'flag'],
     particleColors: ['#FF4D5A', '#F4F7FB', '#6AA6FF'],
+    flyover: 'eagle',
   },
   {
     id: 'newYear',
@@ -121,8 +190,9 @@ export const FESTIVE_THEMES: readonly FestiveTheme[] = [
       uiColor: '#E8C872',
     },
     motion: 'fireworks',
-    shapes: ['star', 'dot'],
+    shapes: ['star', 'confetti', 'champagne', 'clock'],
     particleColors: ['#E8C872', '#FFF4D6', '#F4E4C1', '#F4F7FB'],
+    flyover: 'yearSparkle',
   },
   {
     id: 'stPatrick',
@@ -137,8 +207,9 @@ export const FESTIVE_THEMES: readonly FestiveTheme[] = [
       uiColor: '#3DDC84',
     },
     motion: 'float',
-    shapes: ['clover', 'dot'],
+    shapes: ['clover', 'hat', 'pot'],
     particleColors: ['#3DDC84', '#E4C36A', '#8DFF78'],
+    flyover: 'rainbow',
   },
   {
     id: 'valentine',
@@ -153,8 +224,9 @@ export const FESTIVE_THEMES: readonly FestiveTheme[] = [
       uiColor: '#FF5A8A',
     },
     motion: 'float',
-    shapes: ['heart'],
+    shapes: ['heart', 'cupid'],
     particleColors: ['#FF5A8A', '#FFB3C7', '#F4F7FB'],
+    flyover: 'cupid',
   },
   {
     id: 'thanksgiving',
@@ -169,8 +241,9 @@ export const FESTIVE_THEMES: readonly FestiveTheme[] = [
       uiColor: '#E08A2A',
     },
     motion: 'fall',
-    shapes: ['leaf'],
+    shapes: ['leaf', 'turkey', 'pumpkin', 'pie'],
     particleColors: ['#E08A2A', '#C45C26', '#E4C36A', '#8B4518'],
+    flyover: 'turkey',
   },
   {
     id: 'cinco',
@@ -185,8 +258,9 @@ export const FESTIVE_THEMES: readonly FestiveTheme[] = [
       uiColor: '#2FBF71',
     },
     motion: 'fall',
-    shapes: ['rect'],
-    particleColors: ['#2FBF71', '#F4F7FB', '#FF4D5A'],
+    shapes: ['papel', 'maraca', 'sombrero'],
+    particleColors: ['#2FBF71', '#F4F7FB', '#FF4D5A', '#F5C451'],
+    flyover: 'sombrero',
   },
 ];
 
@@ -220,6 +294,7 @@ export function festiveThemeById(id: unknown): FestiveTheme {
     motion: 'none',
     shapes: [],
     particleColors: [],
+    flyover: null,
   };
 }
 
@@ -327,11 +402,12 @@ export function festiveParticles(themeId: FestiveThemeId, width: number, height:
     const color = theme.particleColors[index % theme.particleColors.length] ?? '#F4F7FB';
     const fly = theme.motion === 'fly';
     const burst = theme.motion === 'fireworks';
+    const character = isFestiveCharacterShape(shape);
     return {
       key: `${theme.id}-${index}`,
       x: ((seed % 1000) / 1000) * Math.max(1, width - 12),
       y: ((((seed >>> 3) % 1000) / 1000) * Math.max(1, height - 12)),
-      size: fly ? 26 + (seed % 12) : burst ? 12 + (seed % 8) : 5 + (seed % 6),
+      size: fly ? 26 + (seed % 12) : burst ? 12 + (seed % 8) : character ? 12 + (seed % 8) : 5 + (seed % 6),
       delay: (seed % 2400) / 1000,
       duration: fly ? 11 + (seed % 6) : burst ? 2.4 + (seed % 3) : 9 + (seed % 7),
       drift: ((seed % 17) - 8) * 2,
@@ -353,6 +429,18 @@ export function layerIndex(layer: TimerBackdropLayer): number {
 
 export function festiveSitsBehindLogoAndWash(): boolean {
   return layerIndex('festive') < layerIndex('logo') && layerIndex('logo') < layerIndex('wash') && layerIndex('wash') < layerIndex('clock');
+}
+
+export function isFestiveCharacterShape(shape: FestiveShape): boolean {
+  return FESTIVE_CHARACTER_SHAPES.some((item) => item === shape);
+}
+
+export function festiveHolidayThemes(): FestiveTheme[] {
+  return FESTIVE_THEMES.filter((theme) => theme.id !== 'off' && theme.id !== 'auto');
+}
+
+export function festiveThemeHasCharacterAndFlyover(theme: FestiveTheme): boolean {
+  return theme.flyover !== null && theme.shapes.some((shape) => isFestiveCharacterShape(shape));
 }
 
 function hash(value: string): number {
