@@ -86,7 +86,11 @@ private final class BeatMeter: @unchecked Sendable {
     if started {
       return statusJson(listening: true, permission: "granted", detail: "listening")
     }
-    return statusJson(listening: false, permission: "granted", detail: "no-input")
+    // Mic start failed. Leave the ring idle so a bad input cannot abort the app.
+    setWanted(false)
+    removeObservers()
+    tearDownEngine()
+    return statusJson(listening: false, permission: "unavailable", detail: "no-input")
   }
 
   func stop() {
@@ -193,28 +197,41 @@ private final class BeatMeter: @unchecked Sendable {
     } catch {
       return false
     }
-    let next = AVAudioEngine()
-    let input = next.inputNode
-    let format = input.outputFormat(forBus: 0)
-    guard format.sampleRate > 0, format.channelCount > 0 else { return false }
-    input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
-      // Audio render thread. Keep it to one loudness number. Do not hop to main.
-      self?.consume(buffer)
+    var started = false
+    var sampleRate = 0.0
+    // inputNode, installTap, and start raise NSExceptions on a missing or
+    // stalled simulator mic. Catch those here so the process does not abort.
+    let caught = BeatMeterCatch.run {
+      let next = AVAudioEngine()
+      self.lock.lock()
+      self.engine = next
+      self.lock.unlock()
+      let input = next.inputNode
+      let format = input.outputFormat(forBus: 0)
+      guard format.sampleRate > 0, format.channelCount > 0 else { return }
+      input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
+        // Audio render thread. Keep it to one loudness number. Do not hop to main.
+        self?.consume(buffer)
+      }
+      next.prepare()
+      do {
+        try next.start()
+      } catch {
+        return
+      }
+      self.lock.lock()
+      self.engineRunning = true
+      self.categoryRetries = 0
+      self.lock.unlock()
+      sampleRate = format.sampleRate
+      started = true
     }
-    next.prepare()
-    do {
-      try next.start()
-    } catch {
-      input.removeTap(onBus: 0)
+    if !caught || !started {
+      tearDownEngine()
       return false
     }
-    lock.lock()
-    engine = next
-    engineRunning = true
-    categoryRetries = 0
-    lock.unlock()
     #if DEBUG
-    print("BeatMeter listening \(format.sampleRate) Hz")
+    print("BeatMeter listening \(sampleRate) Hz")
     #endif
     return true
   }
@@ -249,8 +266,10 @@ private final class BeatMeter: @unchecked Sendable {
     engineRunning = false
     latest = 0
     lock.unlock()
-    current?.inputNode.removeTap(onBus: 0)
-    current?.stop()
+    _ = BeatMeterCatch.run {
+      current?.inputNode.removeTap(onBus: 0)
+      current?.stop()
+    }
   }
 
   private func installObservers() {
