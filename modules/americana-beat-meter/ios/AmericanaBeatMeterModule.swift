@@ -1,10 +1,6 @@
 import AVFoundation
 import ExpoModulesCore
 
-/// C helper in BeatMeterCatch.m. A framework pod cannot use a bridging header.
-@_silgen_name("BeatMeterCatchException")
-private func beatMeterCatchException(_ block: @convention(block) () -> Void) -> Bool
-
 /// Loudness only. The tap reads a buffer, keeps one number, and drops the buffer.
 /// Nothing is written to a file and nothing is sent off the device.
 @ExpoModule("BeatMeter")
@@ -205,7 +201,7 @@ private final class BeatMeter: @unchecked Sendable {
     var sampleRate = 0.0
     // inputNode, installTap, and start raise NSExceptions on a missing or
     // stalled simulator mic. Catch those here so the process does not abort.
-    let caught = beatMeterCatchException {
+    let caught = BeatMeterCatch.run {
       let next = AVAudioEngine()
       self.lock.lock()
       self.engine = next
@@ -270,7 +266,7 @@ private final class BeatMeter: @unchecked Sendable {
     engineRunning = false
     latest = 0
     lock.unlock()
-    _ = beatMeterCatchException {
+    _ = BeatMeterCatch.run {
       current?.inputNode.removeTap(onBus: 0)
       current?.stop()
     }

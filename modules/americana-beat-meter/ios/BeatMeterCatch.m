@@ -1,13 +1,15 @@
-#import <Foundation/Foundation.h>
+#import "BeatMeterCatch.h"
 
-/// Framework pods cannot use a Swift bridging header. Swift calls this C
-/// function so AVAudioEngine NSExceptions do not abort the process.
-BOOL BeatMeterCatchException(void (^block)(void)) {
+@implementation BeatMeterCatch
+
++ (BOOL)run:(NS_NOESCAPE void (^)(void))block {
   if (block == nil) return NO;
   @try {
     block();
     return YES;
-  } @catch (__unused NSException *exception) {
+  } @catch (NSException *exception) {
     return NO;
   }
 }
+
+@end
