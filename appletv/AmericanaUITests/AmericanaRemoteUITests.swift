@@ -582,9 +582,14 @@ final class AmericanaRemoteUITests: XCTestCase {
     for id in ["timer-watch", "timer-watch-status", "watch-pair-code", "watch-pair"] {
       XCTAssertFalse(any(id).exists, "\(id) is still on the timer. \(snapshot())")
     }
+    // Since clock zoom (#102) the TV action bar also carries compact − / + zoom
+    // buttons after Reset while the clock runs or is paused. The whole bar is
+    // centered, so measure every control on it, not only the three transport buttons.
     var union = CGRect.null
-    for id in ["timer-pause", "timer-finish", "timer-reset"] {
-      union = union.union(any(id).frame)
+    for id in ["timer-pause", "timer-finish", "timer-reset", "timer-zoom-out", "timer-zoom-in"] {
+      let control = any(id)
+      if id.hasPrefix("timer-zoom") && !control.exists { continue }
+      union = union.union(control.frame)
     }
     XCTAssertLessThan(abs(union.midX - screen.midX), 80, "Transport row is not centered. union=\(union) screen=\(screen)")
     return "union=\(union)"

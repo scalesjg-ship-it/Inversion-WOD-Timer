@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   appletv-simulator:
-    runs-on: macos-26
+    runs-on: macos-latest
     timeout-minutes: 120
     env:
       EXPO_NO_TELEMETRY: "1"
