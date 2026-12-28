@@ -46,7 +46,7 @@ import { configForPart } from '@/src/timer/engine';
 import { timerScreenTint } from '@/src/timer/screenTint';
 import { useTimer } from '@/src/timer/useTimer';
 import type { Phase } from '@/src/timer/types';
-import { applyClockZoom, showsClockZoom, stepClockZoom } from '@/src/tv/clockZoom';
+import { applyClockZoom, displayedClockZoom, showsClockZoom, stepClockZoom } from '@/src/tv/clockZoom';
 import { clockStatusHint } from '@/src/tv/copy';
 import { fitClock, fitTvStyle, isTenFootLayout, scaleTvStyle, tvClockChrome, tvSafeBox, tvSafeInset, tvScale, tvScaled } from '@/src/tv/layout';
 import { tvAppleTimerFrame } from '@/src/tv/timerFrame';
@@ -131,6 +131,14 @@ function TimerScreen() {
   const [resetTag, onResetHost] = useTvFocusTag();
   const [zoomOutTag, onZoomOutHost] = useTvFocusTag();
   const [zoomInTag, onZoomInHost] = useTvFocusTag();
+  // Set by the + / - buttons so the clock resizes on the next render, without waiting on the saved preference.
+  const [liveClockZoom, setLiveClockZoom] = useState<number | null>(null);
+  const clockZoom = displayedClockZoom(liveClockZoom, preferences.clockZoom);
+  const changeClockZoom = (direction: -1 | 1) => {
+    const next = stepClockZoom(clockZoom, direction);
+    setLiveClockZoom(next);
+    void updatePreferences({ clockZoom: next });
+  };
   const appleTv = watchDirectLinkEnabled({ os: Platform.OS, tv });
   const [confirmResetTag, onConfirmResetHost] = useTvFocusTag();
   const [confirmCancelTag, onConfirmCancelHost] = useTvFocusTag();
@@ -607,7 +615,7 @@ function TimerScreen() {
   const clock = tv
     ? applyClockZoom(
         fittedClock,
-        preferences.clockZoom,
+        clockZoom,
         clockText,
         (faceReady ? faceBox.height : height - faceBottom) - clockInset,
       )
@@ -724,7 +732,7 @@ function TimerScreen() {
             focusLeft={tagFor(lastTransportRole)}
             focusRight={zoomInTag}
             focusUp={null}
-            onPress={() => void updatePreferences({ clockZoom: stepClockZoom(preferences.clockZoom, -1) })}
+            onPress={() => changeClockZoom(-1)}
             style={{
               minHeight: appleFrame?.button.minHeight ?? Math.round(72 * typeScale),
               minWidth: appleFrame ? Math.round(appleFrame.button.minWidth * 0.42) : Math.round(96 * typeScale),
@@ -748,7 +756,7 @@ function TimerScreen() {
             focusLeft={zoomOutTag}
             focusRight={zoomInTag}
             focusUp={null}
-            onPress={() => void updatePreferences({ clockZoom: stepClockZoom(preferences.clockZoom, 1) })}
+            onPress={() => changeClockZoom(1)}
             style={{
               minHeight: appleFrame?.button.minHeight ?? Math.round(72 * typeScale),
               minWidth: appleFrame ? Math.round(appleFrame.button.minWidth * 0.42) : Math.round(96 * typeScale),
@@ -891,6 +899,8 @@ function TimerScreen() {
               adjustsFontSizeToFit={!tv}
               minimumFontScale={0.35}
               allowFontScaling={!tv}
+              // Remount when the zoom changes size so TV text redraws at the new size immediately.
+              key={`clock-${clock.fontSize}`}
               testID="timer-clock"
             >
               {clockText}

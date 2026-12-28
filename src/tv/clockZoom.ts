@@ -41,3 +41,13 @@ export function applyClockZoom(
     width: fitted.width,
   };
 }
+
+/**
+ * Zoom the running clock draws. A + or - tap sets `live` right away, so the
+ * digits resize on that render even if the saved preference reaches the screen
+ * later (for example only after leaving and reopening the timer). Until a tap,
+ * `live` is null and the saved preference is used.
+ */
+export function displayedClockZoom(live: number | null, stored: unknown): number {
+  return clampClockZoom(live ?? stored);
+}
