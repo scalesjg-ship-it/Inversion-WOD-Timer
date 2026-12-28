@@ -69,12 +69,7 @@ function startPoll() {
   if (poll) return;
   poll = setInterval(() => {
     const current = loadNative();
-    let level = webLevel;
-    try {
-      level = current ? current.level() : webLevel;
-    } catch {
-      level = 0;
-    }
+    const level = current ? current.level() : webLevel;
     publish(level);
   }, METER_POLL_MS);
 }
@@ -166,10 +161,8 @@ export async function beginMeter(ask: boolean): Promise<MeterReading> {
   try {
     const reading = parseReading(await current.begin(ask && Platform.OS === 'ios'));
     if (reading.listening) startPoll();
-    else stopMeter();
     return reading;
   } catch {
-    stopMeter();
     return { listening: false, permission: 'unavailable', detail: 'failed' };
   }
 }

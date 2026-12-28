@@ -24,7 +24,6 @@ Pod::Spec.new do |s|
   s.frameworks = 'AVFoundation'
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',
-    'SWIFT_COMPILATION_MODE' => 'wholemodule',
-    'SWIFT_OBJC_BRIDGING_HEADER' => '$(PODS_TARGET_SRCROOT)/AmericanaBeatMeter-Bridging-Header.h'
+    'SWIFT_COMPILATION_MODE' => 'wholemodule'
   }
 end

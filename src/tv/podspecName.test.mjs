@@ -30,7 +30,6 @@ describe('local podspec names', () => {
     expect(js).toContain("requireOptionalNativeModule?.('BeatMeter')");
     expect(kotlin).toContain('@ExpoModule("BeatMeter")');
     expect(swift).toContain('@ExpoModule("BeatMeter")');
-    expect(swift).toContain('BeatMeterCatch.run');
     expect(manifest).not.toContain('RECORD_AUDIO');
   });
 });
