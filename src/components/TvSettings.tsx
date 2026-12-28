@@ -1398,7 +1398,7 @@ function HolidayAnimationsToggle({
     >
       <TvToggle
         label="Holiday animations"
-        help="On holidays, a light animation plays behind the logo. Gym colors stay as they are."
+        help="On holidays, a light animation with character marks and a rare flyover plays behind the logo. Gym colors stay as they are."
         value={preferences.holidayAnimations}
         onValueChange={(holidayAnimations) => {
           void updatePreferences({ holidayAnimations });

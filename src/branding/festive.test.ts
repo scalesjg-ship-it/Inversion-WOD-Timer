@@ -3,14 +3,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   FESTIVE_DIGIT_CONTRAST,
+  FESTIVE_FLYOVER_OPACITY,
   FESTIVE_PARTICLE_COUNT,
   FESTIVE_PARTICLE_OPACITY,
   FESTIVE_THEMES,
   festiveDigitContrast,
+  festiveHolidayThemes,
   festiveParticles,
   festiveSitsBehindLogoAndWash,
+  festiveThemeHasCharacterAndFlyover,
   festiveThemePatch,
   gymLookPatch,
+  isFestiveCharacterShape,
   TIMER_BACKDROP_LAYERS,
 } from './festive';
 import { loadBranding, saveBranding, sanitizeBranding } from './storage';
@@ -85,6 +89,37 @@ describe('festive themes', () => {
     expect(festiveThemeByMotion('valentine')).toBe('float');
     expect(festiveThemeByMotion('thanksgiving')).toBe('fall');
     expect(festiveThemeByMotion('cinco')).toBe('fall');
+  });
+
+  it('gives every holiday a character mark and one flyover', () => {
+    expect(FESTIVE_FLYOVER_OPACITY).toBeLessThanOrEqual(FESTIVE_PARTICLE_OPACITY);
+    expect(FESTIVE_FLYOVER_OPACITY).toBeGreaterThan(0);
+    for (const theme of FESTIVE_THEMES) {
+      if (theme.id === 'off' || theme.id === 'auto') {
+        expect(theme.flyover).toBeNull();
+        expect(theme.shapes).toEqual([]);
+        continue;
+      }
+      expect(festiveThemeHasCharacterAndFlyover(theme)).toBe(true);
+      expect(theme.shapes.some((shape) => isFestiveCharacterShape(shape))).toBe(true);
+      expect(theme.flyover).not.toBeNull();
+    }
+    expect(festiveHolidayThemes().map((theme) => theme.flyover)).toEqual([
+      'santaSleigh',
+      'witchBroom',
+      'eagle',
+      'yearSparkle',
+      'rainbow',
+      'cupid',
+      'turkey',
+      'sombrero',
+    ]);
+    expect(festiveHolidayThemes().find((theme) => theme.id === 'christmas')?.shapes).toEqual(
+      expect.arrayContaining(['flake', 'tree', 'present']),
+    );
+    expect(festiveHolidayThemes().find((theme) => theme.id === 'halloween')?.shapes).toEqual(
+      expect.arrayContaining(['ghost', 'bat', 'pumpkin']),
+    );
   });
 
   it('saves the gym colors when a holiday turns on and restores them when Off is chosen', () => {

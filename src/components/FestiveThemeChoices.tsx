@@ -40,7 +40,7 @@ export function FestiveThemeChoices({
     <View style={styles.block}>
       <Text style={styles.label}>Festive theme</Text>
       <Text style={styles.help}>
-        Auto follows the date on this device and keeps the gym colors. A holiday look swaps in its own palette. Off stops the date animation. The clock and the three-second warning stay in front.
+        Auto follows the date on this device and keeps the gym colors. A holiday look swaps in its own palette, character marks, and a rare flyover. Off stops the date animation. The clock and the three-second warning stay in front.
       </Text>
       <View style={styles.chips}>
         {FESTIVE_THEMES.map((theme) => (
@@ -57,7 +57,9 @@ export function FestiveThemeChoices({
       {showPreview ? (
         <View style={styles.block}>
           <Text style={styles.label}>Preview holiday</Text>
-          <Text style={styles.help}>Shows that holiday on the timer without changing the device date. Development builds only.</Text>
+          <Text style={styles.help}>
+            Shows that holiday on the timer and in the preview above, including the occasional flyover, without changing the device date. Development builds only.
+          </Text>
           <View style={styles.chips}>
             <Chip
               label="Live date"

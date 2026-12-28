@@ -75,6 +75,8 @@ describe('help copy', () => {
     expect(tv?.body).toContain('Festive theme');
     expect(tv?.body).toContain('Christmas');
     expect(tv?.body).toContain('Holiday animations');
+    expect(tv?.body).toContain('flyover');
+    expect(helpSections('phone').find((section) => section.id === 'help-logo')?.body).toContain('flyover');
     expect(tv?.body).toContain('Auto (by date)');
     const androidLogo = helpSections('androidtv').find((section) => section.id === 'help-logo');
     expect(androidLogo?.body).toContain('gym name');

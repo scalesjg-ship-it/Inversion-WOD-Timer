@@ -1,14 +1,23 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, StyleSheet, View } from 'react-native';
 
 import {
+  FESTIVE_FLYOVER_OPACITY,
   festiveParticles,
   festiveThemeById,
+  type FestiveFlyoverId,
   type FestiveMotion,
   type FestiveParticle,
-  type FestiveShape,
 } from '@/src/branding/festive';
+import {
+  createFestiveFlyoverSchedule,
+  festiveNewYearLabel,
+  finishFestiveFlyover,
+  startFestiveFlyover,
+  type FestiveFlyoverRun,
+} from '@/src/branding/festiveFlyover';
 import type { FestiveThemeId } from '@/src/branding/types';
+import { FlyoverMark, ParticleMark } from '@/src/components/FestiveMarks';
 
 export function FestiveBackdrop({
   themeId,
@@ -22,6 +31,7 @@ export function FestiveBackdrop({
   const theme = festiveThemeById(themeId);
   const particles = useMemo(() => festiveParticles(theme.id, width, height), [theme.id, width, height]);
   const [reduceMotion, setReduceMotion] = useState(false);
+  const yearLabel = festiveNewYearLabel();
 
   useEffect(() => {
     let cancelled = false;
@@ -55,8 +65,20 @@ export function FestiveBackdrop({
           height={height}
           motion={motion}
           animate={!reduceMotion}
+          yearLabel={theme.id === 'newYear' ? yearLabel : undefined}
         />
       ))}
+      {theme.flyover ? (
+        <FestiveFlyover
+          key={`${theme.flyover}-${width}x${height}`}
+          flyover={theme.flyover}
+          color={theme.particleColors[0] ?? '#F4F7FB'}
+          width={width}
+          height={height}
+          animate={!reduceMotion}
+          yearLabel={yearLabel}
+        />
+      ) : null}
     </View>
   );
 }
@@ -67,12 +89,14 @@ function FestiveSprite({
   height,
   motion,
   animate,
+  yearLabel,
 }: {
   particle: FestiveParticle;
   width: number;
   height: number;
   motion: Exclude<FestiveMotion, 'none'>;
   animate: boolean;
+  yearLabel?: string;
 }) {
   const [progress] = useState(() => new Animated.Value(0));
 
@@ -122,7 +146,126 @@ function FestiveSprite({
         },
       ]}
     >
-      <ParticleMark shape={particle.shape} color={particle.color} size={particle.size} />
+      <ParticleMark shape={particle.shape} color={particle.color} size={particle.size} yearLabel={yearLabel} />
+    </Animated.View>
+  );
+}
+
+function FestiveFlyover({
+  flyover,
+  color,
+  width,
+  height,
+  animate,
+  yearLabel,
+}: {
+  flyover: FestiveFlyoverId;
+  color: string;
+  width: number;
+  height: number;
+  animate: boolean;
+  yearLabel: string;
+}) {
+  const size = Math.max(56, Math.min(120, Math.min(width, height) * 0.22));
+  const [run, setRun] = useState<FestiveFlyoverRun | null>(null);
+  const [progress] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    if (!animate) return undefined;
+    let cancelled = false;
+    let waitTimer: ReturnType<typeof setTimeout> | null = null;
+    let travelTimer: ReturnType<typeof setTimeout> | null = null;
+    let schedule = createFestiveFlyoverSchedule(Date.now());
+
+    const arm = () => {
+      if (cancelled || schedule.active) return;
+      const wait = Math.max(0, schedule.nextAt - Date.now());
+      waitTimer = setTimeout(() => {
+        if (cancelled) return;
+        schedule = startFestiveFlyover(schedule, Date.now());
+        if (!schedule.active) {
+          arm();
+          return;
+        }
+        const active = schedule.active;
+        setRun(active);
+        travelTimer = setTimeout(() => {
+          if (cancelled) return;
+          setRun(null);
+          schedule = finishFestiveFlyover(schedule, Date.now());
+          arm();
+        }, active.travelMs);
+      }, wait);
+    };
+
+    arm();
+    return () => {
+      cancelled = true;
+      if (waitTimer) clearTimeout(waitTimer);
+      if (travelTimer) clearTimeout(travelTimer);
+    };
+  }, [animate, flyover, height, width]);
+
+  useEffect(() => {
+    if (!animate) {
+      progress.setValue(0.45);
+      return undefined;
+    }
+    if (!run) {
+      progress.setValue(0);
+      return undefined;
+    }
+    progress.setValue(0);
+    const animation = Animated.timing(progress, {
+      toValue: 1,
+      duration: run.travelMs,
+      easing: Easing.linear,
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => {
+      animation.stop();
+    };
+  }, [animate, progress, run]);
+
+  const showStill = !animate;
+  if (!showStill && run === null) return null;
+
+  const travel = width + size * 2.2;
+  const translateX = animate
+    ? progress.interpolate({
+        inputRange: [0, 1],
+        outputRange: [-size * 2, travel],
+      })
+    : width * 0.08;
+  const translateY = animate
+    ? progress.interpolate({
+        inputRange: [0, 0.5, 1],
+        outputRange: [0, -Math.max(6, height * 0.03), 0],
+      })
+    : 0;
+  const opacity = animate
+    ? progress.interpolate({
+        inputRange: [0, 0.12, 0.88, 1],
+        outputRange: [0, FESTIVE_FLYOVER_OPACITY, FESTIVE_FLYOVER_OPACITY, 0],
+      })
+    : FESTIVE_FLYOVER_OPACITY;
+
+  return (
+    <Animated.View
+      pointerEvents="none"
+      focusable={false}
+      testID="festive-flyover"
+      style={[
+        styles.flyover,
+        {
+          top: Math.max(8, height * 0.1),
+          opacity,
+          transform: [{ translateX }, { translateY }],
+        },
+      ]}
+    >
+      <FlyoverMark flyover={flyover} color={color} size={size} yearLabel={yearLabel} />
     </Animated.View>
   );
 }
@@ -230,85 +373,6 @@ function spriteOpacity(
   }
 }
 
-function ParticleMark({ shape, color, size }: { shape: FestiveShape; color: string; size: number }) {
-  switch (shape) {
-    case 'dot':
-    case 'flake':
-      return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color }} />;
-    case 'rect':
-      return <View style={{ width: size, height: Math.max(3, size * 0.45), borderRadius: 1, backgroundColor: color }} />;
-    case 'leaf':
-      return (
-        <View
-          style={{
-            width: size,
-            height: Math.max(4, size * 0.62),
-            borderRadius: size,
-            backgroundColor: color,
-            transform: [{ rotate: '28deg' }],
-          }}
-        />
-      );
-    case 'star':
-      return (
-        <Text style={{ color, fontSize: size + 2, lineHeight: size + 3, opacity: 0.95 }} accessible={false}>
-          ✦
-        </Text>
-      );
-    case 'clover':
-      return (
-        <Text style={{ color, fontSize: size + 2, lineHeight: size + 3, opacity: 0.95 }} accessible={false}>
-          ♣
-        </Text>
-      );
-    case 'heart':
-      return (
-        <Text style={{ color, fontSize: size + 4, lineHeight: size + 5, opacity: 0.95 }} accessible={false}>
-          ♥
-        </Text>
-      );
-    case 'ghost':
-      return <GhostMark color={color} size={size} />;
-    case 'bat':
-      return <BatMark color={color} size={size} />;
-    default: {
-      const unexpected: never = shape;
-      return unexpected;
-    }
-  }
-}
-
-function GhostMark({ color, size }: { color: string; size: number }) {
-  const eye = Math.max(2, Math.round(size * 0.14));
-  return (
-    <View style={{ width: size, height: size, alignItems: 'center' }}>
-      <View
-        style={{
-          width: size * 0.78,
-          height: size * 0.86,
-          borderTopLeftRadius: size,
-          borderTopRightRadius: size,
-          borderBottomLeftRadius: size * 0.2,
-          borderBottomRightRadius: size * 0.2,
-          backgroundColor: color,
-        }}
-      />
-      <View style={{ position: 'absolute', top: size * 0.32, left: size * 0.24, width: eye, height: eye, borderRadius: eye, backgroundColor: '#1A1020' }} />
-      <View style={{ position: 'absolute', top: size * 0.32, right: size * 0.24, width: eye, height: eye, borderRadius: eye, backgroundColor: '#1A1020' }} />
-    </View>
-  );
-}
-
-function BatMark({ color, size }: { color: string; size: number }) {
-  return (
-    <View style={{ width: size, height: size * 0.55, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
-      <View style={{ width: size * 0.38, height: size * 0.22, backgroundColor: color, borderTopLeftRadius: size, transform: [{ rotate: '-18deg' }] }} />
-      <View style={{ width: size * 0.22, height: size * 0.28, borderRadius: size, backgroundColor: color }} />
-      <View style={{ width: size * 0.38, height: size * 0.22, backgroundColor: color, borderTopRightRadius: size, transform: [{ rotate: '18deg' }] }} />
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   layer: {
     ...StyleSheet.absoluteFill,
@@ -316,5 +380,9 @@ const styles = StyleSheet.create({
   },
   sprite: {
     position: 'absolute',
+  },
+  flyover: {
+    position: 'absolute',
+    left: 0,
   },
 });
