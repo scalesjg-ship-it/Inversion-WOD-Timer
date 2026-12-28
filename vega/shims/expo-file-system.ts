@@ -1,6 +1,7 @@
 import * as LegacyFileSystem from '@amazon-devices/expo-file-system';
 
-import { base64ToBytes, bytesToBase64, createFileSystem, type FileSystemBackend } from './fileSystemCore';
+import { base64ToBytes, createFileSystem, type FileSystemBackend } from './fileSystemCore';
+import { loadNativeBinaryWriter, writeBinaryFile } from './vegaBinaryWrite';
 
 type Legacy = {
   cacheDirectory?: string | null;
@@ -27,7 +28,8 @@ const backend: FileSystemBackend = {
     return { exists: info.exists === true, size: typeof info.size === 'number' ? info.size : 0 };
   },
   async writeBytes(uri, bytes) {
-    await legacy.writeAsStringAsync(uri, bytesToBase64(bytes), { encoding: 'base64' });
+    // The Vega port re-encodes encoded text writes, so write raw bytes instead.
+    await writeBinaryFile(loadNativeBinaryWriter(), uri, bytes);
   },
   async readBytes(uri) {
     const encoded = await legacy.readAsStringAsync(uri, { encoding: 'base64' });

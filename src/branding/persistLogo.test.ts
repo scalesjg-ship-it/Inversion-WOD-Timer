@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseLogoDataUri, persistLogoUri, persistedLogoUri } from './persistLogoCore';
+import { parseLogoDataUri, persistLogoUri, persistedLogoUri, recoverTextEncodedImage } from './persistLogoCore';
 
 const PNG = Uint8Array.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -48,5 +48,47 @@ describe('saved logo data URIs', () => {
   it('still reads a data URI used by older installs', () => {
     const data = `data:image/png;base64,${btoa(String.fromCharCode(...PNG))}`;
     expect(parseLogoDataUri(data)).toEqual({ mime: 'png', bytes: PNG });
+  });
+});
+
+function b64(bytes: Uint8Array): string {
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+function ascii(text: string): Uint8Array {
+  return Uint8Array.from(text, (ch) => ch.charCodeAt(0));
+}
+
+describe('logos saved by the Vega base64 write bug', () => {
+  const twice = ascii(b64(ascii(b64(PNG))));
+  const once = ascii(b64(PNG));
+
+  it('decodes a logo that was base64-encoded twice', () => {
+    expect(recoverTextEncodedImage(twice)).toEqual(PNG);
+  });
+
+  it('decodes a logo that was base64-encoded once', () => {
+    expect(recoverTextEncodedImage(once)).toEqual(PNG);
+  });
+
+  it('leaves a real image and unrelated text alone', () => {
+    expect(recoverTextEncodedImage(PNG)).toBeNull();
+    expect(recoverTextEncodedImage(ascii('this is not base64 image data at all, really!'))).toBeNull();
+  });
+
+  it('rewrites a corrupted saved logo file in place on load', async () => {
+    const store = memory();
+    const uri = persistedLogoUri('file:///data/', 'png');
+    store.files.set(uri, twice);
+    await expect(persistLogoUri(uri, store.deps)).resolves.toBe(uri);
+    expect(store.files.get(uri)).toEqual(PNG);
+  });
+
+  it('keeps the saved URI when the corrupted file cannot be read', async () => {
+    const store = memory();
+    const uri = persistedLogoUri('file:///data/', 'png');
+    await expect(persistLogoUri(uri, store.deps)).resolves.toBe(uri);
   });
 });
