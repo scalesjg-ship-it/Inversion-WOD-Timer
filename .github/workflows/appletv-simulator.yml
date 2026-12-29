@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   appletv-simulator:
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 120
     env:
       EXPO_NO_TELEMETRY: "1"
@@ -36,7 +36,11 @@ jobs:
       - name: Select Xcode 26.4 or newer
         run: |
           set -euo pipefail
-          DEVELOPER_DIR=$(python3 scripts/ci-select-xcode.py)
+          if [ -d /Applications/Xcode_27.2.app ]; then
+            DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer
+          else
+            DEVELOPER_DIR=$(python3 scripts/ci-select-xcode.py)
+          fi
           echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
           export DEVELOPER_DIR
           sudo xcode-select -s "$DEVELOPER_DIR"
