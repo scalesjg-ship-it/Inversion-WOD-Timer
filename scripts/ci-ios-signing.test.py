@@ -252,7 +252,7 @@ class WorkflowContractTests(unittest.TestCase):
         self.assertIn("com.garrettscales.americana", text)
         self.assertIn("com.garrettscales.americana.watchkitapp", text)
         self.assertIn("6833266123", text)
-        self.assertIn("macos-26", text)
+        self.assertIn("xcode-27", text)
         self.assertIn("node-version: 22", text)
         self.assertIn("npm ci", text)
         self.assertNotIn('EXPO_TV: "1"', text)
