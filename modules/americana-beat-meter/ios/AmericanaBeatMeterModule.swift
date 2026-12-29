@@ -30,6 +30,9 @@ public class BeatMeterModule: Module {
 
 private final class BeatMeter: @unchecked Sendable {
   private let lock = NSLock()
+  /// Engine, session, and the wanted flag change on this queue only.
+  /// The audio tap still writes the level under `lock` and does not hop here.
+  private let queue = DispatchQueue(label: "gym.beat-meter")
   private var engine: AVAudioEngine?
   private var wanted = false
   private var latest: Double = 0
@@ -39,6 +42,9 @@ private final class BeatMeter: @unchecked Sendable {
   /// One follow-up start after our own category change, if the engine never ran.
   private var categoryRetries = 0
   private var engineRunning = false
+  private var savedCategory: AVAudioSession.Category?
+  private var savedMode: AVAudioSession.Mode?
+  private var savedOptions: AVAudioSession.CategoryOptions = []
 
   var level: Double {
     lock.lock()
@@ -75,27 +81,50 @@ private final class BeatMeter: @unchecked Sendable {
       if !ask || current == "denied" {
         return statusJson(listening: false, permission: current, detail: current == "denied" ? "denied" : "needs-permission")
       }
+    }
+    // Set this before the prompt. stop() during the prompt clears it, and the
+    // check after the await must not start the engine anyway.
+    setWanted(true)
+    if current != "granted" {
       let allowed = await askPermission()
+      if !isWanted() {
+        return statusJson(listening: false, permission: permissionName(), detail: "stopped")
+      }
       if !allowed {
+        setWanted(false)
         return statusJson(listening: false, permission: "denied", detail: "denied")
       }
     }
-    setWanted(true)
-    installObservers()
-    let started = startEngine()
-    if started {
-      return statusJson(listening: true, permission: "granted", detail: "listening")
+    return queue.sync {
+      if !self.isWanted() {
+        return self.statusJson(listening: false, permission: "granted", detail: "stopped")
+      }
+      self.installObservers()
+      let started = self.startEngine()
+      if started {
+        return self.statusJson(listening: true, permission: "granted", detail: "listening")
+      }
+      self.restoreSession()
+      return self.statusJson(listening: false, permission: "granted", detail: "no-input")
     }
-    return statusJson(listening: false, permission: "granted", detail: "no-input")
   }
 
   func stop() {
-    setWanted(false)
-    removeObservers()
-    tearDownEngine()
+    queue.sync {
+      self.setWanted(false)
+      self.removeObservers()
+      self.tearDownEngine()
+      self.lock.lock()
+      self.categoryRetries = 0
+      self.lock.unlock()
+      self.restoreSession()
+    }
+  }
+
+  private func isWanted() -> Bool {
     lock.lock()
-    categoryRetries = 0
-    lock.unlock()
+    defer { lock.unlock() }
+    return wanted
   }
 
   private func setWanted(_ value: Bool) {
@@ -184,6 +213,7 @@ private final class BeatMeter: @unchecked Sendable {
     options.insert(.defaultToSpeaker)
     #endif
     do {
+      rememberSession(session)
       try session.setCategory(.playAndRecord, mode: .default, options: options)
     } catch {
       return false
@@ -256,11 +286,12 @@ private final class BeatMeter: @unchecked Sendable {
   private func installObservers() {
     if !observers.isEmpty { return }
     let center = NotificationCenter.default
-    let restart: (Notification) -> Void = { [weak self] note in
-      self?.restartIfWanted(note)
-    }
-    observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main, using: restart))
-    observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main, using: restart))
+    observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main, using: { [weak self] note in
+      self?.queue.async { self?.restartIfWanted(note) }
+    }))
+    observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main, using: { [weak self] note in
+      self?.queue.async { self?.restartIfWanted(note) }
+    }))
   }
 
   private func removeObservers() {
@@ -335,6 +366,26 @@ private final class BeatMeter: @unchecked Sendable {
     lock.lock()
     defer { lock.unlock() }
     return sessionMute > 0
+  }
+
+  private func rememberSession(_ session: AVAudioSession) {
+    if savedCategory != nil { return }
+    savedCategory = session.category
+    savedMode = session.mode
+    savedOptions = session.categoryOptions
+  }
+
+  /// Hand the session back to cues. notifyOthersOnDeactivation lets the ducked
+  /// player resume, and the next cue applies the playback category again.
+  private func restoreSession() {
+    let session = AVAudioSession.sharedInstance()
+    if let savedCategory {
+      try? session.setCategory(savedCategory, mode: savedMode ?? .default, options: savedOptions)
+    }
+    try? session.setActive(false, options: [.notifyOthersOnDeactivation])
+    savedCategory = nil
+    savedMode = nil
+    savedOptions = []
   }
 
   private func statusJson(listening: Bool, permission: String? = nil, detail: String? = nil) -> String {

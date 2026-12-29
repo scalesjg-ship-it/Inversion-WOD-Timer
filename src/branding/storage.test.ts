@@ -92,4 +92,18 @@ describe('saved gym name', () => {
     expect(loaded.gymName).toBe('Your Gym');
     expect(loaded.logoUri).toBeNull();
   });
+
+  it('stores the logo apart from colours so a colour change does not rewrite the image', async () => {
+    const logo = `data:image/png;base64,${'A'.repeat(1200)}`;
+    await saveBranding({ ...DEFAULT_BRANDING, gymName: 'Northside', logoUri: logo, workColor: '#112233' });
+    const colors = await AsyncStorage.getItem(BRANDING_STORAGE_KEY);
+    expect(colors).not.toContain('base64');
+    expect(await AsyncStorage.getItem('americana.branding.logo.v1')).toBe(logo);
+    await saveBranding({ ...(await loadBranding()), workColor: '#445566' });
+    expect(await AsyncStorage.getItem('americana.branding.logo.v1')).toBe(logo);
+    const loaded = await loadBranding();
+    expect(loaded.logoUri).toBe(logo);
+    expect(loaded.workColor).toBe('#445566');
+    expect((await AsyncStorage.getItem(BRANDING_STORAGE_KEY)) ?? '').not.toContain('base64');
+  });
 });

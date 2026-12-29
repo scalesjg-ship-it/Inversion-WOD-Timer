@@ -134,6 +134,11 @@ export function nextPartLabel(snapshot: TimerSnapshot): string | null {
   return 'Last part';
 }
 
+/** The clock re-renders when this changes: the digits, the phase, or the round. */
+export function clockFrameKey(snapshot: TimerSnapshot, config: TimerConfig): string {
+  return `${formatSnapshot(snapshot, config)}|${snapshot.phase}|${snapshot.round}`;
+}
+
 export function formatSnapshot(snapshot: TimerSnapshot, config: TimerConfig): string {
   const active = configForPart(config, snapshot.part);
   const forTime = active.mode === 'forTime' && !snapshot.betweenParts;

@@ -1,5 +1,7 @@
 import { PermissionsAndroid, Platform } from 'react-native';
 
+import { resetCueAudioMode } from '../audio/sounds';
+
 import { METER_POLL_MS } from './clock';
 import type { BeatPermission } from './source';
 
@@ -19,6 +21,14 @@ interface NativeMeter {
 const IDLE: MeterReading = { listening: false, permission: 'unknown', detail: 'idle' };
 
 let native: NativeMeter | null | undefined;
+let nativeOverride: NativeMeter | null | undefined;
+
+/** Unit tests supply a fake module. Production leaves this unset. */
+export function useMeterNativeForTests(next: NativeMeter | null | undefined): void {
+  native = next;
+  nativeOverride = next;
+}
+
 let webStream: MediaStream | null = null;
 let webTimer: ReturnType<typeof setInterval> | null = null;
 let webLevel = 0;
@@ -49,6 +59,7 @@ function parseReading(raw: string | null | undefined): MeterReading {
  * linked it yet. Load it at call time so a missing module cannot crash the app.
  */
 function loadNative(): NativeMeter | null {
+  if (nativeOverride !== undefined) return nativeOverride;
   if (native !== undefined) return native;
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -149,8 +160,34 @@ async function beginWeb(ask: boolean): Promise<MeterReading> {
   }
 }
 
+let meterTicket = 0;
+let meterDesired = false;
+
+function releaseMeter(): void {
+  stopPoll();
+  stopWeb();
+  try {
+    loadNative()?.stop();
+  } catch {
+    // The module is already gone.
+  }
+}
+
 /** Start listening. `ask` prompts. A launch with the ring already on passes false. */
 export async function beginMeter(ask: boolean): Promise<MeterReading> {
+  meterDesired = true;
+  const mine = ++meterTicket;
+  const reading = await openMeter(ask);
+  // stop() during the await must not leave the engine running or polling.
+  if (!meterDesired || mine !== meterTicket) {
+    if (!meterDesired) releaseMeter();
+    return { listening: false, permission: reading.permission, detail: 'stopped' };
+  }
+  if (reading.listening) startPoll();
+  return reading;
+}
+
+async function openMeter(ask: boolean): Promise<MeterReading> {
   if (Platform.OS === 'web') return beginWeb(ask);
   if (ask && Platform.OS === 'android') {
     const permission = await askAndroid();
@@ -159,9 +196,7 @@ export async function beginMeter(ask: boolean): Promise<MeterReading> {
   const current = loadNative();
   if (!current) return { listening: false, permission: 'unavailable', detail: 'no-module' };
   try {
-    const reading = parseReading(await current.begin(ask && Platform.OS === 'ios'));
-    if (reading.listening) startPoll();
-    return reading;
+    return parseReading(await current.begin(ask && Platform.OS === 'ios'));
   } catch {
     return { listening: false, permission: 'unavailable', detail: 'failed' };
   }
@@ -181,13 +216,10 @@ export async function describeMeter(): Promise<MeterReading> {
 }
 
 export function stopMeter(): void {
-  stopPoll();
-  stopWeb();
-  try {
-    loadNative()?.stop();
-  } catch {
-    // The module is already gone.
-  }
+  meterDesired = false;
+  meterTicket += 1;
+  resetCueAudioMode();
+  releaseMeter();
 }
 
 export function subscribeLevels(listener: (level: number) => void): () => void {

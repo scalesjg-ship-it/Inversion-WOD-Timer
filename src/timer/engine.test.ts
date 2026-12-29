@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import { addCountdownSeconds, joinDuration, splitDuration } from './countdown';
 import { formatCountdown, formatCountUp } from './format';
+import { clockFrameKey } from './labels';
 import {
   complete,
   createInitial,
   cuesBetween,
+  cueTimeline,
   elapsedMs,
   normalizeConfig,
   pause,
@@ -562,5 +564,28 @@ describe('voice countdown', () => {
     });
     expect(voiceCounts(cuesBetween(state, 0, 5_000, voiceOn))).toEqual([3, 2, 1]);
     expect(cuesBetween(state, 5_000, 60_000, voiceOn).some((cue) => cue.type === 'voice')).toBe(false);
+  });
+
+  it('builds the cue timeline once for a running workout', () => {
+    const state = start(createInitial(roundsConfig()), 1_700_000_000_000);
+    const first = cueTimeline(state);
+    expect(cueTimeline(state)).toBe(first);
+    const voiced = cueTimeline(state, { voiceCountdown: true });
+    expect(voiced).not.toBe(first);
+    expect(cueTimeline(state, { voiceCountdown: true })).toBe(voiced);
+    expect(cueTimeline(state)).toBe(first);
+  });
+
+  it('keeps the same frame through one displayed second', () => {
+    const wall = 1_700_000_000_000;
+    const state = start(createInitial(roundsConfig()), wall);
+    const early = project(state, wall + 1_500);
+    const sameSecond = project(state, wall + 1_580);
+    const nextSecond = project(state, wall + 2_600);
+    expect(clockFrameKey(early, state.config)).toBe(clockFrameKey(sameSecond, state.config));
+    expect(clockFrameKey(nextSecond, state.config)).not.toBe(clockFrameKey(early, state.config));
+    const working = project(state, wall + 10_500);
+    expect(working.phase).not.toBe(early.phase);
+    expect(clockFrameKey(working, state.config)).not.toBe(clockFrameKey(early, state.config));
   });
 });

@@ -18,7 +18,8 @@ import {
   stepRound,
 } from './engine';
 import { catchUpForeground } from './foreground';
-import { nextResyncElapsedMs, notificationPlan, pendingLimitFor } from './notificationPlan';
+import { clockFrameKey } from './labels';
+import { lockedPlayedThrough, nextResyncElapsedMs, notificationPlan, pendingLimitFor, type LockedReschedule } from './notificationPlan';
 import type { CueScheduleOptions, EngineState, TimerConfig, TimerSnapshot } from './types';
 
 interface UseTimerOptions {
@@ -42,6 +43,7 @@ export function useTimer(config: TimerConfig, options: UseTimerOptions) {
   const restoredRef = useRef(restored);
   /** Timer time at which the capped notification plan needs to be scheduled again. */
   const resyncAtRef = useRef<number | null>(null);
+  const shownFrame = useRef('');
 
   useEffect(() => {
     stateRef.current = state;
@@ -60,9 +62,15 @@ export function useTimer(config: TimerConfig, options: UseTimerOptions) {
    * whole workout. iOS queues a window, reserved for later part changes and
    * bells, and this refreshes that window before the halfway cue.
    */
-  const scheduleCues = useCallback((next: EngineState, wall: number) => {
+  const scheduleCues = useCallback((next: EngineState, wall: number, reason: LockedReschedule) => {
     const cueOpts = { voiceCountdown: voiceRef.current };
-    void syncScheduledCues(next, wall, gymNameRef.current, cueOpts);
+    void syncScheduledCues(
+      next,
+      wall,
+      gymNameRef.current,
+      cueOpts,
+      lockedPlayedThrough(reason, lastElapsedRef.current),
+    );
     resyncAtRef.current = nextResyncElapsedMs(
       notificationPlan(next, gymNameRef.current, cueOpts),
       next,
@@ -80,7 +88,7 @@ export function useTimer(config: TimerConfig, options: UseTimerOptions) {
     voiceRef.current = options.voiceCountdown === true;
     const current = stateRef.current;
     if (current.status !== 'running') return;
-    scheduleCues(current, Date.now());
+    scheduleCues(current, Date.now(), 'voice');
   }, [options.voiceCountdown, scheduleCues]);
 
   const publish = useCallback((next: EngineState, wall: number) => {
@@ -106,12 +114,12 @@ export function useTimer(config: TimerConfig, options: UseTimerOptions) {
         const caught = catchUpForeground(stateRef.current, wall);
         lastElapsedRef.current = caught.elapsedMs;
         publish(caught.state, wall);
-        if (caught.state.status === 'running') scheduleCues(caught.state, wall);
+        if (caught.state.status === 'running') scheduleCues(caught.state, wall, 'app-state');
         else clearCues();
         return;
       }
       const current = stateRef.current;
-      if (current.status === 'running') scheduleCues(current, wall);
+      if (current.status === 'running') scheduleCues(current, wall, 'app-state');
     });
     return () => sub.remove();
   }, [clearCues, publish, scheduleCues]);
@@ -121,7 +129,11 @@ export function useTimer(config: TimerConfig, options: UseTimerOptions) {
       const wall = Date.now();
       const current = stateRef.current;
       if (current.status !== 'running') return;
-      setNow(wall);
+      const frame = clockFrameKey(project(current, wall), current.config);
+      if (frame !== shownFrame.current) {
+        shownFrame.current = frame;
+        setNow(wall);
+      }
       const step = stepCueClock(
         current,
         lastElapsedRef.current,
@@ -139,7 +151,7 @@ export function useTimer(config: TimerConfig, options: UseTimerOptions) {
         return;
       }
       const resyncAt = resyncAtRef.current;
-      if (resyncAt !== null && elapsed >= resyncAt) scheduleCues(next, wall);
+      if (resyncAt !== null && elapsed >= resyncAt) scheduleCues(next, wall, 'resync');
     }, 80);
     return () => clearInterval(id);
   }, [clearCues, publish, scheduleCues]);
@@ -149,7 +161,7 @@ export function useTimer(config: TimerConfig, options: UseTimerOptions) {
     lastElapsedRef.current = step.lastElapsed;
     publish(step.next, wall);
     if (step.cuesToPlay.length > 0) void playCueBatch(step.cuesToPlay);
-    scheduleCues(step.next, wall);
+    scheduleCues(step.next, wall, 'resync');
   }, [publish, scheduleCues]);
 
   const pauseTimer = useCallback((wall = Date.now()) => {
@@ -184,7 +196,7 @@ export function useTimer(config: TimerConfig, options: UseTimerOptions) {
     if (AppState.currentState === 'active') {
       void playCueBatch(cuesBetween(next, elapsed - 1, elapsed, cueOptions()));
     }
-    if (next.status === 'running') scheduleCues(next, wall);
+    if (next.status === 'running') scheduleCues(next, wall, 'resync');
     else clearCues();
   }, [clearCues, publish, scheduleCues]);
 
@@ -192,7 +204,7 @@ export function useTimer(config: TimerConfig, options: UseTimerOptions) {
     lastElapsedRef.current = elapsedMs(next, wall);
     stopSounds();
     publish(next, wall);
-    if (next.status === 'running') scheduleCues(next, wall);
+    if (next.status === 'running') scheduleCues(next, wall, 'seek');
     else clearCues();
   }, [clearCues, publish, scheduleCues]);
 
@@ -210,7 +222,7 @@ export function useTimer(config: TimerConfig, options: UseTimerOptions) {
     lastElapsedRef.current = elapsedMs(next, wall);
     stopSounds();
     publish(next, wall);
-    if (next.status === 'running') scheduleCues(next, wall);
+    if (next.status === 'running') scheduleCues(next, wall, 'resync');
     else clearCues();
     return true;
   }, [clearCues, publish, scheduleCues]);
@@ -227,7 +239,7 @@ export function useTimer(config: TimerConfig, options: UseTimerOptions) {
       const caught = catchUpForeground(recovered, wall);
       lastElapsedRef.current = caught.elapsedMs;
       publish(caught.state, wall);
-      if (caught.state.status === 'running') scheduleCues(caught.state, wall);
+      if (caught.state.status === 'running') scheduleCues(caught.state, wall, 'resync');
       return () => {
         clearCues();
       };

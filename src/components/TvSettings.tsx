@@ -179,6 +179,7 @@ export function TvSettings({
   accent,
   update,
   reset,
+  saveError = null,
   voiceCountdown,
   onVoiceCountdown,
   includeWatch = false,
@@ -190,6 +191,7 @@ export function TvSettings({
   accent: string;
   update: (patch: Partial<Branding>) => Promise<void> | void;
   reset: () => Promise<void> | void;
+  saveError?: string | null;
   voiceCountdown: boolean;
   onVoiceCountdown: (value: boolean) => void;
   includeWatch?: boolean;
@@ -652,6 +654,7 @@ export function TvSettings({
               setName={setName}
               update={update}
               reset={reset}
+              saveError={saveError}
               voiceCountdown={voiceCountdown}
               onVoiceCountdown={onVoiceCountdown}
               watch={includeWatch ? watch : null}
@@ -698,6 +701,7 @@ function DetailBody({
   setName,
   update,
   reset,
+  saveError,
   voiceCountdown,
   onVoiceCountdown,
   watch,
@@ -728,6 +732,7 @@ function DetailBody({
   setName: (value: string) => void;
   update: (patch: Partial<Branding>) => Promise<void> | void;
   reset: () => Promise<void> | void;
+  saveError: string | null;
   voiceCountdown: boolean;
   onVoiceCountdown: (value: boolean) => void;
   watch: TvWatchPane | null;
@@ -817,6 +822,7 @@ function DetailBody({
     case 'brand': {
       return (
         <View style={{ gap }} onLayout={(e) => rememberDetailRoot(e.nativeEvent.layout.y)}>
+          {saveError ? heading(saveError) : null}
           {heading('Gym name')}
           {branding.logoUri ? (
             <Image

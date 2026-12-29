@@ -11,11 +11,12 @@ export interface SavedPreset {
   updatedAt: number;
 }
 
-export type PresetFailure = 'missing' | 'empty-name' | 'name-taken';
+export type PresetFailure = 'missing' | 'empty-name' | 'name-taken' | 'unavailable';
 
 export type PresetResult = { ok: true; preset: SavedPreset } | { ok: false; reason: PresetFailure };
 
 export const PRESET_STORAGE_KEY = 'americana.presets.v1';
+export const PRESET_QUARANTINE_KEY = 'americana.presets.quarantine.v1';
 export const PRESET_DOCUMENT_VERSION = 2;
 
 const TIMER_MODES: readonly TimerMode[] = ['forTime', 'amrap', 'emom', 'intervals', 'countdown', 'multi'];
@@ -276,16 +277,20 @@ function migrateItem(value: unknown, index: number): SavedPreset | null {
   return legacyCountdown(value, index) ?? legacyRound(value, index);
 }
 
-function collect(items: readonly unknown[]): SavedPreset[] {
+function collect(items: readonly unknown[]): { presets: SavedPreset[]; dropped: unknown[] } {
   const seen = new Set<string>();
   const presets: SavedPreset[] = [];
+  const dropped: unknown[] = [];
   items.forEach((item, index) => {
     const preset = migrateItem(item, index);
-    if (!preset || seen.has(preset.id)) return;
+    if (!preset || seen.has(preset.id)) {
+      dropped.push(item);
+      return;
+    }
     seen.add(preset.id);
     presets.push(preset);
   });
-  return sortPresets(keepBothNames(presets));
+  return { presets: sortPresets(keepBothNames(presets)), dropped };
 }
 
 /** Two clocks that shared a name in different modes both survive as Intervals. */
@@ -311,17 +316,34 @@ function keepBothNames(presets: readonly SavedPreset[]): SavedPreset[] {
   });
 }
 
-export function readStoredPresets(parsed: unknown): { presets: SavedPreset[]; migrated: boolean } {
-  if (parsed == null) return { presets: [], migrated: false };
-  if (Array.isArray(parsed)) return { presets: collect(parsed), migrated: true };
+export interface StoredPresetRead {
+  presets: SavedPreset[];
+  migrated: boolean;
+  /** An unknown version or a document that will not parse. Callers must not write. */
+  blocked: boolean;
+  quarantine: unknown[];
+}
+
+const EMPTY_PRESET_READ: StoredPresetRead = { presets: [], migrated: false, blocked: false, quarantine: [] };
+
+export function readStoredPresets(parsed: unknown): StoredPresetRead {
+  if (parsed == null) return EMPTY_PRESET_READ;
+  if (Array.isArray(parsed)) {
+    const { presets, dropped } = collect(parsed);
+    return { presets, migrated: true, blocked: false, quarantine: dropped };
+  }
+  if (isRecord(parsed) && typeof parsed.version === 'number' && parsed.version !== PRESET_DOCUMENT_VERSION) {
+    return { presets: [], migrated: false, blocked: true, quarantine: [] };
+  }
   if (isRecord(parsed) && parsed.version === PRESET_DOCUMENT_VERSION && Array.isArray(parsed.presets)) {
-    const presets = collect(parsed.presets);
-    const migrated = JSON.stringify(presets) !== JSON.stringify(parsed.presets);
-    return { presets, migrated };
+    const { presets, dropped } = collect(parsed.presets);
+    const migrated = dropped.length > 0 || JSON.stringify(presets) !== JSON.stringify(parsed.presets);
+    return { presets, migrated, blocked: false, quarantine: dropped };
   }
   const single = migrateItem(parsed, 0);
-  if (single) return { presets: [single], migrated: true };
-  return { presets: [], migrated: false };
+  if (single) return { presets: [single], migrated: true, blocked: false, quarantine: [] };
+  if (isRecord(parsed)) return { presets: [], migrated: false, blocked: true, quarantine: [] };
+  return EMPTY_PRESET_READ;
 }
 
 export function serializePresetDocument(presets: readonly SavedPreset[]): string {

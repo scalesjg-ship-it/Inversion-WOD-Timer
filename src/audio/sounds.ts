@@ -50,6 +50,11 @@ async function ensureMode(): Promise<void> {
   modeReady = true;
 }
 
+/** The beat ring leaves the session in play-and-record. The next cue sets it back. */
+export function resetCueAudioMode(): void {
+  modeReady = false;
+}
+
 function playerFor(name: SoundName): AudioPlayer {
   const existing = players.get(name);
   if (existing) return existing;

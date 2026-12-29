@@ -171,24 +171,51 @@ export function nextResyncElapsedMs(
 
 const LOCKED_GRACE_MS = 1500;
 
+/** Why the locked-screen queue is being written again. */
+export type LockedReschedule = 'resync' | 'app-state' | 'seek' | 'voice';
+
+/**
+ * The periodic resync keeps the 1.5s grace so the alarm that is firing is not
+ * cancelled. Locking the phone, seeking, and the voice toggle pass the elapsed
+ * time already played in the app, so that cue is not queued a second time.
+ */
+export function lockedPlayedThrough(reason: LockedReschedule, lastElapsedMs: number): number | undefined {
+  switch (reason) {
+    case 'resync':
+      return undefined;
+    case 'app-state':
+    case 'seek':
+    case 'voice':
+      return lastElapsedMs;
+    default: {
+      const unexpected: never = reason;
+      return unexpected;
+    }
+  }
+}
+
 /**
  * What to hand the OS for a locked phone.
  * Android receives every remaining cue, so alarms keep firing past the first
  * 60 with the screen off. iOS receives at most `limit` requests: every part
  * change, round bell, warning, start, and the finish across the whole workout
  * is reserved first, and the leftover slots go to the nearest voice counts.
- * A cue that is already due by less than a second and a half is included, so
- * a refresh does not cancel the alarm that is firing as the queue is replaced.
+ * A cue that is already due by less than a second and a half is included on a
+ * periodic refresh, so replacing the queue does not cancel the alarm that is
+ * firing. `playedThroughMs` is the elapsed time already played in the app.
+ * When it is set, cues at or before that time stay out of the queue.
  */
 export function selectLockedSchedule(
   plan: NotificationPlanItem[],
   state: EngineState,
   nowMs: number,
   limit: number,
+  playedThroughMs?: number,
 ): ScheduledNotification[] {
   if (state.status !== 'running' || limit <= 0) return [];
   const elapsed = elapsedMs(state, nowMs);
-  const future = plan.filter((item) => item.atElapsedMs > elapsed - LOCKED_GRACE_MS);
+  const cutoff = playedThroughMs == null ? elapsed - LOCKED_GRACE_MS : playedThroughMs;
+  const future = plan.filter((item) => item.atElapsedMs > cutoff);
   const toFire = (item: NotificationPlanItem): ScheduledNotification => ({
     fireAtMs: Math.max(nowMs + 100, nowMs + (item.atElapsedMs - elapsed)),
     item,
