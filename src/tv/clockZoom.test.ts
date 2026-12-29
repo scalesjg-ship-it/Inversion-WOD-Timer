@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { applyClockZoom, CLOCK_ZOOM_DEFAULT, CLOCK_ZOOM_MAX, CLOCK_ZOOM_MIN, clampClockZoom, showsClockZoom, stepClockZoom } from './clockZoom';
+import { applyClockZoom, displayedClockZoom, CLOCK_ZOOM_DEFAULT, CLOCK_ZOOM_MAX, CLOCK_ZOOM_MIN, clampClockZoom, showsClockZoom, stepClockZoom } from './clockZoom';
 import { clockAdvanceRatio, fitClock } from './layout';
 
 describe('TV clock zoom', () => {
@@ -38,5 +38,37 @@ describe('TV clock zoom', () => {
     const larger = applyClockZoom(fitted, CLOCK_ZOOM_MAX, '00:05', 540 - 180);
     expect(larger.lineHeight).toBeLessThanOrEqual(540 - 180 + 1);
     expect(clockAdvanceRatio('00:05') * larger.fontSize).toBeLessThanOrEqual(larger.width + 0.01);
+  });
+});
+
+describe('live clock zoom', () => {
+  it('uses the saved zoom until + or - is tapped', () => {
+    expect(displayedClockZoom(null, 0.8)).toBe(0.8);
+    expect(displayedClockZoom(null, undefined)).toBe(CLOCK_ZOOM_DEFAULT);
+  });
+
+  it('shows the tapped zoom even while the saved zoom is still the old value', () => {
+    const saved = 1;
+    const afterPlus = stepClockZoom(displayedClockZoom(null, saved), 1);
+    expect(displayedClockZoom(afterPlus, saved)).toBe(1.1);
+    const afterMinus = stepClockZoom(displayedClockZoom(afterPlus, saved), -1);
+    const afterSecondMinus = stepClockZoom(displayedClockZoom(afterMinus, saved), -1);
+    expect(displayedClockZoom(afterMinus, saved)).toBe(1);
+    expect(displayedClockZoom(afterSecondMinus, saved)).toBe(0.9);
+  });
+
+  it('changes the drawn digit size as soon as the zoom changes', () => {
+    const fitted = fitClock({
+      text: '00:05',
+      screenWidth: 960,
+      screenHeight: 540,
+      tenFoot: true,
+      fillFrame: true,
+      horizontalInset: 96,
+      verticalInset: 180,
+    });
+    const before = applyClockZoom(fitted, displayedClockZoom(null, 1), '00:05', 540 - 180);
+    const after = applyClockZoom(fitted, displayedClockZoom(stepClockZoom(1, -1), 1), '00:05', 540 - 180);
+    expect(after.fontSize).toBeLessThan(before.fontSize);
   });
 });
