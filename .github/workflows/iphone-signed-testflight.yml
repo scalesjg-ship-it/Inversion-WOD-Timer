@@ -43,7 +43,7 @@ permissions:
 
 jobs:
   iphone-signed-testflight:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 120
     env:
       EXPO_NO_TELEMETRY: "1"
@@ -88,10 +88,16 @@ jobs:
           fi
           python3 scripts/ci-ios-signing.py check-env
 
-      - name: Select Xcode 26.4 or newer
+      - name: Select the newest released Xcode
         run: |
           set -euo pipefail
-          DEVELOPER_DIR=$(python3 scripts/ci-select-xcode.py)
+          # The xcode-27 image also carries an Xcode 27.3 release candidate, which the
+          # shared selector would prefer. Pin the newest released Xcode, 27.2.
+          if [ -d /Applications/Xcode_27.2.app ]; then
+            DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer
+          else
+            DEVELOPER_DIR=$(python3 scripts/ci-select-xcode.py)
+          fi
           echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
           export DEVELOPER_DIR
           sudo xcode-select -s "$DEVELOPER_DIR"
