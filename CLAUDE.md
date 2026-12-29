@@ -1,6 +1,6 @@
-# Americana (Inversion-WOD-Timer)
+# Anthem Gym Timer (Inversion-WOD-Timer)
 
-Gym timer. Default brand is CrossFit Inversion (`src/branding/types.ts`); a gym re-skins name, colors, and logo on the device. Presets and branding stay on the device. Package name is `americana`. Expo SDK 58 (`expo` ~58.0.23). `react-native` is `npm:react-native-tvos@0.88-stable`.
+Gym timer. Default brand is neutral (`src/branding/types.ts`); a gym re-skins name, colors, and logo on the device. Presets and branding stay on the device. Package name is `americana`. Expo SDK 58 (`expo` ~58.0.23). `react-native` is `npm:react-native-tvos@0.88-stable`.
 
 `AGENTS.md` covers versioned Expo docs, `expo install`, and generated `ios/` / `android/`. This file is the repo map and the TV/EAS traps.
 
