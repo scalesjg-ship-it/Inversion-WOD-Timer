@@ -1,6 +1,12 @@
 import { Image as ExpoImage } from 'expo-image';
 import { Image as NativeImage, Platform, type ImageStyle, type StyleProp } from 'react-native';
 
+/** Local Vega paths come back without a scheme (`/data/...`). Image loads those only as `file://` URIs. */
+export function displayLogoUri(uri: string, kepler: boolean): string {
+  if (!kepler) return uri;
+  return uri.startsWith('/') ? `file://${uri}` : uri;
+}
+
 /**
  * Vega's expo-image port is unreliable with data URIs. A durable file URI
  * paints on React Native Image across Vega, Fire OS, Android TV, and Apple TV.
@@ -24,7 +30,7 @@ export function BrandLogo({
   if (kepler) {
     return (
       <NativeImage
-        source={{ uri }}
+        source={{ uri: displayLogoUri(uri, true) }}
         resizeMode={contentFit}
         blurRadius={blurRadius}
         accessible={accessibilityLabel ? true : false}

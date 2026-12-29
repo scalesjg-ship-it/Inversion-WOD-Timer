@@ -29,7 +29,7 @@ describe('durable gym logo files', () => {
     const store = memory();
     const data = `data:image/png;base64,${btoa(String.fromCharCode(...PNG))}`;
     const uri = await persistLogoUri(data, store.deps);
-    expect(uri).toBe(persistedLogoUri('file:///data/', 'png'));
+    expect(uri).toMatch(/^file:\/\/\/data\/americana-gym-logo-\d+\.png$/);
     expect(store.files.get(uri)).toEqual(PNG);
   });
 
@@ -38,7 +38,7 @@ describe('durable gym logo files', () => {
     store.files.set('file:///cache/americana-logo-1.png', PNG);
     const uri = await persistLogoUri('file:///cache/americana-logo-1.png', store.deps);
     store.files.delete('file:///cache/americana-logo-1.png');
-    expect(uri).toBe('file:///data/americana-gym-logo.png');
+    expect(uri).toMatch(/^file:\/\/\/data\/americana-gym-logo-\d+\.png$/);
     expect(store.files.get(uri)).toEqual(PNG);
     expect(await persistLogoUri(uri, store.deps)).toBe(uri);
   });
@@ -90,5 +90,18 @@ describe('logos saved by the Vega base64 write bug', () => {
     const store = memory();
     const uri = persistedLogoUri('file:///data/', 'png');
     await expect(persistLogoUri(uri, store.deps)).resolves.toBe(uri);
+  });
+});
+
+describe('replacing a saved logo', () => {
+  it('stores each new logo under a new file name so the image view reloads it', async () => {
+    const store = memory();
+    store.files.set('file:///cache/one.png', PNG);
+    store.files.set('file:///cache/two.png', PNG);
+    const first = await persistLogoUri('file:///cache/one.png', store.deps);
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    const second = await persistLogoUri('file:///cache/two.png', store.deps);
+    expect(second).not.toBe(first);
+    expect(await persistLogoUri(second, store.deps)).toBe(second);
   });
 });
