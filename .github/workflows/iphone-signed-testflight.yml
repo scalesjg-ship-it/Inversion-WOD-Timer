@@ -43,7 +43,7 @@ permissions:
 
 jobs:
   iphone-signed-testflight:
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 120
     env:
       EXPO_NO_TELEMETRY: "1"
@@ -88,13 +88,13 @@ jobs:
           fi
           python3 scripts/ci-ios-signing.py check-env
 
-      - name: Select the newest Xcode 26 on this runner
+      - name: Select the newest released Xcode
         run: |
           set -euo pipefail
-          # macos-15 tops out at Xcode 26.3, so accept any Xcode 26.x here.
-          # App Store Connect requires Xcode 26 or later with the iOS 26 SDK.
-          if [ -d /Applications/Xcode_26.3.app ]; then
-            DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer
+          # The xcode-27 image also carries an Xcode 27.3 release candidate, which the
+          # shared selector would prefer. Pin the newest released Xcode, 27.2.
+          if [ -d /Applications/Xcode_27.2.app ]; then
+            DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer
           else
             DEVELOPER_DIR=$(python3 scripts/ci-select-xcode.py)
           fi
