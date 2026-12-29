@@ -3,7 +3,7 @@
     "name": "Anthem Gym Timer",
     "slug": "americana",
     "owner": "scalesgym",
-    "version": "1.0.9",
+    "version": "1.0.10",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "americana",
@@ -21,6 +21,7 @@
     },
     "android": {
       "package": "com.garrettscales.americana",
+      "version": "1.0.9",
       "versionCode": 20,
       "adaptiveIcon": {
         "backgroundColor": "#07080A",
