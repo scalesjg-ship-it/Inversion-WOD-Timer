@@ -1,10 +1,17 @@
 # Unsigned iPhone simulator smoke test. No signing secrets and no store upload.
-# Re-run after hosted macOS runners were unavailable.
 # The flow is written here so a branch can run it from this file alone.
 name: iPhone simulator smoke
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "Where to run: self-hosted (Garrett's Mac) or hosted (GitHub macOS runner)"
+        type: choice
+        options:
+          - self-hosted
+          - hosted
+        default: self-hosted
   pull_request:
     paths:
       - "app/**"
@@ -30,7 +37,10 @@ concurrency:
 jobs:
   iphone-simulator-smoke:
     name: iPhone simulator smoke
-    runs-on: macos-latest
+    # Garrett's MacBook Air (label anthem-mac). Jobs queue while the Mac is asleep or off.
+    runs-on: ${{ inputs.runner == 'hosted' && fromJSON('["macos-latest"]') || fromJSON('["self-hosted", "macOS", "anthem-mac"]') }}
+    # Public repo: never run a fork's pull request on Garrett's self-hosted Mac.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     timeout-minutes: 90
     env:
       EXPO_NO_TELEMETRY: "1"
@@ -44,7 +54,16 @@ jobs:
           set -euo pipefail
           if DEVELOPER_DIR=$(python3 scripts/ci-select-xcode.py); then
             echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
-            sudo xcode-select -s "$DEVELOPER_DIR"
+            # Self-hosted Macs have no passwordless sudo. Only switch when needed,
+            # and only with sudo when it does not ask for a password.
+            if [ "$(xcode-select -p)" = "$DEVELOPER_DIR" ]; then
+              echo "xcode-select already points at $DEVELOPER_DIR"
+            elif sudo -n true 2>/dev/null; then
+              sudo xcode-select -s "$DEVELOPER_DIR"
+            else
+              echo "xcode-select points at $(xcode-select -p) but this job needs $DEVELOPER_DIR, and sudo needs a password" >&2
+              exit 1
+            fi
           fi
           xcodebuild -version
 
@@ -136,6 +155,13 @@ jobs:
             exit 1
           fi
           echo "app=$APP"
+          # A self-hosted Mac reuses the same iPhone simulator between runs, and
+          # simctl install keeps the installed app's saved data. The smoke flow taps
+          # the Beat ring switch expecting it to start Off, so a previous run that
+          # left it On makes the tap turn it Off and the check fails. Uninstall first
+          # so every run starts from fresh app data, like a new hosted runner.
+          xcrun simctl terminate "$UDID" com.garrettscales.americana || true
+          xcrun simctl uninstall "$UDID" com.garrettscales.americana || true
           xcrun simctl install "$UDID" "$APP"
 
       - name: Install Maestro
