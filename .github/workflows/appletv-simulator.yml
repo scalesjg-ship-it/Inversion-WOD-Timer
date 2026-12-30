@@ -101,6 +101,15 @@ jobs:
           echo "UDID=$UDID" | tee -a "$GITHUB_ENV"
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
+          # A self-hosted Mac reuses the same Apple TV simulator between runs.
+          # The app saves a running workout (americana.activeWorkout.v1) and
+          # resumes it on launch, so a workout left running by the previous run
+          # opens the next run straight onto the timer and the tab tests fail.
+          # Remove the app and its saved data so every run starts fresh, the
+          # way a new hosted runner does.
+          xcrun simctl terminate "$UDID" com.garrettscales.americana || true
+          xcrun simctl uninstall "$UDID" com.garrettscales.americana || true
+          xcrun simctl uninstall "$UDID" com.garrettscales.americana.uitests.xctrunner || true
           VIDEO="$PWD/artifacts/appletv.mp4"
           rec_pid=""
           stop_recording() {
