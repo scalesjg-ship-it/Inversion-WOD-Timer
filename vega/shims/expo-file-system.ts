@@ -1,7 +1,7 @@
 import * as LegacyFileSystem from '@amazon-devices/expo-file-system';
 
 import { base64ToBytes, createFileSystem, type FileSystemBackend } from './fileSystemCore';
-import { loadNativeBinaryWriter, writeBinaryFile } from './vegaBinaryWrite';
+import { loadNativeBinaryWriter, nativeFilePath, writeBinaryFile } from './vegaBinaryWrite';
 
 type Legacy = {
   cacheDirectory?: string | null;
@@ -19,12 +19,13 @@ const backend: FileSystemBackend = {
   cacheDirectory: legacy.cacheDirectory || legacy.documentDirectory || 'file:///cache/',
   documentDirectory: legacy.documentDirectory || legacy.cacheDirectory || 'file:///data/',
   async download(url, destination) {
-    const result = await legacy.downloadAsync(url, destination);
-    const info = await legacy.getInfoAsync(result.uri || destination);
+    const path = nativeFilePath(destination);
+    const result = await legacy.downloadAsync(url, path);
+    const info = await legacy.getInfoAsync(nativeFilePath(result.uri || path));
     return { exists: info.exists === true, size: typeof info.size === 'number' ? info.size : 0 };
   },
   async info(uri) {
-    const info = await legacy.getInfoAsync(uri);
+    const info = await legacy.getInfoAsync(nativeFilePath(uri));
     return { exists: info.exists === true, size: typeof info.size === 'number' ? info.size : 0 };
   },
   async writeBytes(uri, bytes) {
@@ -32,11 +33,11 @@ const backend: FileSystemBackend = {
     await writeBinaryFile(loadNativeBinaryWriter(), uri, bytes);
   },
   async readBytes(uri) {
-    const encoded = await legacy.readAsStringAsync(uri, { encoding: 'base64' });
+    const encoded = await legacy.readAsStringAsync(nativeFilePath(uri), { encoding: 'base64' });
     return base64ToBytes(encoded);
   },
   async remove(uri) {
-    await legacy.deleteAsync(uri, { idempotent: true });
+    await legacy.deleteAsync(nativeFilePath(uri), { idempotent: true });
   },
 };
 

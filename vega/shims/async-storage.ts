@@ -32,6 +32,11 @@ type Legacy = {
 
 const legacy = LegacyFileSystem as unknown as Legacy;
 
+/** Vega native file calls open filesystem paths, not `file://` URIs. */
+function nativePath(uri: string): string {
+  return uri.startsWith('file://') ? uri.slice('file://'.length) : uri;
+}
+
 function documentRoot(): string {
   const root = legacy.documentDirectory || legacy.cacheDirectory || 'file:///data/';
   return root.endsWith('/') ? root : `${root}/`;
@@ -44,16 +49,16 @@ function fileUri(key: string): string {
 const storage = createDurableStorage({
   native: loadNative(),
   async readFile(key) {
-    const uri = fileUri(key);
+    const uri = nativePath(fileUri(key));
     const info = await legacy.getInfoAsync(uri);
     if (!info.exists) return null;
     return legacy.readAsStringAsync(uri);
   },
   async writeFile(key, value) {
-    await legacy.writeAsStringAsync(fileUri(key), value);
+    await legacy.writeAsStringAsync(nativePath(fileUri(key)), value);
   },
   async removeFile(key) {
-    await legacy.deleteAsync(fileUri(key), { idempotent: true });
+    await legacy.deleteAsync(nativePath(fileUri(key)), { idempotent: true });
   },
 });
 

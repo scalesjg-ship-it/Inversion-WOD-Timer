@@ -4,7 +4,7 @@ import {
   BackHandler,
   findNodeHandle,
   Platform,
-  Image,
+
   ScrollView,
   StyleSheet,
   Text,
@@ -15,7 +15,8 @@ import {
 } from 'react-native';
 import { useTVEventHandler } from '@/src/tv/tvEvents';
 
-import { committedGymName, GYM_NAME_SAVE_MS } from '@/src/branding/gymNameDraft';
+import { BrandLogo } from '@/src/components/BrandLogo';
+import { committedGymName, gymNameDraftToSave, GYM_NAME_SAVE_MS } from '@/src/branding/gymNameDraft';
 import { FESTIVE_THEMES, festiveThemePatch, gymLookPatch } from '@/src/branding/festive';
 import { HOLIDAY_WINDOWS } from '@/src/branding/holidayCalendar';
 import { holidayPreviewEnabled, setHolidayPreview } from '@/src/branding/holidayPreview';
@@ -768,8 +769,14 @@ function DetailBody({
     savedNameRef.current = branding.gymName;
   }, [branding.gymName, name]);
   const commitBrandName = useCallback(() => {
-    const next = committedGymName(nameRef.current, savedNameRef.current);
-    if (next !== nameRef.current) setName(next);
+    // Save a non-empty draft only. A blank draft is the user clearing the field
+    // to type a new name, so never write the saved name back into the field here:
+    // the 400 ms autosave used to restore it mid-edit, and the next letters were
+    // appended to the old name. A blank draft keeps the saved name in storage.
+    const draft = nameRef.current;
+    const next = gymNameDraftToSave(draft);
+    if (next == null) return;
+    if (next !== draft) setName(next);
     if (next !== savedNameRef.current) void update({ gymName: next });
   }, [setName, update]);
   useEffect(() => {
@@ -825,15 +832,15 @@ function DetailBody({
           {saveError ? heading(saveError) : null}
           {heading('Gym name')}
           {branding.logoUri ? (
-            <Image
-              source={{ uri: branding.logoUri }}
+            <BrandLogo
+              uri={branding.logoUri}
               style={{
                 width: tvScaled(96, width, height),
                 height: tvScaled(96, width, height),
                 borderRadius: tvScaled(12, width, height),
                 backgroundColor: chrome.surface,
               }}
-              resizeMode="contain"
+              contentFit="contain"
               accessibilityLabel="Current gym logo"
               testID="brand-logo-preview"
             />

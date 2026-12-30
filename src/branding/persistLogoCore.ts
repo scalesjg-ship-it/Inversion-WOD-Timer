@@ -11,9 +11,10 @@ export type PersistLogoDeps = {
 /** Durable logo file. Cache uploads are deleted after save; this path is not. */
 export const PERSISTED_LOGO_STEM = 'americana-gym-logo';
 
-export function persistedLogoUri(documentDir: string, extension: 'png' | 'jpg'): string {
+export function persistedLogoUri(documentDir: string, extension: 'png' | 'jpg', version?: number): string {
   const root = documentDir.endsWith('/') ? documentDir : `${documentDir}/`;
-  return `${root}${PERSISTED_LOGO_STEM}.${extension}`;
+  const suffix = version == null ? '' : `-${version}`;
+  return `${root}${PERSISTED_LOGO_STEM}${suffix}.${extension}`;
 }
 
 export function logoExtensionFor(uri: string, bytes?: Uint8Array): 'png' | 'jpg' {
@@ -70,7 +71,7 @@ export function recoverTextEncodedImage(bytes: Uint8Array): Uint8Array | null {
 
 export function isPersistedLogoUri(uri: string, documentDir: string): boolean {
   const root = documentDir.endsWith('/') ? documentDir : `${documentDir}/`;
-  return uri.startsWith(`${root}${PERSISTED_LOGO_STEM}.`);
+  return uri.startsWith(`${root}${PERSISTED_LOGO_STEM}.`) || uri.startsWith(`${root}${PERSISTED_LOGO_STEM}-`);
 }
 
 /**
@@ -95,7 +96,9 @@ export async function persistLogoUri(uri: string, deps: PersistLogoDeps): Promis
   const bytes = data?.bytes ?? (await deps.readFile(trimmed));
   if (bytes.byteLength < 24) throw new Error('empty-logo');
   const extension = data?.mime ?? logoExtensionFor(trimmed, bytes);
-  const destination = persistedLogoUri(deps.documentDir, extension);
+  // A new file name each save. React Native Image caches by URI, so overwriting
+  // americana-gym-logo.png left the previous (or failed) image on screen on Vega.
+  const destination = persistedLogoUri(deps.documentDir, extension, Date.now());
   await deps.writeFile(destination, bytes);
   return destination;
 }

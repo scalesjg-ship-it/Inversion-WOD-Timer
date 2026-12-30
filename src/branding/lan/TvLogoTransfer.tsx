@@ -1,6 +1,7 @@
 import { type ReactNode } from 'react';
-import { Image, StyleSheet, Text, useWindowDimensions, View, type TextStyle, type ViewStyle } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View, type TextStyle, type ViewStyle } from 'react-native';
 
+import { BrandLogo } from '@/src/components/BrandLogo';
 import { TvFocusPressable } from '@/src/components/TvFocus';
 import { chrome } from '@/src/theme/chrome';
 import { fitTvStyle } from '@/src/tv/layout';
@@ -41,10 +42,10 @@ export function TvLogoTransfer({
         Send a logo from your phone
       </Text>
       {branding.logoUri ? (
-        <Image
-          source={{ uri: branding.logoUri }}
+        <BrandLogo
+          uri={branding.logoUri}
           style={preview}
-          resizeMode="contain"
+          contentFit="contain"
           accessibilityLabel="Current gym logo"
           testID="tv-logo-preview"
         />
