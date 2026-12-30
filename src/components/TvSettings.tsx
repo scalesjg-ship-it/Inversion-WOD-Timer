@@ -14,7 +14,6 @@ import {
   View,
 } from 'react-native';
 import { useTVEventHandler } from '@/src/tv/tvEvents';
-import { useUpdateBannerLaterTag } from '@/src/update/bannerFocus';
 
 import { BrandLogo } from '@/src/components/BrandLogo';
 import { committedGymName, gymNameDraftToSave, GYM_NAME_SAVE_MS } from '@/src/branding/gymNameDraft';
@@ -325,16 +324,14 @@ export function TvSettings({
     [categories, tabFocus?.tabTags, tags],
   );
 
-  const bannerLater = useUpdateBannerLaterTag();
   const linksFor = (place: SettingsPlace, selfId: string) => {
     const up = settingsNeighbor(place, 'up', categoryRows);
     const down = settingsNeighbor(place, 'down', categoryRows);
     const left = settingsNeighbor(place, 'left', categoryRows);
     const right = settingsNeighbor(place, 'right', categoryRows);
-    const downTag = tagFor(down, selfId);
     return {
       focusUp: tagFor(up, selfId),
-      focusDown: bannerLater != null && down.zone === 'self' ? bannerLater : downTag,
+      focusDown: tagFor(down, selfId),
       focusLeft: tagFor(left, selfId),
       focusRight: tagFor(right, selfId),
     };

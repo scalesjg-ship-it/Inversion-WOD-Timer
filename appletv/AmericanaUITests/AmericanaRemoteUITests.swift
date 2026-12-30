@@ -80,44 +80,48 @@ final class AmericanaRemoteUITests: XCTestCase {
   }
 
   /// Simulator builds set EXPO_PUBLIC_UPDATE_CHECK_TEST so a launch URL can
-  /// pretend the install is older or current. The banner stays off the clock.
+  /// pretend the install is older or current. The TV prompt is modal: focus
+  /// starts on Later, Right reaches Update, and Menu dismisses without leaving.
   func testUpdateBannerMockVersions() {
-    step("current launch hides the update banner") {
+    step("current launch hides the update prompt") {
       XCTAssertTrue(any("screen-wod").waitForExistence(timeout: 20), "WOD did not open. \(snapshot())")
-      XCTAssertFalse(any("update-banner").exists, "Banner showed on a current install. \(snapshot())")
+      XCTAssertFalse(any("update-banner").exists, "Prompt showed on a current install. \(snapshot())")
       return "hidden"
     }
-    step("outdated mock shows the update banner") {
+    step("outdated mock shows the update prompt") {
       openUpdateCheckLink("americana:///?updateInstalled=1.0.0&updateLatest=1.0.99")
-      XCTAssertTrue(any("update-banner").waitForExistence(timeout: 12), "Outdated mock did not show the banner. \(snapshot())")
+      XCTAssertTrue(any("update-banner").waitForExistence(timeout: 12), "Outdated mock did not show the prompt. \(snapshot())")
       XCTAssertTrue(any("update-later").exists, "Later missing. \(snapshot())")
       XCTAssertTrue(any("update-open").exists, "Update missing. \(snapshot())")
       return "visible"
     }
-    step("remote can focus Later") {
-      var reached = focused("update-later") || focused("update-open")
-      for _ in 0..<14 where !reached {
-        press(.down, settle: 0.45)
-        reached = focused("update-later") || focused("update-open")
-      }
-      XCTAssertTrue(reached, "Down did not reach Later or Update. \(snapshot())")
-      return "banner focused"
+    step("focus starts on Later") {
+      XCTAssertTrue(waitFocus("update-later", timeout: 6), "Focus did not start on Later. \(snapshot())")
+      return focusedIdentifier()
     }
-    step("Menu dismisses the banner") {
+    step("Right reaches Update") {
+      press(.right, settle: 0.6)
+      XCTAssertTrue(waitFocus("update-open", timeout: 4), "Right did not reach Update. \(snapshot())")
+      return focusedIdentifier()
+    }
+    step("Menu dismisses the prompt") {
       press(.menu, settle: 0.8)
       XCTAssertTrue(app.wait(for: .runningForeground, timeout: 6), "Menu left the app. \(snapshot())")
-      XCTAssertTrue(waitGone("update-banner", timeout: 6), "Menu did not dismiss the banner. \(snapshot())")
+      XCTAssertTrue(waitGone("update-banner", timeout: 6), "Menu did not dismiss the prompt. \(snapshot())")
+      XCTAssertTrue(any("screen-wod").exists, "Menu left the home screen. \(snapshot())")
       return "dismissed"
     }
-    step("banner stays off the running clock") {
+    step("prompt stays off the running clock") {
       openUpdateCheckLink("americana:///?updateInstalled=1.0.0&updateLatest=1.1.0")
-      XCTAssertTrue(any("update-banner").waitForExistence(timeout: 12), "Banner did not return for a newer mock. \(snapshot())")
+      XCTAssertTrue(any("update-banner").waitForExistence(timeout: 12), "Prompt did not return for a newer mock. \(snapshot())")
+      press(.menu, settle: 0.8)
+      XCTAssertTrue(waitGone("update-banner", timeout: 6), "Menu did not dismiss the newer prompt. \(snapshot())")
       _ = startForTime()
       XCTAssertTrue(any("timer-face").waitForExistence(timeout: 12), "Timer did not open. \(snapshot())")
-      XCTAssertFalse(any("update-banner").exists, "Banner stayed on the timer. \(snapshot())")
+      XCTAssertFalse(any("update-banner").exists, "Prompt stayed on the timer. \(snapshot())")
       return "hidden on timer"
     }
-    step("current mock hides the banner") {
+    step("current mock hides the prompt") {
       press(.menu, settle: 0.8)
       press(.menu, settle: 0.8)
       openUpdateCheckLink("americana:///?updateInstalled=1.0.99&updateLatest=1.0.99")
@@ -125,7 +129,7 @@ final class AmericanaRemoteUITests: XCTestCase {
       if any("screen-setup").exists {
         press(.menu, settle: 0.8)
       }
-      XCTAssertTrue(waitGone("update-banner", timeout: 8), "Current mock left the banner up. \(snapshot())")
+      XCTAssertTrue(waitGone("update-banner", timeout: 8), "Current mock left the prompt up. \(snapshot())")
       return "hidden"
     }
   }

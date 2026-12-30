@@ -14,7 +14,6 @@ import { readableColumn } from '@/src/theme/layout';
 import { tvHelpColumn } from '@/src/tv/helpLayout';
 import { tvSafeBox, tvScaled } from '@/src/tv/layout';
 import { useTvFocusTag } from '@/src/tv/useTvFocusTag';
-import { useUpdateBannerLaterTag } from '@/src/update/bannerFocus';
 
 export function ErrorBoundary(props: { error: Error; retry: () => Promise<void> }) {
   return <RouteErrorBoundary {...props} />;
@@ -157,7 +156,6 @@ function TvHelp({
   paddingBottom: number;
 }) {
   const { width, height } = useWindowDimensions();
-  const bannerLater = useUpdateBannerLaterTag();
   const [tags, setTags] = useState<Record<string, TvFocusTag | null>>({});
   const [focusedId, setFocusedId] = useState(items[0]?.id ?? 'help-version');
   const links = helpNeighbors(items.map((item) => item.id));
@@ -209,11 +207,7 @@ function TvHelp({
               titleSize={Math.max(18, Math.round(column.rowHeight * 0.46))}
               rowHeight={column.rowHeight}
               focusUp={link?.up == null ? null : (tags[link.up] ?? null)}
-              focusDown={
-                link?.down == null || link.down === section.id
-                  ? (bannerLater ?? self)
-                  : (tags[link.down] ?? null)
-              }
+              focusDown={link?.down == null ? self : (tags[link.down] ?? null)}
               onTag={remember}
               onFocus={() => setFocusedId(section.id)}
             />

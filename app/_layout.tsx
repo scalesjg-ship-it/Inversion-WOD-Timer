@@ -15,6 +15,7 @@ import { PhoneRemoteProvider } from '@/src/remote/phone/PhoneRemoteProvider';
 import { RemoteLinkProvider } from '@/src/remote/RemoteLinkProvider';
 import { StoreReviewLaunch } from '@/src/review/StoreReviewLaunch';
 import { UpdateBanner } from '@/src/update/UpdateBanner';
+import { UpdatePrompt } from '@/src/update/UpdatePrompt';
 import { TvKeepAwake } from '@/src/tv/TvKeepAwake';
 import { ResumeActiveWorkout } from '@/src/session/ResumeActiveWorkout';
 import { TimerSessionProvider, useTimerSession } from '@/src/session/TimerSession';
@@ -82,7 +83,7 @@ function RootGate({ fontsLoaded }: { fontsLoaded: boolean }) {
     );
   }
 
-  return (
+  const screens = (
     <>
       <StatusBar style="light" />
       <TvKeepAwake />
@@ -101,4 +102,10 @@ function RootGate({ fontsLoaded }: { fontsLoaded: boolean }) {
       {Platform.isTV === true ? null : <UpdateBanner />}
     </>
   );
+
+  if (Platform.isTV === true) {
+    return <UpdatePrompt>{screens}</UpdatePrompt>;
+  }
+
+  return screens;
 }

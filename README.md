@@ -91,7 +91,7 @@ npx expo start
 
 Each store build fetches `store/update-manifest.json` from `main` on GitHub (`raw.githubusercontent.com`, repository `Inversion-WOD-Timer`, path `store/update-manifest.json`). The file has one entry per platform: `ios`, `tvos`, `android` (Google Play phones and Android TV), `firetv`, and `vega`. Each entry has `latestVersion`, optional `latestBuild`, optional `minimumVersion` (informational only), `enabled`, and the store URL for that platform.
 
-Bump an entry only after that store's release is publicly live. Until then the installed app matches `latestVersion` and the banner stays hidden. The banner appears only on an older install, only on home and the other idle tabs, and never during setup, countdown, a workout, or a running clock. **Later** hides it for that `latestVersion`; a newer published version shows it again. After the user updates, the next check hides it with no tap. A failed or offline fetch shows nothing. There is no forced update.
+Bump an entry only after that store's release is publicly live. Until then the installed app matches `latestVersion` and the prompt stays hidden. Phones show a dismissible banner. TVs show a small modal on the idle home screen: focus starts on **Later**, **Update** sits next to it, and Menu or Back dismisses it. Both appear only on an older install, only on home and the other idle tabs, and never during setup, countdown, a workout, or a running clock. **Later** hides it for that `latestVersion`; a newer published version shows it again. After the user updates, the next check hides it with no tap. A failed or offline fetch shows nothing. There is no forced update.
 
 Watch updates with the iPhone app, so the watch has no banner.
 

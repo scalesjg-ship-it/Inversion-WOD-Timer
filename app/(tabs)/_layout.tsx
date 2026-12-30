@@ -8,8 +8,6 @@ import { TvTabBar } from '@/src/components/TvTabBar';
 import { TvTabFocusProvider } from '@/src/components/TvTabFocus';
 import { chrome } from '@/src/theme/chrome';
 import { phoneTabBarFrame } from '@/src/tv/controls';
-import { UpdateBanner } from '@/src/update/UpdateBanner';
-import { UpdateBannerFocusProvider } from '@/src/update/bannerFocus';
 
 export default function TabLayout() {
   const { branding } = useBranding();
@@ -20,15 +18,12 @@ export default function TabLayout() {
   if (tv) {
     return (
       <TvTabFocusProvider>
-        <UpdateBannerFocusProvider>
-          <View style={styles.tv} collapsable={false}>
-            <TvTabBar />
-            <View style={styles.tvScreen} collapsable={false}>
-              <Slot />
-            </View>
-            <UpdateBanner />
+        <View style={styles.tv} collapsable={false}>
+          <TvTabBar />
+          <View style={styles.tvScreen} collapsable={false}>
+            <Slot />
           </View>
-        </UpdateBannerFocusProvider>
+        </View>
       </TvTabFocusProvider>
     );
   }
