@@ -1,6 +1,6 @@
 import { usePathname } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AppState, BackHandler, Linking, Platform, StyleSheet, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native';
+import { AppState, BackHandler, Linking, Platform, StyleSheet, Text, TVEventControl, TVFocusGuideView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useBranding } from '@/src/branding/BrandingProvider';
@@ -17,6 +17,7 @@ import { readFireTvFlag, readInstalledVersion } from './installed';
 import type { PlatformUpdateEntry, UpdateManifest } from './manifest';
 import { openPlatformStore } from './openStore';
 import { updatePlatformId, type UpdatePlatformId } from './platform';
+import { usePublishUpdateBannerLaterTag } from './bannerFocus';
 import { parseUpdateCheckOverride, type UpdateCheckOverride } from './testOverrides';
 import { isIdleHomePath, shouldShowUpdateBanner } from './visibility';
 
@@ -57,6 +58,7 @@ export function UpdateBanner() {
   const [laterHidden, setLaterHidden] = useState(false);
   const [laterTag, bindLater] = useTvFocusTag();
   const [updateTag, bindUpdate] = useTvFocusTag();
+  const publishLaterTag = usePublishUpdateBannerLaterTag();
   const installed = readInstalledVersion(override);
 
   const refresh = useCallback(() => {
@@ -147,6 +149,17 @@ export function UpdateBanner() {
     if (!visible || !tv) return;
     if (event.eventType === 'menu' || event.eventType === 'back') hideForLater();
   });
+
+  useEffect(() => {
+    publishLaterTag(visible && tv ? laterTag : null);
+    return () => publishLaterTag(null);
+  }, [laterTag, publishLaterTag, tv, visible]);
+
+  useEffect(() => {
+    if (!visible || !tv) return;
+    TVEventControl?.enableTVMenuKey();
+    return () => TVEventControl?.disableTVMenuKey();
+  }, [tv, visible]);
 
   if (!visible || !platform || !entry) return null;
 

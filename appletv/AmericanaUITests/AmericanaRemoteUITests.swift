@@ -105,6 +105,7 @@ final class AmericanaRemoteUITests: XCTestCase {
     }
     step("Menu dismisses the banner") {
       press(.menu, settle: 0.8)
+      XCTAssertTrue(app.wait(for: .runningForeground, timeout: 6), "Menu left the app. \(snapshot())")
       XCTAssertTrue(waitGone("update-banner", timeout: 6), "Menu did not dismiss the banner. \(snapshot())")
       return "dismissed"
     }

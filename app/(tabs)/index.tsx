@@ -14,7 +14,8 @@ import { useTimerSession } from '@/src/session/TimerSession';
 import { chrome } from '@/src/theme/chrome';
 import { readableColumn } from '@/src/theme/layout';
 import { isTenFootLayout, tvFocusGutter, tvSafeInset, type TvHomeLayout } from '@/src/tv/layout';
-import { isTvGridEntrance } from '@/src/tv/tabFocus';
+import { isTvGridEntrance, isTvGridExit } from '@/src/tv/tabFocus';
+import { useUpdateBannerLaterTag } from '@/src/update/bannerFocus';
 import { useTvMenuFrame } from '@/src/tv/useTvMenuFrame';
 import { scrollOffsetForFocus } from '@/src/tv/scroll';
 import { modeTitle } from '@/src/timer/labels';
@@ -58,6 +59,7 @@ export default function WodScreen() {
   const { width, height } = useWindowDimensions();
   const tv = Platform.isTV === true;
   const tabFocus = useTvTabFocus();
+  const bannerLater = useUpdateBannerLaterTag();
   const tenFoot = isTenFootLayout(width, height, tv, Platform.OS !== 'web');
   const inset = tvSafeInset(tenFoot);
   const accent = readableDigitColor(branding.uiColor, branding.backgroundColor);
@@ -181,6 +183,13 @@ export default function WodScreen() {
                     focusUp={
                       isTvGridEntrance(index, MODES.length, home.columns) ? tabFocus?.upTag ?? null : null
                     }
+                    focusDown={
+                      bannerLater != null &&
+                      !(presets && presets.length > 0) &&
+                      isTvGridExit(index, MODES.length, home.columns)
+                        ? bannerLater
+                        : null
+                    }
                     onFocus={() => {
                       if (index === 0) wodFocusArmed = false;
                       focus.onFocus();
@@ -258,6 +267,7 @@ export default function WodScreen() {
                       if (!local) return;
                       reveal(presetListTop.current + local.y, local.height);
                     }}
+                    focusDown={bannerLater != null && preset.id === presets[presets.length - 1]?.id ? bannerLater : null}
                   />
                 </View>
                 );
@@ -421,6 +431,7 @@ function ModeCard({
   onBlur,
   onReveal,
   focusUp = null,
+  focusDown = null,
 }: {
   item: (typeof MODES)[number];
   accent: string;
@@ -431,6 +442,7 @@ function ModeCard({
   onBlur?: () => void;
   onReveal: () => void;
   focusUp?: TvFocusTag | null;
+  focusDown?: TvFocusTag | null;
 }) {
   const tv = frame !== null;
   return (
@@ -440,6 +452,7 @@ function ModeCard({
       accessibilityRole="button"
       accessibilityLabel={modeTitle(item.mode)}
       focusUp={focusUp}
+      focusDown={focusDown}
       hasTVPreferredFocus={preferred}
       onFocus={() => {
         onFocus?.();
