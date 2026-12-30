@@ -1,6 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Alert, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View, type Pressable } from 'react-native';
+import { Alert, BackHandler, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View, type Pressable } from 'react-native';
 
 import { TvFocusPressable, TvTextField } from '@/src/components/TvFocus';
 import { useTvSetupFocus } from '@/src/components/TvSetupFocus';
@@ -20,6 +20,7 @@ import {
   updatePreset,
   type SavedPreset,
 } from '@/src/timer/presetStorage';
+import { presetEditorName } from '@/src/timer/presetEditorName';
 import type { TimerConfig, TimerMode } from '@/src/timer/types';
 
 export function PresetShelf({
@@ -97,6 +98,7 @@ export function PresetShelf({
   const openCreate = () => {
     setNotice(null);
     setConfirmDeleteId(null);
+    draftName.current = nextPresetName(presets, config, nameHint);
     setEditor({
       intent: 'create',
       name: nextPresetName(presets, config, nameHint),
@@ -108,6 +110,7 @@ export function PresetShelf({
   const openRename = (preset: SavedPreset) => {
     setNotice(null);
     setConfirmDeleteId(null);
+    draftName.current = preset.name;
     setEditor({
       intent: 'rename',
       id: preset.id,
@@ -156,9 +159,13 @@ export function PresetShelf({
     }
   };
 
-  const commit = async (overwrite: boolean) => {
-    if (!editor) return;
-    const name = editor.name;
+  const draftName = useRef<string | null>(null);
+  const commitLock = useRef(false);
+
+  const commit = async (overwrite: boolean, submitted?: string) => {
+    if (!editor || commitLock.current) return;
+    const name = presetEditorName(draftName.current ?? editor.name, submitted);
+    commitLock.current = true;
     try {
       if (editor.intent === 'rename') {
         if (!editor.id) return;
@@ -220,8 +227,29 @@ export function PresetShelf({
       onLoad(result.preset);
     } catch {
       Alert.alert('Preset not saved', 'The preset could not be saved on this device.');
+    } finally {
+      commitLock.current = false;
     }
   };
+
+  const commitRef = useRef(commit);
+  const editorRef = useRef(editor);
+  useEffect(() => {
+    commitRef.current = commit;
+    editorRef.current = editor;
+  });
+  useEffect(() => {
+    if (!tv || !editor) return undefined;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      // Vega closes the system keyboard with Back, and that Back also reaches
+      // the screen. Save the open preset editor instead of leaving setup and
+      // dropping the preset. Cancel stays on the Cancel button.
+      const open = editorRef.current;
+      if (open) void commitRef.current(open.confirmOverwrite);
+      return true;
+    });
+    return () => subscription.remove();
+  }, [tv, editor]);
 
   const updateSelected = async () => {
     if (!selected) return;
@@ -351,13 +379,14 @@ export function PresetShelf({
                 testID="preset-name"
                 accessibilityLabel="Preset name"
                 value={editor.name}
-                onChangeText={(name) => setEditor({ ...editor, name, confirmOverwrite: false })}
+                onChangeText={(name) => { draftName.current = name; setEditor({ ...editor, name, confirmOverwrite: false }); }}
                 placeholder="Preset name"
                 placeholderTextColor={chrome.muted}
+                autoFocus
                 selectTextOnFocus
                 autoCapitalize="words"
                 returnKeyType="done"
-                onSubmitEditing={() => void commit(editor.confirmOverwrite)}
+                onSubmitEditing={(event) => void commit(editor.confirmOverwrite, event.nativeEvent.text)}
                 focusUp={setup?.lastEntry ?? null}
                 focusDown={setup?.startTag ?? null}
                 style={[styles.nameInput, { minHeight: rowHeight, fontSize: labelSize, flex: 1 }]}
@@ -381,7 +410,7 @@ export function PresetShelf({
               />
             )}
             {editor.confirmOverwrite ? (
-              <TextButton testID="preset-overwrite" label="Update" color={accent} tenFoot={false} dense focusUp={shelfUp} focusDown={shelfDown} onPress={() => void commit(true)} />
+              <TextButton testID="preset-overwrite" label="Update" color={accent} tenFoot={false} dense preferred focusUp={shelfUp} focusDown={shelfDown} onPress={() => void commit(true)} />
             ) : null}
             <TextButton testID="preset-name-cancel" label="Cancel" color={accent} tenFoot={false} dense focusUp={shelfUp} focusDown={shelfDown} onPress={() => { setEditor(null); setNotice(null); }} />
             {editor.confirmOverwrite ? null : (
@@ -391,6 +420,7 @@ export function PresetShelf({
                 color={accent}
                 tenFoot={false}
                 dense
+                preferred={!editor.showInput}
                 onHost={editor.showInput ? setup?.bindPreset : undefined}
                 focusUp={shelfUp}
                 focusDown={shelfDown}
@@ -439,14 +469,14 @@ export function PresetShelf({
               testID="preset-name"
               accessibilityLabel="Preset name"
               value={editor.name}
-              onChangeText={(name) => setEditor({ ...editor, name })}
+              onChangeText={(name) => { draftName.current = name; setEditor({ ...editor, name }); }}
               placeholder="Preset name"
               placeholderTextColor={chrome.muted}
               autoFocus={Platform.isTV !== true}
               selectTextOnFocus
               autoCapitalize="words"
               returnKeyType="done"
-              onSubmitEditing={() => void commit(false)}
+              onSubmitEditing={(event) => void commit(false, event.nativeEvent.text)}
               style={[styles.nameInput, tenFoot && styles.nameInputTv]}
             />
           ) : (

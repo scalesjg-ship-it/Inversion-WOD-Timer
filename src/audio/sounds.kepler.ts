@@ -38,6 +38,7 @@ type CuePlayer = {
   pause: () => void;
   src: string;
   currentTime: number;
+  volume: number;
 };
 
 const players = new Map<SoundName, CuePlayer>();
@@ -60,6 +61,7 @@ async function playerFor(name: SoundName): Promise<CuePlayer> {
   const pending = (async () => {
     const player = new AudioPlayer() as unknown as CuePlayer;
     await player.initialize();
+    player.volume = 1;
     player.src = cuePlaybackUri(name);
     players.set(name, player);
     return player;
@@ -92,6 +94,7 @@ export function stopSounds(): void {
 export async function playSound(name: SoundName): Promise<void> {
   try {
     const player = await playerFor(name);
+    player.volume = 1;
     try {
       player.currentTime = 0;
     } catch {
