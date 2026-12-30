@@ -15,6 +15,7 @@ const fileAliases = {
   'expo-constants': path.resolve(projectRoot, 'shims/expo-constants.ts'),
   'expo-notifications': path.resolve(projectRoot, 'shims/expo-notifications.ts'),
   'expo-store-review': path.resolve(projectRoot, 'shims/expo-store-review.ts'),
+  'expo-application': path.resolve(projectRoot, 'shims/expo-application.ts'),
   'expo-image-picker': path.resolve(projectRoot, 'shims/expo-image-picker.ts'),
   'expo-document-picker': path.resolve(projectRoot, 'shims/expo-document-picker.ts'),
   'react-native-tcp-socket': path.resolve(projectRoot, 'shims/react-native-tcp-socket.ts'),

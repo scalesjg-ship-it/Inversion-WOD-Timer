@@ -100,6 +100,7 @@ describe('Vega adapters', () => {
     const manifest = readFileSync(join(__dirname, 'manifest.toml'), 'utf8');
     expect(manifest).toContain('com.amazon.inputmethod.service');
     expect(manifest).toContain('com.amazon.inputd.service');
+    expect(manifest).toContain('com.amazon.kepler.os_messages@IOsMessageModule');
     expect(manifest).toContain('com.amazon.media.playersession.service');
     expect(manifest).toContain('com.amazon.audio.stream');
   });

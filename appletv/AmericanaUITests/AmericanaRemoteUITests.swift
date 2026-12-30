@@ -79,6 +79,51 @@ final class AmericanaRemoteUITests: XCTestCase {
     step("Intervals presets") { showIntervalPresets() }
   }
 
+  /// Simulator builds set EXPO_PUBLIC_UPDATE_CHECK_TEST so a launch URL can
+  /// pretend the install is older or current. The banner stays off the clock.
+  func testUpdateBannerMockVersions() {
+    step("current launch hides the update banner") {
+      XCTAssertTrue(any("screen-wod").waitForExistence(timeout: 20), "WOD did not open. \(snapshot())")
+      XCTAssertFalse(any("update-banner").exists, "Banner showed on a current install. \(snapshot())")
+      return "hidden"
+    }
+    step("outdated mock shows the update banner") {
+      openUpdateCheckLink("americana:///?updateInstalled=1.0.0&updateLatest=1.0.99")
+      XCTAssertTrue(any("update-banner").waitForExistence(timeout: 12), "Outdated mock did not show the banner. \(snapshot())")
+      XCTAssertTrue(any("update-later").exists, "Later missing. \(snapshot())")
+      XCTAssertTrue(any("update-open").exists, "Update missing. \(snapshot())")
+      return "visible"
+    }
+    step("remote can focus Later") {
+      XCTAssertTrue(nudge("update-later", directions: [.down, .left, .right, .up], limit: 16), "Could not focus Later. \(snapshot())")
+      return "later focused"
+    }
+    step("Menu dismisses the banner") {
+      press(.menu, settle: 0.8)
+      XCTAssertTrue(waitGone("update-banner", timeout: 6), "Menu did not dismiss the banner. \(snapshot())")
+      return "dismissed"
+    }
+    step("banner stays off the running clock") {
+      openUpdateCheckLink("americana:///?updateInstalled=1.0.0&updateLatest=1.1.0")
+      XCTAssertTrue(any("update-banner").waitForExistence(timeout: 12), "Banner did not return for a newer mock. \(snapshot())")
+      _ = startForTime()
+      XCTAssertTrue(any("timer-face").waitForExistence(timeout: 12), "Timer did not open. \(snapshot())")
+      XCTAssertFalse(any("update-banner").exists, "Banner stayed on the timer. \(snapshot())")
+      return "hidden on timer"
+    }
+    step("current mock hides the banner") {
+      press(.menu, settle: 0.8)
+      press(.menu, settle: 0.8)
+      openUpdateCheckLink("americana:///?updateInstalled=1.0.99&updateLatest=1.0.99")
+      XCTAssertTrue(any("screen-wod").waitForExistence(timeout: 12) || any("screen-setup").waitForExistence(timeout: 2), "Did not leave the timer. \(snapshot())")
+      if any("screen-setup").exists {
+        press(.menu, settle: 0.8)
+      }
+      XCTAssertTrue(waitGone("update-banner", timeout: 8), "Current mock left the banner up. \(snapshot())")
+      return "hidden"
+    }
+  }
+
   /// Settings is a sidebar under the tab bar. Down from Settings lands on the
   /// first category, each category changes the pane, Right enters an option,
   /// and Left returns to that category. Up from the top of the sidebar reaches
@@ -1402,6 +1447,16 @@ final class AmericanaRemoteUITests: XCTestCase {
   private func press(_ button: XCUIRemote.Button, settle: TimeInterval) {
     remote.press(button)
     Thread.sleep(forTimeInterval: settle)
+  }
+
+  private func openUpdateCheckLink(_ raw: String) {
+    guard let url = URL(string: raw) else {
+      XCTFail("Bad update check URL \(raw)")
+      return
+    }
+    app.open(url)
+    XCTAssertTrue(app.wait(for: .runningForeground, timeout: 12), "App did not return after the update check link")
+    Thread.sleep(forTimeInterval: 0.8)
   }
 
   private func any(_ id: String) -> XCUIElement {

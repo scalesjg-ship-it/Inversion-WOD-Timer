@@ -9,6 +9,18 @@ name: Apple TV simulator
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - "app/**"
+      - "src/**"
+      - "modules/**"
+      - "plugins/**"
+      - "appletv/**"
+      - "package.json"
+      - "package-lock.json"
+      - "app.json"
+      - "store/**"
+      - ".github/workflows/appletv-simulator.yml"
   push:
     branches:
       - cursor/appletv-sim-uitest-8dd8
@@ -16,6 +28,7 @@ on:
       - cursor/appletv-remote-nav-f898
       - cursor/tv-focus-path-bce8
       - cursor/tvos-settings-defaults-7fd1
+      - cursor/update-available-banner-ff1b
 
 concurrency:
   group: appletv-simulator-${{ github.ref }}
@@ -109,6 +122,7 @@ jobs:
           xcodebuild -workspace "$WORKSPACE" -list
           set +e
           FORCE_BUNDLING=1 RCT_NO_LAUNCH_PACKAGER=1 \
+            EXPO_PUBLIC_UPDATE_CHECK_TEST=1 \
             xcodebuild test \
               -workspace "$WORKSPACE" \
               -scheme "$SCHEME" \
