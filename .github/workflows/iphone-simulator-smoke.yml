@@ -152,6 +152,13 @@ jobs:
             exit 1
           fi
           echo "app=$APP"
+          # A self-hosted Mac reuses the same iPhone simulator between runs, and
+          # simctl install keeps the installed app's saved data. The smoke flow taps
+          # the Beat ring switch expecting it to start Off, so a previous run that
+          # left it On makes the tap turn it Off and the check fails. Uninstall first
+          # so every run starts from fresh app data, like a new hosted runner.
+          xcrun simctl terminate "$UDID" com.garrettscales.americana || true
+          xcrun simctl uninstall "$UDID" com.garrettscales.americana || true
           xcrun simctl install "$UDID" "$APP"
 
       - name: Install Maestro
