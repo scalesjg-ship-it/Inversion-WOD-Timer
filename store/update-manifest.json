@@ -1,0 +1,37 @@
+{
+  "ios": {
+    "latestVersion": "1.0.10",
+    "latestBuild": "24",
+    "enabled": true,
+    "storeUrl": "https://apps.apple.com/app/id6833266123",
+    "storeUrlNative": "itms-apps://itunes.apple.com/app/id6833266123"
+  },
+  "tvos": {
+    "latestVersion": "1.0.10",
+    "latestBuild": "31",
+    "enabled": true,
+    "storeUrl": "https://apps.apple.com/app/id6833266123",
+    "storeUrlNative": "itms-apps://itunes.apple.com/app/id6833266123"
+  },
+  "android": {
+    "latestVersion": "1.0.9",
+    "latestBuild": "20",
+    "enabled": true,
+    "storeUrl": "market://details?id=com.garrettscales.americana",
+    "storeFallbackUrl": "https://play.google.com/store/apps/details?id=com.garrettscales.americana"
+  },
+  "firetv": {
+    "latestVersion": "1.0.9",
+    "latestBuild": "20",
+    "enabled": true,
+    "storeUrl": "amzn://apps/android?asin=B0HR7M7XT7&intent=app_update",
+    "storeFallbackUrl": "https://www.amazon.com/gp/mas/dl/android?asin=B0HR7M7XT7"
+  },
+  "vega": {
+    "latestVersion": "1.0.7",
+    "latestBuild": "1",
+    "enabled": true,
+    "storeUrl": "amzns://apps?p=com.garrettscales.americana",
+    "storeFallbackUrl": "amzn://apps/android?asin=B0HR7M7XT7&intent=app_update"
+  }
+}

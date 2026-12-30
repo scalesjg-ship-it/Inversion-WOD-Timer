@@ -20,7 +20,9 @@ on:
       - "plugins/**"
       - "targets/**"
       - "package.json"
+      - "package-lock.json"
       - "app.json"
+      - "store/**"
       # This file is not under those trees. Include it so the pull request that
       # adds the workflow runs the smoke test against main.
       - ".github/workflows/iphone-simulator-smoke.yml"
@@ -134,6 +136,7 @@ jobs:
           echo "workspace=$WORKSPACE scheme=$SCHEME udid=$UDID"
           mkdir -p artifacts
           FORCE_BUNDLING=1 RCT_NO_LAUNCH_PACKAGER=1 \
+            EXPO_PUBLIC_UPDATE_CHECK_TEST=1 \
             xcodebuild \
               -workspace "$WORKSPACE" \
               -scheme "$SCHEME" \
@@ -286,6 +289,56 @@ jobs:
                 id: timer-start
               timeout: 10000
           - takeScreenshot: 10-reset
+          - tapOn:
+              id: timer-back
+          - tapOn: "Back"
+          - extendedWaitUntil:
+              visible:
+                id: screen-wod
+              timeout: 15000
+          - assertNotVisible:
+              id: update-banner
+          - openLink: "americana:///?updateInstalled=1.0.0&updateLatest=1.0.99"
+          - runFlow:
+              when:
+                visible: "Open"
+              commands:
+                - tapOn: "Open"
+          - extendedWaitUntil:
+              visible:
+                id: update-banner
+              timeout: 15000
+          - takeScreenshot: 11-update-banner
+          - tapOn:
+              id: update-later
+          - assertNotVisible:
+              id: update-banner
+          - openLink: "americana:///?updateInstalled=1.0.0&updateLatest=1.1.0"
+          - runFlow:
+              when:
+                visible: "Open"
+              commands:
+                - tapOn: "Open"
+          - extendedWaitUntil:
+              visible:
+                id: update-banner
+              timeout: 10000
+          - tapOn:
+              id: mode-amrap
+          - assertNotVisible:
+              id: update-banner
+          - tapOn: "Back"
+          - openLink: "americana:///?updateInstalled=1.0.99&updateLatest=1.0.99"
+          - runFlow:
+              when:
+                visible: "Open"
+              commands:
+                - tapOn: "Open"
+          - extendedWaitUntil:
+              notVisible:
+                id: update-banner
+              timeout: 10000
+          - takeScreenshot: 12-update-current
           EOF
           VIDEO="$PWD/artifacts/iphone.mp4"
           xcrun simctl io "$UDID" recordVideo --codec h264 --force "$VIDEO" &

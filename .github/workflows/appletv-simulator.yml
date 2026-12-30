@@ -1,6 +1,7 @@
 # Records an Apple TV simulator pass of the Siri Remote UI test.
 # macos-26 is the hosted image that carries Xcode 26.4+ (Expo SDK 58) and a tvOS simulator runtime.
-# workflow_dispatch has no inputs. Run it on the branch under test.
+# workflow_dispatch can pick the self-hosted Mac or the hosted xcode-27 runner.
+# Run it on the branch under test.
 # Screenshots land in the appletv-simulator artifact, one per step name:
 # "tab Settings", "tab Help", "Intervals presets", "paused For Time shows Watch",
 # "unsupported Apple TV HD message", the multi-part builder, each part editor,
@@ -17,6 +18,18 @@ on:
           - self-hosted
           - hosted
         default: self-hosted
+  pull_request:
+    paths:
+      - "app/**"
+      - "src/**"
+      - "modules/**"
+      - "plugins/**"
+      - "appletv/**"
+      - "package.json"
+      - "package-lock.json"
+      - "app.json"
+      - "store/**"
+      - ".github/workflows/appletv-simulator.yml"
   push:
     branches:
       - cursor/appletv-sim-uitest-8dd8
@@ -138,6 +151,7 @@ jobs:
           xcodebuild -workspace "$WORKSPACE" -list
           set +e
           FORCE_BUNDLING=1 RCT_NO_LAUNCH_PACKAGER=1 \
+            EXPO_PUBLIC_UPDATE_CHECK_TEST=1 \
             xcodebuild test \
               -workspace "$WORKSPACE" \
               -scheme "$SCHEME" \

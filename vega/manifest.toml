@@ -15,6 +15,9 @@ target = "2.0"
 [wants]
 [[wants.module]]
 id = "/com.amazon.kepler.net.net_manager@INetManager"
+# Store update links use amzns://, which the OS message module opens.
+[[wants.module]]
+id = "/com.amazon.kepler.os_messages@IOsMessageModule"
 # Remote keys. Without this, useTVEventHandler registers and no events fire.
 [[wants.service]]
 id = "com.amazon.inputd.service"
