@@ -1,4 +1,5 @@
 # Records an Apple TV simulator pass of the Siri Remote UI test.
+# Re-run after hosted xcode-27 runners were unavailable.
 # macos-26 is the hosted image that carries Xcode 26.4+ (Expo SDK 58) and a tvOS simulator runtime.
 # workflow_dispatch has no inputs. Run it on the branch under test.
 # Screenshots land in the appletv-simulator artifact, one per step name:

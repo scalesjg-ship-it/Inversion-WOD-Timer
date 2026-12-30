@@ -1,4 +1,5 @@
 # Unsigned iPhone simulator smoke test. No signing secrets and no store upload.
+# Re-run after hosted macOS runners were unavailable.
 # The flow is written here so a branch can run it from this file alone.
 name: iPhone simulator smoke
 
