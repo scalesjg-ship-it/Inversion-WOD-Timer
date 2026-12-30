@@ -1,6 +1,7 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
 import {
   BackHandler,
+  Modal,
   Platform,
   StyleSheet,
   Text,
@@ -31,8 +32,9 @@ export function useUpdatePromptOpen(): boolean {
 }
 
 /**
- * TV launch prompt. Focus stays on Later and Update until Later, Menu, or Back
- * dismisses that latest version. Hidden on setup, countdown, and the clock.
+ * TV launch prompt. A native Modal owns focus so Later and Update are the
+ * only remote targets until Later, Menu, or Back dismisses that latest version.
+ * Hidden on setup, countdown, and the clock.
  */
 export function UpdatePrompt({ children }: { children: ReactNode }) {
   const { width, height } = useWindowDimensions();
@@ -41,7 +43,6 @@ export function UpdatePrompt({ children }: { children: ReactNode }) {
   const [laterTag, bindLater] = useTvFocusTag();
   const [updateTag, bindUpdate] = useTvFocusTag();
   const laterHost = useRef<TvPressableHost | null>(null);
-  const [laterNode, setLaterNode] = useState<TvPressableHost | null>(null);
   const open = tv && visible && platform != null && entry != null;
   const kepler = (Platform.OS as string) === 'kepler';
 
@@ -65,13 +66,15 @@ export function UpdatePrompt({ children }: { children: ReactNode }) {
     return () => TVEventControl?.disableTVMenuKey();
   }, [open]);
 
+  const focusLater = () => {
+    laterHost.current?.focus();
+  };
+
   useEffect(() => {
     if (!open) return;
-    const frame = requestAnimationFrame(() => {
-      laterHost.current?.focus();
-    });
+    const frame = requestAnimationFrame(focusLater);
     return () => cancelAnimationFrame(frame);
-  }, [laterNode, open]);
+  }, [open]);
 
   const accent = readableDigitColor(branding.uiColor, branding.backgroundColor);
   const inset = tvSafeInset(true);
@@ -81,82 +84,82 @@ export function UpdatePrompt({ children }: { children: ReactNode }) {
 
   return (
     <UpdatePromptOpenContext.Provider value={open}>
-      {/* While the prompt is up, the home screen and tab bar must leave the
-          focus tree. Otherwise Apple TV keeps focus on the WOD tab. */}
-      <PromptGuide collapsable={false} focusable={open ? false : undefined} style={styles.shell}>
-        {children}
-      </PromptGuide>
-      {open && platform && entry ? (
-        <View style={styles.overlay} testID="update-banner" accessibilityViewIsModal>
-          <View style={[styles.scrim, { padding: inset }]}>
-            <PromptGuide
-              collapsable={false}
-              autoFocus
-              destinations={laterNode ? [laterNode] : undefined}
-              {...(kepler
-                ? {}
-                : {
-                    trapFocusUp: true,
-                    trapFocusDown: true,
-                    trapFocusLeft: true,
-                    trapFocusRight: true,
-                  })}
-              style={[styles.card, { padding: tvScaled(36, width, height), borderRadius: tvScaled(22, width, height) }]}
-            >
-              <Text style={[styles.title, { fontSize: titleSize, color: chrome.text }]}>Update available</Text>
-              <Text style={[styles.body, { fontSize: bodySize, color: chrome.muted }]}>
-                Version {entry.latestVersion} is ready in the store.
-              </Text>
-              <View style={styles.actions}>
-                <TvFocusPressable
-                  testID="update-later"
-                  accessibilityRole="button"
-                  accessibilityLabel="Later"
-                  focusable
-                  hasTVPreferredFocus
-                  focusRight={updateTag}
-                  onHost={(node) => {
-                    laterHost.current = node;
-                    setLaterNode(node);
-                    bindLater(node);
-                  }}
-                  onPress={hideForLater}
-                  style={({ pressed }) => [styles.button, styles.later, { opacity: pressed ? 0.72 : 1 }]}
-                >
-                  <Text style={[styles.buttonLabel, { color: chrome.text, fontSize: buttonSize }]}>Later</Text>
-                </TvFocusPressable>
-                <TvFocusPressable
-                  testID="update-open"
-                  accessibilityRole="button"
-                  accessibilityLabel="Update"
-                  focusable
-                  focusLeft={laterTag}
-                  onHost={bindUpdate}
-                  onPress={() => {
-                    void openPlatformStore(platform, entry);
-                  }}
-                  style={({ pressed }) => [styles.button, { backgroundColor: accent, opacity: pressed ? 0.72 : 1 }]}
-                >
-                  <Text style={[styles.buttonLabel, { color: branding.backgroundColor, fontSize: buttonSize }]}>
-                    Update
-                  </Text>
-                </TvFocusPressable>
-              </View>
-            </PromptGuide>
+      {children}
+      <Modal
+        visible={open}
+        transparent
+        animationType="fade"
+        presentationStyle="overFullScreen"
+        supportedOrientations={['landscape', 'landscape-left', 'landscape-right']}
+        onRequestClose={hideForLater}
+        onShow={focusLater}
+      >
+        {open && platform && entry ? (
+          <View style={styles.overlay} testID="update-banner" accessibilityViewIsModal>
+            <View style={[styles.scrim, { padding: inset }]}>
+              <PromptGuide
+                collapsable={false}
+                autoFocus
+                {...(kepler
+                  ? {}
+                  : {
+                      trapFocusUp: true,
+                      trapFocusDown: true,
+                      trapFocusLeft: true,
+                      trapFocusRight: true,
+                    })}
+                style={[styles.card, { padding: tvScaled(36, width, height), borderRadius: tvScaled(22, width, height) }]}
+              >
+                <Text style={[styles.title, { fontSize: titleSize, color: chrome.text }]}>Update available</Text>
+                <Text style={[styles.body, { fontSize: bodySize, color: chrome.muted }]}>
+                  Version {entry.latestVersion} is ready in the store.
+                </Text>
+                <View style={styles.actions}>
+                  <TvFocusPressable
+                    testID="update-later"
+                    accessibilityRole="button"
+                    accessibilityLabel="Later"
+                    focusable
+                    hasTVPreferredFocus
+                    focusRight={updateTag}
+                    onHost={(node) => {
+                      laterHost.current = node;
+                      bindLater(node);
+                    }}
+                    onPress={hideForLater}
+                    style={({ pressed }) => [styles.button, styles.later, { opacity: pressed ? 0.72 : 1 }]}
+                  >
+                    <Text style={[styles.buttonLabel, { color: chrome.text, fontSize: buttonSize }]}>Later</Text>
+                  </TvFocusPressable>
+                  <TvFocusPressable
+                    testID="update-open"
+                    accessibilityRole="button"
+                    accessibilityLabel="Update"
+                    focusable
+                    focusLeft={laterTag}
+                    onHost={bindUpdate}
+                    onPress={() => {
+                      void openPlatformStore(platform, entry);
+                    }}
+                    style={({ pressed }) => [styles.button, { backgroundColor: accent, opacity: pressed ? 0.72 : 1 }]}
+                  >
+                    <Text style={[styles.buttonLabel, { color: branding.backgroundColor, fontSize: buttonSize }]}>
+                      Update
+                    </Text>
+                  </TvFocusPressable>
+                </View>
+              </PromptGuide>
+            </View>
           </View>
-        </View>
-      ) : null}
+        ) : null}
+      </Modal>
     </UpdatePromptOpenContext.Provider>
   );
 }
 
 const styles = StyleSheet.create({
-  shell: {
-    flex: 1,
-  },
   overlay: {
-    ...StyleSheet.absoluteFill,
-    zIndex: 20,
+    flex: 1,
   },
   scrim: {
     flex: 1,
