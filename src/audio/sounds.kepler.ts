@@ -75,6 +75,11 @@ async function playerFor(name: SoundName): Promise<CuePlayer> {
   }
 }
 
+/** Vega W3C players do not switch a shared recording session, so this is a no-op. */
+export function resetCueAudioMode(): void {
+  // No expo-audio session mode to reset on Vega.
+}
+
 /** Call from a press handler so later timer cues can start. */
 export function unlockAudio(): void {
   void playerFor('tick').catch(() => undefined);
