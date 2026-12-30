@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   BackHandler,
   Platform,
@@ -41,6 +41,7 @@ export function UpdatePrompt({ children }: { children: ReactNode }) {
   const [laterTag, bindLater] = useTvFocusTag();
   const [updateTag, bindUpdate] = useTvFocusTag();
   const laterHost = useRef<TvPressableHost | null>(null);
+  const [laterNode, setLaterNode] = useState<TvPressableHost | null>(null);
   const open = tv && visible && platform != null && entry != null;
   const kepler = (Platform.OS as string) === 'kepler';
 
@@ -70,7 +71,7 @@ export function UpdatePrompt({ children }: { children: ReactNode }) {
       laterHost.current?.focus();
     });
     return () => cancelAnimationFrame(frame);
-  }, [open]);
+  }, [laterNode, open]);
 
   const accent = readableDigitColor(branding.uiColor, branding.backgroundColor);
   const inset = tvSafeInset(true);
@@ -80,12 +81,18 @@ export function UpdatePrompt({ children }: { children: ReactNode }) {
 
   return (
     <UpdatePromptOpenContext.Provider value={open}>
-      {children}
+      {/* While the prompt is up, the home screen and tab bar must leave the
+          focus tree. Otherwise Apple TV keeps focus on the WOD tab. */}
+      <PromptGuide collapsable={false} focusable={open ? false : undefined} style={styles.shell}>
+        {children}
+      </PromptGuide>
       {open && platform && entry ? (
         <View style={styles.overlay} testID="update-banner" accessibilityViewIsModal>
           <View style={[styles.scrim, { padding: inset }]}>
             <PromptGuide
               collapsable={false}
+              autoFocus
+              destinations={laterNode ? [laterNode] : undefined}
               {...(kepler
                 ? {}
                 : {
@@ -110,6 +117,7 @@ export function UpdatePrompt({ children }: { children: ReactNode }) {
                   focusRight={updateTag}
                   onHost={(node) => {
                     laterHost.current = node;
+                    setLaterNode(node);
                     bindLater(node);
                   }}
                   onPress={hideForLater}
@@ -143,6 +151,9 @@ export function UpdatePrompt({ children }: { children: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
+  shell: {
+    flex: 1,
+  },
   overlay: {
     ...StyleSheet.absoluteFill,
     zIndex: 20,
