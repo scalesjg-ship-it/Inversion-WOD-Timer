@@ -98,7 +98,7 @@ function RootGate({ fontsLoaded }: { fontsLoaded: boolean }) {
         <Stack.Screen name="timer" options={{ gestureEnabled: false, animation: 'fade' }} />
       </Stack>
       <ResumeActiveWorkout />
-      <UpdateBanner />
+      {Platform.isTV === true ? null : <UpdateBanner />}
     </>
   );
 }

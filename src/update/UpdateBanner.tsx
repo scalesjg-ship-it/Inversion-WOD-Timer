@@ -1,6 +1,6 @@
 import { usePathname } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AppState, BackHandler, Linking, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { AppState, BackHandler, Linking, Platform, StyleSheet, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useBranding } from '@/src/branding/BrandingProvider';
@@ -8,6 +8,8 @@ import { readableDigitColor } from '@/src/branding/color';
 import { TvFocusPressable } from '@/src/components/TvFocus';
 import { chrome } from '@/src/theme/chrome';
 import { tvSafeInset, tvScaled } from '@/src/tv/layout';
+import { useTVEventHandler } from '@/src/tv/tvEvents';
+import { useTvFocusTag } from '@/src/tv/useTvFocusTag';
 
 import { dismissUpdate, loadDismissedUpdates } from './dismiss';
 import { fetchUpdateManifest } from './fetchManifest';
@@ -17,6 +19,9 @@ import { openPlatformStore } from './openStore';
 import { updatePlatformId, type UpdatePlatformId } from './platform';
 import { parseUpdateCheckOverride, type UpdateCheckOverride } from './testOverrides';
 import { isIdleHomePath, shouldShowUpdateBanner } from './visibility';
+
+const BannerGuide = TVFocusGuideView ?? View;
+const useTvRemote = typeof useTVEventHandler === 'function' ? useTVEventHandler : () => {};
 
 const TEST_STORE_URL: Record<UpdatePlatformId, string> = {
   ios: 'https://apps.apple.com/app/id6833266123',
@@ -50,6 +55,8 @@ export function UpdateBanner() {
   const [dismissedVersion, setDismissedVersion] = useState<string | null>(null);
   const [override, setOverride] = useState<UpdateCheckOverride | null>(null);
   const [laterHidden, setLaterHidden] = useState(false);
+  const [laterTag, bindLater] = useTvFocusTag();
+  const [updateTag, bindUpdate] = useTvFocusTag();
   const installed = readInstalledVersion(override);
 
   const refresh = useCallback(() => {
@@ -136,6 +143,11 @@ export function UpdateBanner() {
     return () => subscription.remove();
   }, [hideForLater, tv, visible]);
 
+  useTvRemote((event) => {
+    if (!visible || !tv) return;
+    if (event.eventType === 'menu' || event.eventType === 'back') hideForLater();
+  });
+
   if (!visible || !platform || !entry) return null;
 
   const accent = readableDigitColor(branding.uiColor, branding.backgroundColor);
@@ -154,40 +166,46 @@ export function UpdateBanner() {
           : { paddingHorizontal: 16, paddingBottom: Math.max(insets.bottom, 8) + 64 },
       ]}
     >
-      <View
-        testID="update-banner"
-        accessibilityRole="summary"
-        style={[styles.card, tv ? { padding: tvScaled(20, width, height), borderRadius: tvScaled(18, width, height) } : null]}
-      >
-        <Text style={[styles.title, { fontSize: titleSize, color: chrome.text }]}>Update available</Text>
-        <Text style={[styles.body, { fontSize: bodySize, color: chrome.muted }]}>
-          Version {entry.latestVersion} is ready in the store.
-        </Text>
-        <View style={styles.actions}>
-          <TvFocusPressable
-            testID="update-later"
-            accessibilityRole="button"
-            accessibilityLabel="Later"
-            focusable
-            onPress={hideForLater}
-            style={({ pressed }) => [styles.button, styles.later, { opacity: pressed ? 0.72 : 1 }]}
-          >
-            <Text style={[styles.buttonLabel, { color: chrome.text, fontSize: buttonSize }]}>Later</Text>
-          </TvFocusPressable>
-          <TvFocusPressable
-            testID="update-open"
-            accessibilityRole="button"
-            accessibilityLabel="Update"
-            focusable
-            onPress={() => {
-              void openPlatformStore(platform, entry);
-            }}
-            style={({ pressed }) => [styles.button, { backgroundColor: accent, opacity: pressed ? 0.72 : 1 }]}
-          >
-            <Text style={[styles.buttonLabel, { color: branding.backgroundColor, fontSize: buttonSize }]}>Update</Text>
-          </TvFocusPressable>
+      <BannerGuide collapsable={false} style={styles.guide}>
+        <View
+          testID="update-banner"
+          accessibilityRole="summary"
+          style={[styles.card, tv ? { padding: tvScaled(20, width, height), borderRadius: tvScaled(18, width, height) } : null]}
+        >
+          <Text style={[styles.title, { fontSize: titleSize, color: chrome.text }]}>Update available</Text>
+          <Text style={[styles.body, { fontSize: bodySize, color: chrome.muted }]}>
+            Version {entry.latestVersion} is ready in the store.
+          </Text>
+          <View style={styles.actions}>
+            <TvFocusPressable
+              testID="update-later"
+              accessibilityRole="button"
+              accessibilityLabel="Later"
+              focusable
+              focusRight={updateTag}
+              onHost={bindLater}
+              onPress={hideForLater}
+              style={({ pressed }) => [styles.button, styles.later, { opacity: pressed ? 0.72 : 1 }]}
+            >
+              <Text style={[styles.buttonLabel, { color: chrome.text, fontSize: buttonSize }]}>Later</Text>
+            </TvFocusPressable>
+            <TvFocusPressable
+              testID="update-open"
+              accessibilityRole="button"
+              accessibilityLabel="Update"
+              focusable
+              focusLeft={laterTag}
+              onHost={bindUpdate}
+              onPress={() => {
+                void openPlatformStore(platform, entry);
+              }}
+              style={({ pressed }) => [styles.button, { backgroundColor: accent, opacity: pressed ? 0.72 : 1 }]}
+            >
+              <Text style={[styles.buttonLabel, { color: branding.backgroundColor, fontSize: buttonSize }]}>Update</Text>
+            </TvFocusPressable>
+          </View>
         </View>
-      </View>
+      </BannerGuide>
     </View>
   );
 }
@@ -198,6 +216,9 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
+  },
+  guide: {
+    width: '100%',
   },
   card: {
     backgroundColor: chrome.surfaceRaised,

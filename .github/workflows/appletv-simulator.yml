@@ -28,7 +28,6 @@ on:
       - cursor/appletv-remote-nav-f898
       - cursor/tv-focus-path-bce8
       - cursor/tvos-settings-defaults-7fd1
-      - cursor/update-available-banner-ff1b
 
 concurrency:
   group: appletv-simulator-${{ github.ref }}

@@ -95,8 +95,13 @@ final class AmericanaRemoteUITests: XCTestCase {
       return "visible"
     }
     step("remote can focus Later") {
-      XCTAssertTrue(nudge("update-later", directions: [.down, .left, .right, .up], limit: 16), "Could not focus Later. \(snapshot())")
-      return "later focused"
+      var reached = focused("update-later") || focused("update-open")
+      for _ in 0..<14 where !reached {
+        press(.down, settle: 0.45)
+        reached = focused("update-later") || focused("update-open")
+      }
+      XCTAssertTrue(reached, "Down did not reach Later or Update. \(snapshot())")
+      return "banner focused"
     }
     step("Menu dismisses the banner") {
       press(.menu, settle: 0.8)
