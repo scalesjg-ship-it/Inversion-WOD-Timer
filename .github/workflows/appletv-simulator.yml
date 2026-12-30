@@ -9,6 +9,14 @@ name: Apple TV simulator
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "Where to run: self-hosted (Garrett's Mac) or hosted (GitHub xcode-27 runner)"
+        type: choice
+        options:
+          - self-hosted
+          - hosted
+        default: self-hosted
   push:
     branches:
       - cursor/appletv-sim-uitest-8dd8
@@ -23,7 +31,10 @@ concurrency:
 
 jobs:
   appletv-simulator:
-    runs-on: xcode-27
+    # Garrett's MacBook Air (label anthem-mac). Jobs queue while the Mac is asleep or off.
+    runs-on: ${{ inputs.runner == 'hosted' && fromJSON('["xcode-27"]') || fromJSON('["self-hosted", "macOS", "anthem-mac"]') }}
+    # Public repo: never run a fork's pull request on Garrett's self-hosted Mac.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     timeout-minutes: 120
     env:
       EXPO_NO_TELEMETRY: "1"
@@ -43,7 +54,16 @@ jobs:
           fi
           echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
           export DEVELOPER_DIR
-          sudo xcode-select -s "$DEVELOPER_DIR"
+          # Self-hosted Macs have no passwordless sudo. Only switch when needed,
+          # and only with sudo when it does not ask for a password.
+          if [ "$(xcode-select -p)" = "$DEVELOPER_DIR" ]; then
+            echo "xcode-select already points at $DEVELOPER_DIR"
+          elif sudo -n true 2>/dev/null; then
+            sudo xcode-select -s "$DEVELOPER_DIR"
+          else
+            echo "xcode-select points at $(xcode-select -p) but this job needs $DEVELOPER_DIR, and sudo needs a password" >&2
+            exit 1
+          fi
           xcodebuild -version
 
       - name: Set up Node
@@ -81,6 +101,15 @@ jobs:
           echo "UDID=$UDID" | tee -a "$GITHUB_ENV"
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
+          # A self-hosted Mac reuses the same Apple TV simulator between runs.
+          # The app saves a running workout (americana.activeWorkout.v1) and
+          # resumes it on launch, so a workout left running by the previous run
+          # opens the next run straight onto the timer and the tab tests fail.
+          # Remove the app and its saved data so every run starts fresh, the
+          # way a new hosted runner does.
+          xcrun simctl terminate "$UDID" com.garrettscales.americana || true
+          xcrun simctl uninstall "$UDID" com.garrettscales.americana || true
+          xcrun simctl uninstall "$UDID" com.garrettscales.americana.uitests.xctrunner || true
           VIDEO="$PWD/artifacts/appletv.mp4"
           rec_pid=""
           stop_recording() {
