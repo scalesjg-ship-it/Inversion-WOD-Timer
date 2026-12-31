@@ -7,8 +7,8 @@
     "storeUrlNative": "itms-apps://itunes.apple.com/app/id6833266123"
   },
   "tvos": {
-    "latestVersion": "1.0.10",
-    "latestBuild": "31",
+    "latestVersion": "1.0.11",
+    "latestBuild": "47",
     "enabled": true,
     "storeUrl": "https://apps.apple.com/app/id6833266123",
     "storeUrlNative": "itms-apps://itunes.apple.com/app/id6833266123"
@@ -22,7 +22,7 @@
   },
   "firetv": {
     "latestVersion": "1.0.9",
-    "latestBuild": "20",
+    "latestBuild": "62",
     "enabled": true,
     "storeUrl": "amzn://apps/android?asin=B0HR7M7XT7&intent=app_update",
     "storeFallbackUrl": "https://www.amazon.com/gp/mas/dl/android?asin=B0HR7M7XT7"
