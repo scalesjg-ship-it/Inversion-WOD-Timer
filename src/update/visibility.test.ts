@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { PlatformUpdateEntry } from './manifest';
 import { updatePlatformId } from './platform';
-import { parseUpdateCheckOverride } from './testOverrides';
+import { parseUpdateCheckOverride, shouldFetchLiveUpdateManifest } from './testOverrides';
 import { dismissedForLatest, isIdleHomePath, shouldShowUpdateBanner } from './visibility';
 
 const entry: PlatformUpdateEntry = {
@@ -108,7 +108,9 @@ describe('simulator update override', () => {
     const previous = process.env.EXPO_PUBLIC_UPDATE_CHECK_TEST;
     delete process.env.EXPO_PUBLIC_UPDATE_CHECK_TEST;
     expect(parseUpdateCheckOverride('americana:///?updateInstalled=1.0.0&updateLatest=1.0.99')).toBeNull();
+    expect(shouldFetchLiveUpdateManifest()).toBe(true);
     process.env.EXPO_PUBLIC_UPDATE_CHECK_TEST = '1';
+    expect(shouldFetchLiveUpdateManifest()).toBe(false);
     expect(parseUpdateCheckOverride('americana:///?updateInstalled=1.0.0&updateLatest=1.0.99')).toEqual({
       installedVersion: '1.0.0',
       latestVersion: '1.0.99',
