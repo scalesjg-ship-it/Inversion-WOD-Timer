@@ -135,8 +135,11 @@ jobs:
           SCHEME=$(basename "$SCHEME_FILE" .xcscheme)
           echo "workspace=$WORKSPACE scheme=$SCHEME udid=$UDID"
           mkdir -p artifacts
+          # EXPO_PUBLIC_CI_SILENT_CUES is inlined into this simulator bundle only.
+          # Store and TestFlight builds leave it unset, so release beeps stay loud.
           FORCE_BUNDLING=1 RCT_NO_LAUNCH_PACKAGER=1 \
             EXPO_PUBLIC_UPDATE_CHECK_TEST=1 \
+            EXPO_PUBLIC_CI_SILENT_CUES=1 \
             xcodebuild \
               -workspace "$WORKSPACE" \
               -scheme "$SCHEME" \
