@@ -1,5 +1,6 @@
 import { AppState, Platform } from 'react-native';
 
+import { ciSilentCues } from './ciSilence';
 import { CUE_SOUND_FILE, notificationFallbackSound } from './cueFiles';
 import { notificationPlan, pendingLimitFor, selectLockedSchedule } from '@/src/timer/notificationPlan';
 import type { CueScheduleOptions, EngineState, SoundName } from '@/src/timer/types';
@@ -31,7 +32,7 @@ async function ensureNotifications(): Promise<NotificationsModule | null> {
       handleNotification: async () => {
         const foreground = AppState.currentState === 'active';
         return {
-          shouldPlaySound: !foreground,
+          shouldPlaySound: !foreground && !ciSilentCues(),
           shouldSetBadge: false,
           shouldShowBanner: !foreground,
           shouldShowList: !foreground,
@@ -81,7 +82,7 @@ async function scheduleOne(
     content: {
       title: entry.item.title,
       body: entry.item.body,
-      sound: CUE_SOUND_FILE[sound],
+      sound: ciSilentCues() ? false : CUE_SOUND_FILE[sound],
       interruptionLevel: 'active',
     },
     trigger: {

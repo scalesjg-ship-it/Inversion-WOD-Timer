@@ -9,7 +9,7 @@ describe('update manifest', () => {
   it('parses the committed seed and keeps current installs quiet', () => {
     const manifest = parseUpdateManifest(seed);
     expect(manifest?.ios?.latestVersion).toBe('1.0.10');
-    expect(manifest?.tvos?.latestVersion).toBe('1.0.10');
+    expect(manifest?.tvos?.latestVersion).toBe('1.0.11');
     expect(manifest?.android?.latestVersion).toBe('1.0.9');
     expect(manifest?.firetv?.latestVersion).toBe('1.0.9');
     expect(manifest?.vega?.latestVersion).toBe('1.0.7');
@@ -21,6 +21,25 @@ describe('update manifest', () => {
     expect(isInstalledOutdated({ version: '1.0.10', build: '24' }, manifest!.ios!)).toBe(false);
     expect(isInstalledOutdated({ version: '1.0.9', build: '20' }, manifest!.android!)).toBe(false);
     expect(isInstalledOutdated({ version: '1.0.7', build: '1' }, manifest!.vega!)).toBe(false);
+  });
+
+  it.each([
+    ['tvos', '1.0.10', '31', true],
+    ['tvos', '1.0.11', '46', true],
+    ['tvos', '1.0.11', '47', false],
+    ['tvos', '1.0.12', '48', false],
+    ['firetv', '1.0.9', '60', true],
+    ['firetv', '1.0.9', '61', true],
+    ['firetv', '1.0.9', '62', false],
+    ['firetv', '1.0.9', '65', false],
+    ['ios', '1.0.10', '24', false],
+    ['android', '1.0.9', '61', false],
+    ['android', '1.0.9', '64', false],
+    ['vega', '1.0.6', '1', true],
+    ['vega', '1.0.7', '1', false],
+  ] as const)('%s %s (%s) outdated: %s', (platform, version, build, outdated) => {
+    const manifest = parseUpdateManifest(seed);
+    expect(isInstalledOutdated({ version, build }, manifest![platform]!)).toBe(outdated);
   });
 
   it('drops a malformed file or a malformed platform entry', () => {
