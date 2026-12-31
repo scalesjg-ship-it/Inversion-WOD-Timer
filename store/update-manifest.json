@@ -7,8 +7,8 @@
     "storeUrlNative": "itms-apps://itunes.apple.com/app/id6833266123"
   },
   "tvos": {
-    "latestVersion": "1.0.11",
-    "latestBuild": "47",
+    "latestVersion": "1.0.12",
+    "latestBuild": "48",
     "enabled": true,
     "storeUrl": "https://apps.apple.com/app/id6833266123",
     "storeUrlNative": "itms-apps://itunes.apple.com/app/id6833266123"
