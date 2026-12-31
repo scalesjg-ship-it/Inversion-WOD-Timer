@@ -137,6 +137,9 @@ jobs:
           mkdir -p artifacts
           # EXPO_PUBLIC_CI_SILENT_CUES is inlined into this simulator bundle only.
           # Store and TestFlight builds leave it unset, so release beeps stay loud.
+          # EXPO_PUBLIC_UPDATE_CHECK_TEST keeps this simulator bundle off the
+          # live store manifest. Mock launch URLs drive the update banner.
+          # Store and TestFlight builds leave the flag unset.
           FORCE_BUNDLING=1 RCT_NO_LAUNCH_PACKAGER=1 \
             EXPO_PUBLIC_UPDATE_CHECK_TEST=1 \
             EXPO_PUBLIC_CI_SILENT_CUES=1 \
@@ -187,6 +190,11 @@ jobs:
               visible:
                 id: screen-wod
               timeout: 30000
+          # Hold past a live fetch. Simulator builds must stay quiet until a mock URL.
+          - extendedWaitUntil:
+              notVisible:
+                id: update-banner
+              timeout: 8000
           - tapOn:
               id: tab-brand
           - scrollUntilVisible:

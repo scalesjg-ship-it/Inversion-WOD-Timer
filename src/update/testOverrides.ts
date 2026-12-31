@@ -9,6 +9,18 @@ export function updateCheckTestEnabled(): boolean {
   return process.env.EXPO_PUBLIC_UPDATE_CHECK_TEST === '1';
 }
 
+/**
+ * Simulator CI sets EXPO_PUBLIC_UPDATE_CHECK_TEST so mock launch URLs own the
+ * update prompt. Those builds must not read the live store manifest: a
+ * production bump would otherwise cover the UI and break remote tests.
+ *
+ * Store and TestFlight builds leave the flag unset and keep fetching the live
+ * file. Read the flag with dot notation so Expo can inline it.
+ */
+export function shouldFetchLiveUpdateManifest(): boolean {
+  return !updateCheckTestEnabled();
+}
+
 function firstParam(params: URLSearchParams, key: string): string | undefined {
   const value = params.get(key)?.trim();
   return value ? value : undefined;
