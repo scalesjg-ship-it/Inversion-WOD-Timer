@@ -85,6 +85,9 @@ final class AmericanaRemoteUITests: XCTestCase {
   func testUpdateBannerMockVersions() {
     step("current launch hides the update prompt") {
       XCTAssertTrue(any("screen-wod").waitForExistence(timeout: 20), "WOD did not open. \(snapshot())")
+      // A live fetch used to finish after this wait. Hold long enough that a
+      // production manifest would have covered the home screen.
+      Thread.sleep(forTimeInterval: 4)
       XCTAssertFalse(any("update-banner").exists, "Prompt showed on a current install. \(snapshot())")
       return "hidden"
     }

@@ -1,4 +1,5 @@
 import { manifestUrl, parseUpdateManifest, type UpdateManifest } from './manifest';
+import { shouldFetchLiveUpdateManifest } from './testOverrides';
 
 const FETCH_MS = 8000;
 
@@ -6,6 +7,7 @@ export async function fetchUpdateManifest(
   fetcher: typeof fetch = fetch,
   url: string = manifestUrl(),
 ): Promise<UpdateManifest | null> {
+  if (!shouldFetchLiveUpdateManifest()) return null;
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
   const timer = setTimeout(() => controller?.abort(), FETCH_MS);
   try {

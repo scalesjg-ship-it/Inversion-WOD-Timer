@@ -152,6 +152,9 @@ jobs:
           set +e
           # EXPO_PUBLIC_CI_SILENT_CUES is inlined into this simulator bundle only.
           # Store and TestFlight builds leave it unset, so release beeps stay loud.
+          # EXPO_PUBLIC_UPDATE_CHECK_TEST keeps this simulator bundle off the
+          # live store manifest. Mock launch URLs drive the update prompt.
+          # Store and TestFlight builds leave the flag unset.
           FORCE_BUNDLING=1 RCT_NO_LAUNCH_PACKAGER=1 \
             EXPO_PUBLIC_UPDATE_CHECK_TEST=1 \
             EXPO_PUBLIC_CI_SILENT_CUES=1 \

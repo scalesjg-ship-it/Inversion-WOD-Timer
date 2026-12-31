@@ -5,27 +5,11 @@ import { AppState, Linking, Platform } from 'react-native';
 import { dismissUpdate, loadDismissedUpdates } from './dismiss';
 import { fetchUpdateManifest } from './fetchManifest';
 import { readFireTvFlag, readInstalledVersion } from './installed';
-import type { PlatformUpdateEntry, UpdateManifest } from './manifest';
-import { updatePlatformId, type UpdatePlatformId } from './platform';
-import { parseUpdateCheckOverride, type UpdateCheckOverride } from './testOverrides';
+import type { UpdateManifest } from './manifest';
+import { resolveUpdateEntry } from './offer';
+import { updatePlatformId } from './platform';
+import { parseUpdateCheckOverride, shouldFetchLiveUpdateManifest, type UpdateCheckOverride } from './testOverrides';
 import { isIdleHomePath, shouldShowUpdateBanner } from './visibility';
-
-const TEST_STORE_URL: Record<UpdatePlatformId, string> = {
-  ios: 'https://apps.apple.com/app/id6833266123',
-  tvos: 'https://apps.apple.com/app/id6833266123',
-  android: 'https://play.google.com/store/apps/details?id=com.garrettscales.americana',
-  firetv: 'amzn://apps/android?asin=B0HR7M7XT7&intent=app_update',
-  vega: 'amzns://apps?p=com.garrettscales.americana',
-};
-
-function applyLatestOverride(entry: PlatformUpdateEntry, override: UpdateCheckOverride | null): PlatformUpdateEntry {
-  if (!override?.latestVersion && !override?.latestBuild) return entry;
-  return {
-    ...entry,
-    ...(override.latestVersion ? { latestVersion: override.latestVersion } : {}),
-    ...(override.latestBuild ? { latestBuild: override.latestBuild } : {}),
-  };
-}
 
 /** Shared version check for the phone banner and the TV launch prompt. */
 export function useUpdateOffer() {
@@ -47,7 +31,7 @@ export function useUpdateOffer() {
     void loadDismissedUpdates().then((dismissed) => {
       setDismissedVersion(dismissed[platform] ?? null);
     });
-    if (override?.latestVersion) return;
+    if (!shouldFetchLiveUpdateManifest() || override?.latestVersion) return;
     void fetchUpdateManifest().then((next) => {
       setManifest(next);
     });
@@ -85,19 +69,7 @@ export function useUpdateOffer() {
 
   const entry = useMemo(() => {
     if (!platform) return null;
-    const fetched = manifest?.[platform] ?? null;
-    const base =
-      fetched ??
-      (override?.latestVersion
-        ? {
-            latestVersion: override.latestVersion,
-            latestBuild: override.latestBuild,
-            enabled: true,
-            storeUrl: TEST_STORE_URL[platform],
-          }
-        : null);
-    if (!base) return null;
-    return applyLatestOverride(base, override);
+    return resolveUpdateEntry(platform, manifest?.[platform] ?? null, override);
   }, [manifest, override, platform]);
 
   const visible = Boolean(
