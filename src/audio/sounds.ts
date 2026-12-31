@@ -2,6 +2,7 @@ import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-aud
 import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
 
+import { ciSilentCues } from '@/src/audio/ciSilence';
 import { cueAudioMode } from '@/src/audio/mode';
 import { soundsForCues, type Cue, type SoundName } from '@/src/timer/engine';
 import { allowsDeviceHaptics } from '@/src/tv/controls';
@@ -66,6 +67,7 @@ function playerFor(name: SoundName): AudioPlayer {
 
 /** Call from a press handler so browsers allow later timer cues. */
 export function unlockAudio(): void {
+  if (ciSilentCues()) return;
   void ensureMode().catch(() => undefined);
   try {
     const player = playerFor('tick');
@@ -109,6 +111,10 @@ export function stopSounds(): void {
 }
 
 export async function playSound(name: SoundName): Promise<void> {
+  // Simulator CI still walks every cue. Skipping playback keeps the Mac quiet
+  // without changing which sounds a release build plays, or how loud they are.
+  if (ciSilentCues()) return;
+
   try {
     await ensureMode();
     const player = playerFor(name);

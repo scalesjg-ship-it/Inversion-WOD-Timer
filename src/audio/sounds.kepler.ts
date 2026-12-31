@@ -1,6 +1,7 @@
 import { AudioPlayer } from '@amazon-devices/react-native-w3cmedia';
 import { Image } from 'react-native';
 
+import { ciSilentCues } from '@/src/audio/ciSilence';
 import { packagedCuePath, stripFileScheme } from '@/src/audio/cueAssets';
 import { soundsForCues, type Cue, type SoundName } from '@/src/timer/engine';
 import bell from '../../assets/sounds/bell.wav';
@@ -82,6 +83,7 @@ export function resetCueAudioMode(): void {
 
 /** Call from a press handler so later timer cues can start. */
 export function unlockAudio(): void {
+  if (ciSilentCues()) return;
   void playerFor('tick').catch(() => undefined);
 }
 
@@ -97,6 +99,8 @@ export function stopSounds(): void {
 }
 
 export async function playSound(name: SoundName): Promise<void> {
+  if (ciSilentCues()) return;
+
   try {
     const player = await playerFor(name);
     player.volume = 1;

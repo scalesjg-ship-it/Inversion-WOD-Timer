@@ -25,6 +25,7 @@ vi.mock('@amazon-devices/react-native-w3cmedia', () => ({
   },
 }));
 
+vi.mock('@/src/audio/ciSilence', async () => await import('./ciSilence.ts'));
 vi.mock('@/src/audio/cueAssets', async () => await import('./cueAssets.ts'));
 vi.mock('@/src/timer/engine', async () => await import('../timer/engine.ts'));
 
