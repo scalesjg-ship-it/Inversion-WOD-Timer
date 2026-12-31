@@ -337,6 +337,16 @@ export function shouldStopRemotePairing(
   return previous === 'remote' && next !== 'remote';
 }
 
+/**
+ * Beat ring's focus guide can emit Left as it attaches. That is not a press.
+ * Every other settings row, including the watch pairing code, must treat Left
+ * as a press: the focus engine can land on a neighboring category, and
+ * ignoring that Left leaves Remote and clears the pairing code.
+ */
+export function ignoreSettingsLeft(detailId: string, focusedAt: number, now: number): boolean {
+  return detailId === 'beat-ring' && now - focusedAt < 700;
+}
+
 /** Focus id of the Unpair row for one paired phone. */
 export function phoneUnpairId(pairingId: string): string {
   return `phone-unpair-${pairingId}`;

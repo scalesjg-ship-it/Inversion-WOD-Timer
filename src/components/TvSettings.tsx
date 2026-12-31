@@ -49,6 +49,7 @@ import {
   settingsDetailInset,
   settingsDetailTestId,
   settingsItemWidth,
+  ignoreSettingsLeft,
   settingsNeighbor,
   shouldStopRemotePairing,
   phoneUnpairId,
@@ -145,7 +146,7 @@ function settingsRows(
 }
 
 /** One Back press can arrive as both a menu event and a hardware back. */
-/** Focus landing records its time outside render. A Left in the next 700ms is the guide attaching, not a press. */
+/** Focus landing records its time outside render. Beat ring uses that stamp to ignore a guide Left. */
 function markDetailFocus(stamp: { current: number }) {
   stamp.current = Date.now();
 }
@@ -452,7 +453,10 @@ export function TvSettings({
       if (edge.id === 'brand-name' || edge.id === 'logo-url') return;
       // Focus landing on Beat ring can emit a Left as its guide attaches.
       // A real Left press comes after the viewer has been on that control.
-      if (Date.now() - detailFocusedAt.current < 700) return;
+      // Other rows must still pull Left back to the open category. The watch
+      // pairing code sits left of Colors, and a missed pull leaves Remote and
+      // clears the code.
+      if (ignoreSettingsLeft(edge.id, detailFocusedAt.current, Date.now())) return;
       const neighbor = settingsNeighbor(edge, 'left', categoryRows);
       if (neighbor.zone !== 'sidebar') return;
       // The text field's inner view ignores nextFocusLeft, so the focus

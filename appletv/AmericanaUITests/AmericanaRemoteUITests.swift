@@ -704,8 +704,9 @@ final class AmericanaRemoteUITests: XCTestCase {
       press(.left, settle: 0.65)
     }
     XCTAssertTrue(focused("settings-category-remote"), "Left did not return to Remote. \(snapshot())")
-    XCTAssertTrue(any("watch-pair-code").exists, "Left removed the pairing code. \(snapshot())")
-    XCTAssertTrue(any("settings-detail-remote").exists, "Left closed the Remote pane. \(snapshot())")
+    // Returning to Remote remounts the pane. The code has to still be there.
+    XCTAssertTrue(any("watch-pair-code").waitForExistence(timeout: 4), "Left removed the pairing code. \(snapshot())")
+    XCTAssertTrue(any("settings-detail-remote").waitForExistence(timeout: 4), "Left closed the Remote pane. \(snapshot())")
     XCTAssertFalse(any("timer-face").exists, "The timer was still showing the pairing code. \(snapshot())")
     XCTAssertEqual(app.state, .runningForeground, "Remote navigation left the app")
     return "entered=\(enteredBy) \(digits) \(status.label) focus=\(focusedIdentifier())"
