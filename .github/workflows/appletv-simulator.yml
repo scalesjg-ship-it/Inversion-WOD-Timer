@@ -173,39 +173,6 @@ jobs:
               COMPILER_INDEX_STORE_ENABLE=NO \
               | tee artifacts/xcodebuild.log
           status=${PIPESTATUS[0]}
-          # Temporary repeat loop for this PR: confirm HD pairing survives Left.
-          # Remove before the PR is ready.
-          if [ "$status" -eq 0 ]; then
-            for i in 1 2 3 4 5; do
-              echo "HD pairing repeat $i"
-              xcrun simctl terminate "$UDID" com.garrettscales.americana || true
-              xcrun simctl uninstall "$UDID" com.garrettscales.americana || true
-              xcrun simctl uninstall "$UDID" com.garrettscales.americana.uitests.xctrunner || true
-              set +e
-              FORCE_BUNDLING=1 RCT_NO_LAUNCH_PACKAGER=1 \
-                EXPO_PUBLIC_UPDATE_CHECK_TEST=1 \
-                EXPO_PUBLIC_CI_SILENT_CUES=1 \
-                xcodebuild test \
-                  -workspace "$WORKSPACE" \
-                  -scheme "$SCHEME" \
-                  -configuration Release \
-                  -sdk appletvsimulator \
-                  -destination "id=$UDID" \
-                  -only-testing:AmericanaUITests/AmericanaRemoteUITests/testWatchHdCodePairing \
-                  -parallel-testing-enabled NO \
-                  CODE_SIGNING_ALLOWED=NO \
-                  CODE_SIGNING_REQUIRED=NO \
-                  CODE_SIGN_IDENTITY=- \
-                  COMPILER_INDEX_STORE_ENABLE=NO \
-                  | tee "artifacts/xcodebuild-hd-repeat-$i.log"
-              repeat_status=${PIPESTATUS[0]}
-              set -e
-              if [ "$repeat_status" -ne 0 ]; then
-                status=$repeat_status
-                break
-              fi
-            done
-          fi
           set -e
           xcrun simctl io "$UDID" screenshot artifacts/final.png || true
           stop_recording
@@ -254,6 +221,5 @@ jobs:
             artifacts/xcresult-summary.json
             artifacts/xcresult-tests.json
             artifacts/xcodebuild-tail.log
-            artifacts/xcodebuild-hd-repeat-*.log
             artifacts/screenshots/**
             artifacts/xcresult-export/**
