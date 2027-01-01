@@ -8,7 +8,7 @@ import { parsePlatformEntry, parseUpdateManifest } from './manifest';
 describe('update manifest', () => {
   it('parses the committed seed and keeps current installs quiet', () => {
     const manifest = parseUpdateManifest(seed);
-    expect(manifest?.ios?.latestVersion).toBe('1.0.10');
+    expect(manifest?.ios?.latestVersion).toBe('1.0.11');
     expect(manifest?.tvos?.latestVersion).toBe('1.0.12');
     expect(manifest?.android?.latestVersion).toBe('1.0.9');
     expect(manifest?.firetv?.latestVersion).toBe('1.0.9');
@@ -18,7 +18,7 @@ describe('update manifest', () => {
     expect(manifest?.android?.storeUrl).toContain('com.garrettscales.americana');
     expect(manifest?.firetv?.storeUrl).toContain('B0HR7M7XT7');
     expect(manifest?.vega?.storeUrl).toContain('amzns://apps');
-    expect(isInstalledOutdated({ version: '1.0.10', build: '24' }, manifest!.ios!)).toBe(false);
+    expect(isInstalledOutdated({ version: '1.0.11', build: '40' }, manifest!.ios!)).toBe(false);
     expect(isInstalledOutdated({ version: '1.0.9', build: '20' }, manifest!.android!)).toBe(false);
     expect(isInstalledOutdated({ version: '1.0.7', build: '1' }, manifest!.vega!)).toBe(false);
   });
@@ -31,9 +31,11 @@ describe('update manifest', () => {
     ['tvos', '1.0.12', '48', false],
     ['firetv', '1.0.9', '60', true],
     ['firetv', '1.0.9', '61', true],
-    ['firetv', '1.0.9', '62', false],
+    ['firetv', '1.0.9', '62', true],
     ['firetv', '1.0.9', '65', false],
-    ['ios', '1.0.10', '24', false],
+    ['ios', '1.0.10', '24', true],
+    ['ios', '1.0.11', '24', true],
+    ['ios', '1.0.11', '40', false],
     ['android', '1.0.9', '61', false],
     ['android', '1.0.9', '64', false],
     ['vega', '1.0.6', '1', true],
