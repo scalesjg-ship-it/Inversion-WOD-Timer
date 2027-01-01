@@ -49,6 +49,9 @@ import {
   settingsDetailInset,
   settingsDetailTestId,
   settingsItemWidth,
+  ignoreSettingsLeft,
+  REMOTE_PAIRING_STOP_MS,
+  SETTINGS_LEFT_RETURN_MS,
   settingsNeighbor,
   shouldStopRemotePairing,
   phoneUnpairId,
@@ -145,7 +148,7 @@ function settingsRows(
 }
 
 /** One Back press can arrive as both a menu event and a hardware back. */
-/** Focus landing records its time outside render. A Left in the next 700ms is the guide attaching, not a press. */
+/** Focus landing records its time outside render. Beat ring uses that stamp to ignore a guide Left. */
 function markDetailFocus(stamp: { current: number }) {
   stamp.current = Date.now();
 }
@@ -221,6 +224,9 @@ export function TvSettings({
   const lastBack = useRef(0);
   const pendingDown = useRef(new Set<string>());
   const detailFocusedAt = useRef(0);
+  /** Left from a detail row. Neighbor focus must not open that category. */
+  const leftReturn = useRef<number | null>(null);
+  const leftReturnTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const offset = useRef(0);
   const viewport = useRef(0);
@@ -265,7 +271,7 @@ export function TvSettings({
     const timer = setTimeout(() => {
       if (categoryIdRef.current === 'remote') return;
       stopRemote.current?.();
-    }, 150);
+    }, REMOTE_PAIRING_STOP_MS);
     return () => clearTimeout(timer);
   }, [category.id]);
   useEffect(() => {
@@ -452,15 +458,23 @@ export function TvSettings({
       if (edge.id === 'brand-name' || edge.id === 'logo-url') return;
       // Focus landing on Beat ring can emit a Left as its guide attaches.
       // A real Left press comes after the viewer has been on that control.
-      if (Date.now() - detailFocusedAt.current < 700) return;
+      // Other rows must still pull Left back to the open category. The watch
+      // pairing code sits left of Colors, and a missed pull leaves Remote and
+      // clears the code.
+      if (ignoreSettingsLeft(edge.id, detailFocusedAt.current, Date.now())) return;
       const neighbor = settingsNeighbor(edge, 'left', categoryRows);
       if (neighbor.zone !== 'sidebar') return;
       // The text field's inner view ignores nextFocusLeft, so the focus
       // engine lands on a neighboring category. Pull focus back after that.
       const index = neighbor.index;
+      leftReturn.current = index;
+      if (leftReturnTimer.current) clearTimeout(leftReturnTimer.current);
+      leftReturnTimer.current = setTimeout(() => {
+        leftReturn.current = null;
+        leftReturnTimer.current = null;
+      }, SETTINGS_LEFT_RETURN_MS);
       const pull = () => {
-        const current = detailEdgeRef.current;
-        if (!current || current.zone !== 'detail' || current.index !== index) return;
+        if (leftReturn.current !== index) return;
         const id = categories[index]?.testID;
         if (!id) return;
         requestTvFocus(hosts.current[id]);
@@ -469,6 +483,9 @@ export function TvSettings({
       };
       pull();
       requestAnimationFrame(pull);
+      setTimeout(pull, 80);
+      setTimeout(pull, 200);
+      setTimeout(pull, 400);
       return;
     }
     handleBack();
@@ -483,6 +500,17 @@ export function TvSettings({
   }, [reportEntry]);
 
   const onSidebar = (index: number) => {
+    const pending = leftReturn.current;
+    if (pending != null && index !== pending) {
+      // Left from the watch code can land on Colors. Stay on Remote and put
+      // focus back on that row so the pairing code is not cleared.
+      const id = categories[pending]?.testID;
+      if (id) requestTvFocus(hosts.current[id]);
+      placeRef.current = { zone: 'sidebar', index: pending };
+      setSelected(pending);
+      return;
+    }
+    if (pending === index) leftReturn.current = null;
     placeRef.current = { zone: 'sidebar', index };
     const edge = detailEdgeRef.current;
     if (edge?.zone === 'detail' && edge.index === index) detailEdgeRef.current = null;

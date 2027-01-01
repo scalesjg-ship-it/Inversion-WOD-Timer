@@ -15,6 +15,9 @@ import {
   settingsFocusedFrame,
   settingsItemWidth,
   settingsNeighbor,
+  ignoreSettingsLeft,
+  REMOTE_PAIRING_STOP_MS,
+  SETTINGS_LEFT_RETURN_MS,
   shouldStopRemotePairing,
   TV_SETTINGS_CATEGORIES,
   tvSettingsMetrics,
@@ -266,6 +269,15 @@ describe('TV settings layout', () => {
       zone: 'sidebar',
       index: remote,
     });
+  });
+
+  it('treats Left from the watch pairing code as a press, and ignores Beat ring guide Left', () => {
+    const focusedAt = 1_000;
+    expect(ignoreSettingsLeft('watch-action', focusedAt, focusedAt + 200)).toBe(false);
+    expect(ignoreSettingsLeft('phone-pair', focusedAt, focusedAt + 200)).toBe(false);
+    expect(ignoreSettingsLeft('beat-ring', focusedAt, focusedAt + 200)).toBe(true);
+    expect(ignoreSettingsLeft('beat-ring', focusedAt, focusedAt + 700)).toBe(false);
+    expect(REMOTE_PAIRING_STOP_MS).toBeGreaterThan(SETTINGS_LEFT_RETURN_MS);
   });
 
   it('moves between Allow, Not now, and New code without leaving the pane', () => {
