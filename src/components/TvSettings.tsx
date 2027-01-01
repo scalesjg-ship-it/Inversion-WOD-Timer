@@ -50,6 +50,8 @@ import {
   settingsDetailTestId,
   settingsItemWidth,
   ignoreSettingsLeft,
+  REMOTE_PAIRING_STOP_MS,
+  SETTINGS_LEFT_RETURN_MS,
   settingsNeighbor,
   shouldStopRemotePairing,
   phoneUnpairId,
@@ -222,6 +224,9 @@ export function TvSettings({
   const lastBack = useRef(0);
   const pendingDown = useRef(new Set<string>());
   const detailFocusedAt = useRef(0);
+  /** Left from a detail row. Neighbor focus must not open that category. */
+  const leftReturn = useRef<number | null>(null);
+  const leftReturnTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const offset = useRef(0);
   const viewport = useRef(0);
@@ -266,7 +271,7 @@ export function TvSettings({
     const timer = setTimeout(() => {
       if (categoryIdRef.current === 'remote') return;
       stopRemote.current?.();
-    }, 150);
+    }, REMOTE_PAIRING_STOP_MS);
     return () => clearTimeout(timer);
   }, [category.id]);
   useEffect(() => {
@@ -462,9 +467,14 @@ export function TvSettings({
       // The text field's inner view ignores nextFocusLeft, so the focus
       // engine lands on a neighboring category. Pull focus back after that.
       const index = neighbor.index;
+      leftReturn.current = index;
+      if (leftReturnTimer.current) clearTimeout(leftReturnTimer.current);
+      leftReturnTimer.current = setTimeout(() => {
+        leftReturn.current = null;
+        leftReturnTimer.current = null;
+      }, SETTINGS_LEFT_RETURN_MS);
       const pull = () => {
-        const current = detailEdgeRef.current;
-        if (!current || current.zone !== 'detail' || current.index !== index) return;
+        if (leftReturn.current !== index) return;
         const id = categories[index]?.testID;
         if (!id) return;
         requestTvFocus(hosts.current[id]);
@@ -473,6 +483,9 @@ export function TvSettings({
       };
       pull();
       requestAnimationFrame(pull);
+      setTimeout(pull, 80);
+      setTimeout(pull, 200);
+      setTimeout(pull, 400);
       return;
     }
     handleBack();
@@ -487,6 +500,17 @@ export function TvSettings({
   }, [reportEntry]);
 
   const onSidebar = (index: number) => {
+    const pending = leftReturn.current;
+    if (pending != null && index !== pending) {
+      // Left from the watch code can land on Colors. Stay on Remote and put
+      // focus back on that row so the pairing code is not cleared.
+      const id = categories[pending]?.testID;
+      if (id) requestTvFocus(hosts.current[id]);
+      placeRef.current = { zone: 'sidebar', index: pending };
+      setSelected(pending);
+      return;
+    }
+    if (pending === index) leftReturn.current = null;
     placeRef.current = { zone: 'sidebar', index };
     const edge = detailEdgeRef.current;
     if (edge?.zone === 'detail' && edge.index === index) detailEdgeRef.current = null;

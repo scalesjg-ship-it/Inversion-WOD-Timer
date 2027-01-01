@@ -338,6 +338,16 @@ export function shouldStopRemotePairing(
 }
 
 /**
+ * Left from a Remote option can land on Colors before focus returns to Remote.
+ * Keep the pairing code through that correction. A real move to another
+ * category still stops pairing after this delay.
+ */
+export const REMOTE_PAIRING_STOP_MS = 1000;
+
+/** How long Left keeps pulling focus back to the category the option belongs to. */
+export const SETTINGS_LEFT_RETURN_MS = 700;
+
+/**
  * Beat ring's focus guide can emit Left as it attaches. That is not a press.
  * Every other settings row, including the watch pairing code, must treat Left
  * as a press: the focus engine can land on a neighboring category, and
