@@ -9,7 +9,7 @@ describe('update manifest', () => {
   it('parses the committed seed and keeps current installs quiet', () => {
     const manifest = parseUpdateManifest(seed);
     expect(manifest?.ios?.latestVersion).toBe('1.0.10');
-    expect(manifest?.tvos?.latestVersion).toBe('1.0.11');
+    expect(manifest?.tvos?.latestVersion).toBe('1.0.12');
     expect(manifest?.android?.latestVersion).toBe('1.0.9');
     expect(manifest?.firetv?.latestVersion).toBe('1.0.9');
     expect(manifest?.vega?.latestVersion).toBe('1.0.7');
@@ -26,7 +26,8 @@ describe('update manifest', () => {
   it.each([
     ['tvos', '1.0.10', '31', true],
     ['tvos', '1.0.11', '46', true],
-    ['tvos', '1.0.11', '47', false],
+    ['tvos', '1.0.11', '47', true],
+    ['tvos', '1.0.12', '47', true],
     ['tvos', '1.0.12', '48', false],
     ['firetv', '1.0.9', '60', true],
     ['firetv', '1.0.9', '61', true],
